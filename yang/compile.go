@@ -22,6 +22,7 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 		byName:     map[string][]*draft{},
 		broken:     map[string]bool{},
 		plainTypes: map[typeName]*Type{},
+		patterns:   patternCache{map[string]expression{}, map[Pattern]*Pattern{}},
 		origins:    map[Node]origin{},
 	}
 	c.load()
@@ -49,7 +50,8 @@ type compiler struct {
 	broken     map[string]bool     // names of modules left out because of errors in their files
 
 	plainTypes map[typeName]*Type // shared by all type statements without substatements
-	derivation []typedefStep      // the typedefs in progress, outermost first
+	patterns   patternCache
+	derivation []typedefStep // the typedefs in progress, outermost first
 
 	origins map[Node]origin
 	unit    *unit  // whose statements are being compiled

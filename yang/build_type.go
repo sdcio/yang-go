@@ -281,6 +281,8 @@ func (c *compiler) restrict(t *Type, typ *syntax.Statement, s *scope) bool {
 		case "length":
 			t.lengths = c.parseIntervals(sub, t.allowedLengths())
 			ok = ok && t.lengths != nil
+		case "pattern":
+			t.patterns = append(t.patterns, c.buildPattern(sub))
 		case "require-instance":
 			t.requireInstance = sub.Arg == "true" && t.refersToInstance()
 		}
@@ -322,7 +324,8 @@ func (t *Type) refersToInstance() bool {
 }
 
 // merge computes the Effective Type of t from that of the level below. What t
-// restricts replaces what it had there, because it is part of that.
+// restricts replaces what it had there, because it is part of that. Only patterns
+// add up.
 func (t *Type) merge() {
 	if t.derivedFrom == nil {
 		t.effective = t
@@ -337,6 +340,9 @@ func (t *Type) merge() {
 	}
 	if t.lengths != nil {
 		merged.lengths, changed = t.lengths, true
+	}
+	if t.patterns != nil {
+		merged.patterns, changed = slices.Concat(below.patterns, t.patterns), true
 	}
 	if t.names != nil {
 		merged.names, changed = t.names, true

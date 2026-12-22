@@ -63,6 +63,7 @@ type Type struct {
 
 	ranges          []Range
 	lengths         []Range
+	patterns        []*Pattern
 	names           []*assignedName // of an enumeration or bits type
 	members         []*Type
 	fractionDigits  uint8
@@ -91,6 +92,11 @@ func (t *Type) Ranges() iter.Seq[Range] { return slices.Values(t.ranges) }
 
 // Lengths is Ranges for the length of a string or binary value.
 func (t *Type) Lengths() iter.Seq[Range] { return slices.Values(t.lengths) }
+
+// Patterns returns the patterns written at this level, in that order. In an
+// Effective Type they are those of all levels, from the builtin type up. A valid
+// string has to match every one of them.
+func (t *Type) Patterns() iter.Seq[*Pattern] { return slices.Values(t.patterns) }
 
 // FractionDigits returns zero except for a decimal64 type, at the level that
 // names the builtin type and in the Effective Type.
