@@ -346,7 +346,7 @@ func (w *pathWalk) target() Node {
 		next := w.child(step, below)
 		if next == nil {
 			if !w.isOpen(i) {
-				w.reject(w.missing(step))
+				w.reject(w.missing(step), w.removals(step)...)
 			}
 			return nil
 		}
@@ -477,6 +477,18 @@ func (w *pathWalk) missing(step LeafrefStep) string {
 	return fmt.Sprintf("%q has no child %q", w.at.Name(), name)
 }
 
+// removals returns the deviate statements that took the node that step names out
+// of the tree.
+func (w *pathWalk) removals(step LeafrefStep) []Location {
+	var found []Location
+	for _, r := range w.c.removedNodes {
+		if keyOf(r.node) == (childKey{step.Namespace, step.Local}) && dataPlace(r.node) == w.at {
+			found = append(found, r.by)
+		}
+	}
+	return found
+}
+
 // checkPredicates reports the first predicate of step that does not compare a
 // key of the list that the walk has reached, or one for the second time (RFC 7950
 // §9.9.2).
@@ -517,8 +529,9 @@ func (c *compiler) lacksKeys(list *List) bool {
 }
 
 // reject reports the path. An absolute path is wrong for the same reason
-// wherever it is used, a relative one in each place on its own.
-func (w *pathWalk) reject(problem string) {
+// wherever it is used, a relative one in each place on its own. related has other
+// positions that explain the problem.
+func (w *pathWalk) reject(problem string, related ...Location) {
 	c := w.c
 	d := diagnosticAt(CodeUnresolvedLeafref, Location(w.statement.ArgPos), w.statement.Keyword,
 		fmt.Sprintf("leafref path %q has no target: %s", w.path.Raw, problem))
@@ -532,6 +545,7 @@ func (w *pathWalk) reject(problem string) {
 	if w.derived {
 		d.Related = []Location{w.leaf.Location()}
 	}
+	d.Related = append(d.Related, related...)
 	c.expansion = w.leaf.sealedNode().expansion
 	cause := c.expansion
 	if !w.path.Absolute {
