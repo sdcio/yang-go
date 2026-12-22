@@ -15,4 +15,5 @@
 - [ ] A deviation in one expansion of a grouping does not affect another
 - [ ] A deviation module tagged import-only is reported
 - [ ] Nodes list the deviations applied to them
-- [ ] A substatement reported as `MisplacedDeviateSubstatement` has no effect on the target; the others in the same `deviate` still apply
+- [ ] Under `Tolerant`, a substatement reported as `MisplacedDeviateSubstatement` is applied as written: `add` sets it, `replace` replaces it, `delete` removes it; in `not-supported` it has no effect
+- [ ] `deviate delete { type … }` followed by `deviate add { type … }` replaces the type, as in the Arista models; a leaf or leaf-list left without a type is an error

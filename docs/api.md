@@ -125,7 +125,7 @@ const (
 	CodeEmptyAugment                 // an augment that adds no nodes
 	CodeEmptyInputOutput             // an input or output without data nodes
 	CodeRefineWithoutBlock           // YANG 1.1 only: a refine without braces
-	CodeMisplacedDeviateSubstatement // a substatement of deviate that its kind of deviation does not take; it has no effect
+	CodeMisplacedDeviateSubstatement // a substatement of deviate that its kind of deviation does not take
 
 	// Warning in Tolerant; never emitted in Strict
 	CodeDeviateNotSupportedRetained
