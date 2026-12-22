@@ -6,19 +6,19 @@
 
 **Blocked by:** 15 (Features and Feature Views)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Extension definitions are listed on their module
-- [ ] Extension uses on nodes, modules, types, identities and features keep their definition, argument, substatements and location
-- [ ] An undefined extension, or a missing or unexpected argument, is reported; the undefined case is tolerated under `Tolerant`. Add the codes to the architecture and API documents
-- [ ] `sx:structure`, `rc:yang-data` and `md:annotation` are kept as plain extensions and add no nodes
-- [ ] Extensions inside a grouping appear on its expanded nodes
-- [ ] With retention on, each node returns its source statement; by default it returns nothing
-- [ ] A `must` exposes the extensions written in it
-- [ ] Extensions in a `refine` are added after those of the node
-- [ ] Extensions in a `deviate` follow its kind: `add` appends, `replace` replaces all uses of the same extension, `delete` removes those with the same extension and argument
-- [ ] Extensions of a `grouping`, `uses` or `augment` are in the `Provenance` of the nodes that it adds directly, not among those of the node
-- [ ] With retention on, a module returns its own source statement and those of its submodules
+- [x] Extension definitions are listed on their module
+- [x] Extension uses on nodes, modules, types, identities and features keep their definition, argument, substatements and location
+- [x] An undefined extension, or a missing or unexpected argument, is reported; the undefined case is tolerated under `Tolerant`. Add the codes to the architecture and API documents
+- [x] `sx:structure`, `rc:yang-data` and `md:annotation` are kept as plain extensions and add no nodes
+- [x] Extensions inside a grouping appear on its expanded nodes
+- [x] With retention on, each node returns its source statement; by default it returns nothing
+- [x] A `must` exposes the extensions written in it
+- [x] Extensions in a `refine` are added after those of the node
+- [x] Extensions in a `deviate` follow its kind: `add` appends, `replace` replaces all uses of the same extension, `delete` removes those with the same extension and argument
+- [x] Extensions of a `grouping`, `uses` or `augment` are in the `Provenance` of the nodes that it adds directly, not among those of the node
+- [x] With retention on, a module returns its own source statement and those of its submodules
 
 **Decided:**
 

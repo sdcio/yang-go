@@ -48,7 +48,7 @@ func (c *compiler) refine(st *syntax.Statement, nodes []Node, parent Node) {
 	for _, sub := range st.Subs {
 		kinds, ok := refinable[sub.Keyword]
 		if !ok {
-			continue // an extension
+			continue // see refineExtensions
 		}
 		if kinds != nil && !slices.Contains(kinds, target.Kind()) ||
 			target.Kind() == KindLeafList && sub.Keyword == "default" && c.unit.file.version == syntax.Version1 {
@@ -59,6 +59,7 @@ func (c *compiler) refine(st *syntax.Statement, nodes []Node, parent Node) {
 		c.refineProperty(sub, target, !first[sub.Keyword])
 		first[sub.Keyword] = true
 	}
+	c.refineExtensions(st, target)
 }
 
 // refineBroken is refine for a statement that was left out because of an error.
@@ -195,6 +196,7 @@ func (c *compiler) augment(st *syntax.Statement, target, base Node) (nodes []Nod
 		nodes = c.buildNodes(st, target)
 	}
 	c.addConditions(st, nodes)
+	c.addProvided(nodes, c.provide(ExtensionFromAugment, st, c.unit))
 	if len(nodes) == 0 {
 		c.checkConditions(st)
 	}

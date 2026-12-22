@@ -67,6 +67,7 @@ func (c *compiler) collectFeature(st *syntax.Statement, u *unit, index int) *fea
 		reference:   argument(st, "reference"),
 		location:    Location(st.Pos),
 		index:       index,
+		extensions:  c.extensionsIn(st, u),
 	}}
 	d.Module.features = append(d.Module.features, f.compiled)
 	if first := d.features[st.Arg]; first != nil {

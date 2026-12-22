@@ -273,7 +273,7 @@ func (d *deviations) deviate(st *syntax.Statement, n Node, target *deviationTarg
 	seen := map[string]bool{}
 	for _, sub := range st.Subs {
 		if deviatable[sub.Keyword] == nil {
-			continue // an extension
+			continue // see deviateExtensions
 		}
 		if !d.hasProperty(n, sub.Keyword) {
 			d.rejectStatement(sub, fmt.Sprintf("statement %q cannot apply to %q, which is %s in YANG %s",
@@ -292,6 +292,7 @@ func (d *deviations) deviate(st *syntax.Statement, n Node, target *deviationTarg
 			d.deleteProperty(sub, n, target)
 		}
 	}
+	d.deviateExtensions(st, n)
 }
 
 // addProperty adds sub to n, which must not have that property unless it can
@@ -588,6 +589,7 @@ func (d *deviations) remove(n Node, by Location) {
 		*inside = children{}
 		delete(d.origins, n)
 		delete(d.added, n)
+		n.sealedNode().setExtensions(nil)
 		return
 	}
 	n.sealedNode().deviated().notSupported = true

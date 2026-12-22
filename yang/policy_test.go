@@ -39,6 +39,7 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 	yang.CodeEmptyInputOutput:             oneModule("1.1", `rpc r { input; }`),
 	yang.CodeRefineWithoutBlock:           oneModule("1.1", `grouping g { container a; } uses g { refine a; }`),
 	yang.CodeMisplacedDeviateSubstatement: oneModule("1.1", `leaf-list a { type string; default a; } deviation "/m:a" { deviate replace { default b; default c; } }`),
+	yang.CodeUnknownExtension:             oneModule("1.1", `m:x;`),
 	yang.CodeDeviateNotSupportedRetained:  oneModule("1.1", `container c; deviation "/m:c" { deviate not-supported; }`),
 	yang.CodeXPathNonStandardFunction:     oneModule("1.1", `container c { must "f()"; }`),
 	yang.CodeXPathFunctionArity:           oneModule("1.1", `container c { must "true(1)"; }`),

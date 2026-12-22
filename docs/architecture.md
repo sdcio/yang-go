@@ -46,13 +46,15 @@ Compilation runs over the entire Schema Set in nine ordered passes:
 
 - `load` parses the listed files (pass 1). Files are read one after another, because an `fs.FS` need not support concurrent use, and parsed in parallel; diagnostics are collected in schema set order.
 - `link` is pass 2, and parses submodule files when an `include` needs them.
+- `retainSource` copies the source statements of all modules, only with `RetainAST`. Nodes and extensions refer to these copies, so expansions share them (part of pass 9).
+- `resolveExtensions` collects the extension definitions of all modules and checks every use of an extension, wherever it stands. It runs before the phases that build what can have extensions. What a statement has is compiled when it is first needed, and all expansions share it.
 - `resolveFeatures` collects the features of all modules, resolves their own `if-feature` conditions, detects cycles and sorts the features by their dependencies (part of pass 3). It runs before identities, enums and bits, which can have conditions too.
 - `resolveIdentities` connects identities with their bases and detects cycles (part of pass 4). It runs before typedefs, whose `identityref` types refer to identities.
 - `resolveTypedefs` resolves typedef scopes and compiles typedefs, ranges, lengths, patterns, enums, bits and union members (part of pass 4).
 - `linkGroupings` checks the names of groupings and finds circles among them.
-- `build` turns the data definitions, RPCs, actions and notifications of modules and submodules into nodes, compiling their types, and expands each `uses` on the way (pass 5). Every expansion makes new nodes from the statements of the grouping; only their types are shared.
+- `build` turns the data definitions, RPCs, actions and notifications of modules and submodules into nodes, compiling their types, and expands each `uses` on the way (pass 5). Every expansion makes new nodes from the statements of the grouping; only their types and extensions are shared.
 - `applyAugments` adds the nodes of the top-level augments of implemented modules (pass 6), before anything looks up or inherits from a finished tree.
-- `applyDeviations` applies the deviations of implemented modules (pass 7), so `finish` sees only what they leave.
+- `applyDeviations` applies the deviations of implemented modules (pass 7), so `finish` sees only what they leave. `build` and these two phases also give the nodes their extensions.
 - `finish` checks names, inherits `config`, resolves keys, `unique` and default cases, attaches the `if-feature` conditions of nodes, compiles the `when` and `must` expressions of the finished nodes (`compileExpressions`), and builds the views and module indexes (part of passes 8 and 9).
 - `resolveLeafrefs` finds the targets of leafrefs, and with them their Effective Types and the Reverse Leafrefs (part of pass 8).
 - `checkAugments` reports the augments that add mandatory nodes to other modules, once `config` is known (part of pass 8).
@@ -146,10 +148,13 @@ Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node 
 
 ### 4.6 Extensions and Ecosystem RFCs
 - Extension definitions are exposed on `*Module`. Extension instances on `Node`, `*Module`, `*Type`, `*Identity`, and `*Feature` are preserved as immutable `*ExtensionInstance` values (resolved `*ExtensionDef`, optional argument, raw parsed substatements, `Location`).
-- **Refine and deviate:** extensions in a `refine` are added after those of the node. Those in a `deviate` follow its kind: `add` appends, `replace` replaces all uses of the same extension, and `delete` removes those with the same extension and argument, without a diagnostic if there are none. SR OS relies on `delete`.
+- **Refine and deviate:** extensions in a `refine` are added after those of the node. Those in a `deviate` follow its kind: `add` appends, `replace` replaces all uses of the same extension, and `delete` removes those with the same extension and argument, without a diagnostic if there are none. In the same way, `replace` just adds if there is nothing to replace. SR OS relies on `delete`. Extensions are the same if their module and name are, whatever the prefix and the revision of the module. Those in a `deviation` itself or in `not-supported` are only checked.
 - **`grouping`, `uses` and `augment`:** their extensions are in the `Provenance` of the nodes that they add directly (ADR 0004).
 - **`must`** has the extensions written in it, because SR Linux limits constraints that way. Those in other substatements are only in the retained source.
-- **Checks:** `UnknownExtension` is an extension that its module does not define. A missing or unexpected argument is a `SyntaxError`. Both are reported wherever the extension stands, also in unused groupings and import-only modules.
+- **Checks:** `UnknownExtension` is an extension that its module does not define. A missing or unexpected argument is a `SyntaxError`. Both are reported wherever the extension stands, also in unused groupings and import-only modules, once per statement.
+- **Names:** the prefix has the meaning of the file with the statement, also in a grouping that another module uses, and is needed in the module itself, too. A YANG 1.0 file uses only its own extensions and those of the submodules that it includes itself (RFC 6020 §5.1, §6.3.1); others are `UnknownExtension`. Two extensions with one name in a module and its submodules are a `SyntaxError` (§6.2.1 in both RFCs).
+- **Inside an extension** only YANG statements and extensions are valid (RFC 6020 §7.17, RFC 7950 §7.19), so the extensions there are checked like any other. Two parts are not checked: what is below a statement or extension with a `prefix`, `import` or `belongs-to`, such as a whole `module`, because prefixes can have another meaning there; and what is below a statement that is not part of YANG, which the ABNF of YANG 1.0 allows. No names other than those of extensions are resolved, because only the definition says what they mean.
+- **Types:** an extension belongs to the level of the `type` statement with it. An Effective Type has those of the level that names the builtin type, because they are no restrictions.
 - **Retained source** is as written, without the effect of `refine` and deviations.
 - No compile-time extension plugin hooks in v1.
 - RFC 8791 `sx:structure`, RFC 8040 `rc:yang-data`, and RFC 7952 `md:annotation` stay generic `*ExtensionInstance`s in v1.

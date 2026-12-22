@@ -16,6 +16,7 @@ type Identity struct {
 	reference   string
 	location    Location
 	ifFeatures  []*IfFeatureExpr
+	extensions  []*ExtensionInstance
 }
 
 func (id *Identity) Name() string { return id.name }
@@ -69,3 +70,6 @@ func (id *Identity) Description() string { return id.description }
 func (id *Identity) Reference() string   { return id.reference }
 func (id *Identity) Status() Status      { return id.status }
 func (id *Identity) Location() Location  { return id.location }
+
+// Extensions returns the extensions written directly in the identity.
+func (id *Identity) Extensions() iter.Seq[*ExtensionInstance] { return slices.Values(id.extensions) }
