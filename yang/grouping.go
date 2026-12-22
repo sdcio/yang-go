@@ -357,6 +357,7 @@ func (c *compiler) checkUnusedGroupings() {
 		c.checkNames(top.schema.nodes, names{})
 		c.finishBranch(&top, configuration)
 		c.compileExpressions(top.schema.nodes)
+		c.resolveUnusedLeafrefs(&top)
 	}
 	c.expansion = nil
 }

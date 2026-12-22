@@ -296,6 +296,9 @@ func (c *compiler) restrict(t *Type, typ *syntax.Statement, s *scope) bool {
 				continue
 			}
 			t.bases = append(t.bases, base.compiled)
+		case "path":
+			t.path = c.buildPath(sub, s.unit)
+			ok = ok && t.path != nil
 		case "require-instance":
 			t.requireInstance = sub.Arg == "true" && t.refersToInstance()
 		}
@@ -347,10 +350,27 @@ func (t *Type) refersToInstance() bool {
 	return t.kind == BuiltinLeafRef || t.kind == BuiltinInstanceIdentifier
 }
 
+// place sets what depends on the level below or on the members: the leafref path
+// and what the meaning of t depends on.
+func (t *Type) place() {
+	switch {
+	case t.derivedFrom != nil:
+		t.path, t.placement = t.derivedFrom.path, t.derivedFrom.placement
+	case t.path != nil && t.path.Absolute:
+		t.placement = inModule
+	case t.path != nil && t.path.Steps != nil:
+		t.placement = atNode
+	}
+	for _, member := range t.members {
+		t.placement = max(t.placement, member.placement)
+	}
+}
+
 // merge computes the Effective Type of t from that of the level below. What t
 // restricts replaces what it had there, because it is part of that. Only patterns
 // add up.
 func (t *Type) merge() {
+	t.place()
 	if t.derivedFrom == nil {
 		t.effective = t
 		return

@@ -119,8 +119,8 @@ func (c DiagnosticCode) String() string // stable snake_case serialization
 const (
 	// Tolerant preset codes (Error in Strict, Warning in Tolerant)
 	CodeDuplicateImplementedRevision DiagnosticCode = iota + 1 // the newest stays implemented, the others become import-only
-	CodeUnresolvedLeafref
-	CodeLeafrefDerefInPath
+	CodeUnresolvedLeafref  // a leafref path that leads to no leaf or leaf-list; the leaf has no target
+	CodeLeafrefDerefInPath // a leafref path that calls deref(); it is not followed
 	CodeRequireInstanceOnDerivedType
 	CodePatternLenient   // a pattern that is corrected, read with ^ and $ as anchors or, if nothing helps, not applied
 	CodeUnappliedAugment // its nodes are left out
@@ -164,7 +164,7 @@ const (
 	CodeIdentityCycle    // an identity that is derived from itself
 	CodeUnknownFeature   // an if-feature that names a feature that does not exist or that a YANG 1.0 file cannot use
 	CodeFeatureCycle     // a feature that depends on itself
-	CodeLeafrefCycle
+	CodeLeafrefCycle     // a leafref that refers to itself, directly or through others
 	CodeInvalidDefault
 	CodeInvalidRequireInstance
 	CodeUnreadableFile // a listed module file cannot be read
@@ -494,7 +494,7 @@ type Type struct { /* interned, immutable per-level type */ }
 func (t *Type) BuiltinKind() BuiltinKind
 func (t *Type) Typedef() *Typedef     // nil if directly written builtin
 func (t *Type) DerivedFrom() *Type    // next level up; nil at builtin root
-func (t *Type) Effective() *Type      // precomputed merged restrictions (and leafref-resolved)
+func (t *Type) Effective() *Type      // precomputed merged restrictions of all levels; for a leafref the Effective Type of its target
 func (t *Type) Ranges() iter.Seq[Range]  // empty if unrestricted
 func (t *Type) Lengths() iter.Seq[Range] // empty if unrestricted
 func (t *Type) Patterns() iter.Seq[*Pattern] // in an Effective Type those of all levels
@@ -503,7 +503,7 @@ func (t *Type) Bits() iter.Seq[*BitValue]
 func (t *Type) FractionDigits() uint8
 func (t *Type) UnionMembers() iter.Seq[*Type]
 func (t *Type) IdentityBases() iter.Seq[*Identity] // at the level that names identityref and in Effective
-func (t *Type) LeafrefPath() *LeafrefPath
+func (t *Type) LeafrefPath() *LeafrefPath // at every level of a leafref type; nil for other types
 func (t *Type) RequireInstance() bool
 func (t *Type) Extensions() iter.Seq[*ExtensionInstance]
 
@@ -579,11 +579,13 @@ func (id *Identity) Location() Location
 func (id *Identity) IfFeatures() iter.Seq[*IfFeatureExpr]
 func (id *Identity) Extensions() iter.Seq[*ExtensionInstance]
 
+// LeafrefPath has a Target, and Namespaces for names without a prefix, only in the
+// type of a node, not in that of a Typedef.
 type LeafrefPath struct {
 	Raw      string
 	Absolute bool
 	Steps    []LeafrefStep
-	Target   Node // *Leaf or *LeafList; nil if unresolved in Tolerant mode
+	Target   Node // *Leaf or *LeafList; nil if unresolved, which is reported
 }
 
 type LeafrefStep struct {

@@ -44,6 +44,8 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 	yang.CodeXPathFunctionArity:           oneModule("1.1", `container c { must "true(1)"; }`),
 	yang.CodeXPathFunctionRequiresYang11:  oneModule("1", `container c { must "deref(.)"; }`),
 	yang.CodeXPathUnprefixedAtRoot:        oneModule("1.1", `choice c { when "a"; }`),
+	yang.CodeUnresolvedLeafref:            oneModule("1.1", `leaf a { type leafref { path "../b"; } }`),
+	yang.CodeLeafrefDerefInPath:           oneModule("1.1", `leaf a { type leafref { path "deref(../b)/../c"; } }`),
 	yang.CodeYang10UnknownStringEscape:    oneModule("1", `description "\d";`),
 	yang.CodeRangePlusSign:                oneModule("1.1", `leaf a { type int8 { range "+1"; } }`),
 	yang.CodeByteOrderMark:                newSet().implement("m.yang", byteOrderMark+module("m", "1.1", ``)),
@@ -61,6 +63,7 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 	yang.CodeIdentityCycle:      oneModule("1.1", `identity a { base a; }`),
 	yang.CodeUnknownFeature:     oneModule("1.1", `leaf a { if-feature f; type string; }`),
 	yang.CodeFeatureCycle:       oneModule("1.1", `feature f { if-feature f; }`),
+	yang.CodeLeafrefCycle:       oneModule("1.1", `leaf a { type leafref { path "../a"; } }`),
 }
 
 // fixedCodes are the codes whose errors leave no schema that is not a guess.
@@ -69,6 +72,7 @@ var fixedCodes = []yang.DiagnosticCode{
 	yang.CodeUnknownType, yang.CodeDuplicateChildName, yang.CodeUnknownChildName,
 	yang.CodeUnknownGrouping, yang.CodeUnknownIdentity, yang.CodeIdentityCycle,
 	yang.CodeUnknownFeature, yang.CodeFeatureCycle,
+	yang.CodeLeafrefCycle,
 }
 
 var ruleActions = map[yang.RuleAction]yang.Severity{

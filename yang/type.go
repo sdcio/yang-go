@@ -69,6 +69,8 @@ type Type struct {
 	bases           []*Identity
 	fractionDigits  uint8
 	requireInstance bool
+	path            *LeafrefPath
+	placement       placement
 }
 
 // BuiltinKind returns the builtin type at the end of the derivation, whatever
@@ -84,6 +86,10 @@ func (t *Type) DerivedFrom() *Type { return t.derivedFrom }
 
 // Effective returns the builtin type with the restrictions of all levels merged.
 // The result has no typedef and is its own Effective Type.
+//
+// For a leafref it is the Effective Type of the target, so that it is never a
+// leafref unless the target is not known. A union keeps its members, each of which
+// has an Effective Type of its own. The type of a Typedef has no targets yet.
 func (t *Type) Effective() *Type { return t.effective }
 
 // Ranges returns the intervals that a number must be in, in ascending order. It
@@ -130,6 +136,10 @@ func (t *Type) Bits() iter.Seq[*BitValue] {
 // instance-identifier value refers to must exist. It is false for other types.
 func (t *Type) RequireInstance() bool { return t.requireInstance }
 
+// LeafrefPath returns the path of a leafref type, at every level, or nil for other
+// types. In the type of a node, it has the target.
+func (t *Type) LeafrefPath() *LeafrefPath { return t.path }
+
 // IdentityBases returns the bases of an identityref type, in the order written, at
 // the level that names the builtin type and in the Effective Type. A valid value
 // is derived from all of them; a base itself is not valid.
@@ -157,7 +167,9 @@ func (td *Typedef) Name() string { return td.name }
 
 func (td *Typedef) Module() *Module { return td.module }
 
-// Type returns the type that the typedef is derived from.
+// Type returns the type that the typedef is derived from. A leafref in it has no
+// target, because that depends on the node; follow DerivedFrom from the type of the
+// node instead.
 func (td *Typedef) Type() *Type { return td.typ }
 
 // Default returns the default of the typedef itself, or else the one of the

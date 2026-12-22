@@ -17,8 +17,8 @@ import (
 // system is used by one goroutine at a time.
 //
 // The grammar of every statement is checked, typedefs, identities and features are
-// resolved, groupings are expanded, augments and deviations are applied, and when
-// and must expressions are parsed. No if-feature condition hides anything; see
+// resolved, groupings are expanded, augments and deviations are applied, leafrefs are
+// resolved, and when and must expressions are parsed. No if-feature condition hides anything; see
 // Schema.View.
 func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c := compiler{
@@ -42,6 +42,8 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 		joinedRanges: map[*Range][]Range{},
 
 		expressions: newExpressionCache(),
+		paths:       map[*LeafrefPath]origin{},
+		badPaths:    map[badPath]bool{},
 	}
 	c.forgetNodes()
 	c.load()
@@ -54,6 +56,7 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c.applyAugments()
 	c.applyDeviations()
 	c.finish()
+	c.resolveLeafrefs()
 	c.checkAugments()
 	c.checkUnusedGroupings()
 	for _, d := range c.diags {
@@ -90,6 +93,8 @@ type compiler struct {
 	expressions    expressionCache
 	ifFeatures     map[ifFeature]*IfFeatureExpr // nil for one with errors
 	ifFeatureTexts map[string]*IfFeatureExpr    // by text and the features that it names
+	paths          map[*LeafrefPath]origin      // the path statements of leafrefs
+	badPaths       map[badPath]bool             // findings about absolute paths
 
 	augments []*augmentation // of all implemented modules, shallow targets first
 

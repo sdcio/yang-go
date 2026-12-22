@@ -256,10 +256,10 @@ func TestArgumentSyntax(t *testing.T) {
 		{`leaf a { type enumeration { enum a { value %s; } } }`, `+5`, none},
 		{`leaf a { type bits { bit a { position %s; } } }`, `-5`, none},
 
-		{`leaf a { type leafref { path %s; } }`, `"/m:a/b"`, both},
-		{`leaf a { type leafref { path %s; } }`, `"../../a/m:b"`, both},
-		{`leaf a { type leafref { path %s; } }`, `"../a[k = current()/../b/c]/d"`, both},
-		{`leaf a { type leafref { path %s; } }`, `"/a[k=current()/../b][l=current() / .. / c]/d"`, both},
+		{`leaf a { type leafref { path %s; } }`, `"/m:x/b"`, both},
+		{`container c { leaf a { type leafref { path %s; } } }`, `"../../x/m:b"`, both},
+		{`leaf a { type leafref { path %s; } }`, `"../x[k = current()/../b/c]/d"`, both},
+		{`leaf a { type leafref { path %s; } }`, `"/x[k=current()/../b][l=current() / .. / c]/d"`, both},
 		{`leaf a { type leafref { path %s; } }`, `"a/b"`, none},
 		{`leaf a { type leafref { path %s; } }`, `"/a/../b"`, none},
 		{`leaf a { type leafref { path %s; } }`, `"/a[k='x']/b"`, none},
@@ -282,6 +282,7 @@ func TestArgumentSyntax(t *testing.T) {
 		`/m:a/b`:    `container a { container b; }`,
 		`/m:a`:      `container a;`,
 	}
+	leafrefTarget := `list x { key "k l"; leaf k { type string; } leaf l { type string; } leaf d { type string; } leaf b { type string; } }`
 	for _, tt := range tests {
 		for _, version := range both {
 			for modeName, mode := range policyModes {
@@ -292,6 +293,9 @@ func TestArgumentSyntax(t *testing.T) {
 							body += " feature f; feature g; feature h; feature a; feature b; feature not; feature and; feature or;"
 						}
 						body += " " + groupings[tt.argument]
+						if strings.Contains(tt.statement, "leafref") {
+							body += leafrefTarget
+						}
 					} else if strings.Contains(tt.statement, "uses g") {
 						body += " grouping g { container a; }"
 					}
@@ -586,12 +590,12 @@ func TestLeafTypes(t *testing.T) {
 		`enumeration { enum a; }`:           yang.BuiltinEnumeration,
 		`identityref { base i; }`:           yang.BuiltinIdentityRef,
 		`instance-identifier;`:              yang.BuiltinInstanceIdentifier,
-		`leafref { path "../a"; }`:          yang.BuiltinLeafRef,
+		`leafref { path "../b"; }`:          yang.BuiltinLeafRef,
 		`union { type int8; type string; }`: yang.BuiltinUnion,
 		`t;`:                                yang.BuiltinString,
 		`m:t;`:                              yang.BuiltinString,
 	} {
-		schema := mustCompile(t, yang.PolicyStrict, moduleText("1.1", "identity i; typedef t { type string; } leaf a { type "+typ+" }"))
+		schema := mustCompile(t, yang.PolicyStrict, moduleText("1.1", "identity i; typedef t { type string; } leaf b { type t; } leaf a { type "+typ+" }"))
 		if got := mustFind(t, schema, "/a").(*yang.Leaf).Type().BuiltinKind(); got != want {
 			t.Errorf("type %s: BuiltinKind() = %v, want %v", typ, got, want)
 		}

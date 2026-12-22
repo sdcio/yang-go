@@ -42,7 +42,7 @@ Compilation runs over the entire Schema Set in nine ordered passes:
 8. **Resolve `leafref` and post-checks:** resolve `leafref` targets in Data View, populate the **Reverse Leafref** index (`ReferencedBy()`), parse and namespace-bind `when`/`must` XPath ASTs, and run `default` and `require-instance` post-checks.
 9. **Freeze:** precompute effective merged type restrictions, build freeze-time child lookup indices on large branches, drop all Statement AST and compile-time scratch references (unless AST retention was opted in), and return the immutable `*Schema`.
 
-`Compile` does not have all passes yet. It runs eleven phases:
+`Compile` does not have all passes yet. It runs these phases:
 
 - `load` parses the listed files (pass 1). Files are read one after another, because an `fs.FS` need not support concurrent use, and parsed in parallel; diagnostics are collected in schema set order.
 - `link` is pass 2, and parses submodule files when an `include` needs them.
@@ -54,10 +54,11 @@ Compilation runs over the entire Schema Set in nine ordered passes:
 - `applyAugments` adds the nodes of the top-level augments of implemented modules (pass 6), before anything looks up or inherits from a finished tree.
 - `applyDeviations` applies the deviations of implemented modules (pass 7), so `finish` sees only what they leave.
 - `finish` checks names, inherits `config`, resolves keys, `unique` and default cases, attaches the `if-feature` conditions of nodes, compiles the `when` and `must` expressions of the finished nodes (`compileExpressions`), and builds the views and module indexes (part of passes 8 and 9).
+- `resolveLeafrefs` finds the targets of leafrefs, and with them their Effective Types and the Reverse Leafrefs (part of pass 8).
 - `checkAugments` reports the augments that add mandatory nodes to other modules, once `config` is known (part of pass 8).
 - `checkUnusedGroupings` compiles the groupings that no node came from, only to report what is wrong with them.
 
-Conditions are parsed where they are attached and not in a pass of their own, so the rest of pass 3 has no phase. The remaining post-checks in pass 8 (`leafref`, `default`, `require-instance`) are missing.
+Conditions are parsed where they are attached and not in a pass of their own, so the rest of pass 3 has no phase. The remaining post-checks in pass 8 (`default`, `require-instance`) are missing.
 
 Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node (§4.5). 5517 and 6570 concern XPath evaluation and module revision comparison, which the compiler does not do.
 
@@ -91,9 +92,17 @@ Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node 
 
 ### 4.2 `leafref`
 - Uses a dedicated `LeafrefPath` type (RFC 7950 §9.9.2) retaining `Raw`, `Absolute`, `Steps`, `Predicates`, and resolved `Target` (`*Leaf` or `*LeafList`).
-- Absolute paths resolve from the schema root in Data View across implemented modules; relative paths start at the referencing node's data parent (for a `typedef` leafref, the referencing leaf at the `uses` site), walking `..` over data ancestors and skipping `choice`/`case`.
-- Key predicates validate key existence on the list step only (literal key values are not validated at compile time; `current()` predicates are parse-only).
-- `Target` is the immediate resolved `*Leaf`/`*LeafList`; the leaf's effective type follows leafref chains to the ultimate non-leafref type. Leafref cycles are `Error` in both modes.
+- Absolute paths resolve from the schema root in Data View across implemented modules; relative paths start at the leaf or leaf-list that has the type, also if a typedef or grouping has the path, and `..` leads to its data parent. `choice` and `case` are no steps.
+- **Names:** a prefix has the meaning of the file where the path is written, also the prefix of that file's own module in a grouping that another module uses. A name without a prefix is in the module of the node with the type (RFC 7950 §6.4.1).
+- **Operations:** a path in an RPC, action or notification can lead to the data nodes of the schema and to nodes in the same input, output or notification, but not in another one. The RPC, action or notification is a step, its input or output is not: from a parameter of an action, `..` leads to the action and `../..` to the container or list with it (RFC 7950 §6.4.1, §7.14, §7.15).
+- **`UnresolvedLeafref`** is a path that does not lead to a leaf or leaf-list, or that has a predicate for something other than a key of the list at that step, or two for the same key (§9.9.2). It applies whatever `require-instance` says, which is about data. Values in predicates are not checked, and `current()` paths are only parsed. An absolute path is reported once, a relative one for each place where it is wrong; if the path is that of a typedef, `Related` has the leaf.
+- **`LeafrefDerefInPath`** is reported once per `path` statement, used or not. Such a path has no steps and no target.
+- **Not checked:** paths of unused typedefs, and those in import-only modules and their unused groupings. In an unused grouping of an implemented module, a path is reported only if the use of the grouping cannot make it valid: a relative path must fail inside the grouping, and an absolute one must have prefixes up to where it fails, which must be in an implemented module.
+- **Not checked either:** that a leafref in configuration refers to configuration (RFC 6020 §9.9, RFC 7950 §9.9).
+- **Types:** the target depends on the node, so a node has levels of its own for a type that contains a leafref, also in a union. Nodes for which such a type means the same share it, and all other types are shared as before. The type of a `*Typedef` has the path without a target, and without namespaces for names that have no prefix.
+- `Target` is the immediate resolved `*Leaf`/`*LeafList`. The Effective Type of a leafref is that of its target, so it follows chains to the last type; without a target it stays a leafref. The members of a union stay in place, each with its own Effective Type.
+- **`LeafrefCycle`** is a leafref that leads back to its own leaf, also through a member of a union. It is an `Error` in both modes, reported at the path that closes the circle; `Related` has the others.
+- **`ReferencedBy()`** has the leaves and leaf-lists in schema order, each once, including those that refer through a member of a union.
 
 ### 4.3 `require-instance` and `default` Post-Checks
 - `require-instance false` is valid only when the effective builtin kind is `leafref` or `instance-identifier` (`Error` in `Strict`; `Warning` + keep in `Tolerant`, covering errata 6031).
