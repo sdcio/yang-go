@@ -72,7 +72,9 @@ module every-statement {
     reference "r";
     typedef inner { type t; }
     grouping empty;
-    container c;
+    container used;
+    leaf used-leaf { type t; }
+    leaf-list used-values { type t; }
   }
 
   container everything {
@@ -93,7 +95,7 @@ module every-statement {
     description "d";
     reference "r";
     typedef inner { type t; }
-    grouping empty;
+    grouping local;
 
     leaf value {
       when "a";
@@ -152,7 +154,7 @@ module every-statement {
       description "d";
       reference "r";
       typedef entry-type { type t; }
-      grouping empty;
+      grouping in-list;
       leaf name { type es:t; }
       leaf ref {
         type leafref {
@@ -210,18 +212,22 @@ module every-statement {
       status current;
       description "d";
       reference "r";
-      refine c {
+      refine used {
         must "b";
         presence "p";
-        default "x";
         config true;
-        mandatory true;
-        min-elements 1;
-        max-elements 2;
         description "d";
         reference "r";
       }
-      augment "c" {
+      refine used-leaf {
+        default "xyz";
+        mandatory false;
+      }
+      refine used-values {
+        min-elements 0;
+        max-elements 2;
+      }
+      augment "used" {
         when "a";
         if-feature f;
         status current;
@@ -251,7 +257,7 @@ module every-statement {
     description "d";
     reference "r";
     typedef inner { type t; }
-    grouping empty;
+    grouping in-notification;
     leaf what { type string; }
   }
   deviation "/o:top/o:gone" {

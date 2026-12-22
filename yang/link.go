@@ -15,12 +15,14 @@ type draft struct {
 	*Module
 	units []*unit // the module itself comes first
 
-	typedefs   map[string]*typedef  // those at the top level of all units; the first of each name
-	identities map[string]*identity // of all units; the first of each name
+	// Those at the top level of all units; the first of each name.
+	typedefs   map[string]*typedef
+	groupings  map[string]*grouping
+	identities map[string]*identity
 
 	// lacksUnit and lacksNodes record why a name may not be found although the
-	// module is correct: a submodule is not available, or statements that can
-	// add nodes are not compiled.
+	// module is correct: a submodule is not available, or there are augments,
+	// which are not applied yet.
 	lacksUnit  bool
 	lacksNodes bool
 }
@@ -33,7 +35,10 @@ type unit struct {
 	prefixes map[string]*draft // nil for a module that is not available
 	includes []link[*unit]
 	imports  []link[*draft]
-	scopes   map[*syntax.Statement]*scope // by the statement that opens it
+
+	scopes    map[*syntax.Statement]*scope // by the statement that opens it
+	typedefs  []*typedef                   // in any scope
+	groupings []*grouping                  // in any scope
 }
 
 // link is an import or include statement with what it refers to.
@@ -57,7 +62,7 @@ func (c *compiler) load() {
 			c.broken[f.name] = true
 			continue
 		}
-		d := &draft{typedefs: map[string]*typedef{}, Module: &Module{
+		d := &draft{typedefs: map[string]*typedef{}, groupings: map[string]*grouping{}, Module: &Module{
 			name:        f.name,
 			namespace:   argument(f.root, "namespace"),
 			prefix:      argument(f.root, "prefix"),

@@ -111,13 +111,6 @@ func (c *compiler) findIdentity(st *syntax.Statement, u *unit) *identity {
 	return id
 }
 
-// sees reports whether u can use the definitions of other, a file of the same
-// module. In YANG 1.1 all files of a module see each other. In YANG 1.0 a file
-// sees only itself and the submodules that it includes.
-func (u *unit) sees(other *unit) bool {
-	return u == other || u.file.version != syntax.Version1 || includes(u.file.root, other.file.name)
-}
-
 // checkIdentityCycles reports each base statement, reached from start and not
 // checked before, that leads back to an identity on the way to it. It uses an
 // explicit stack so that long chains cannot exhaust the call stack.

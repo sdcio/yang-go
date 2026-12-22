@@ -1,0 +1,188 @@
+package yang
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/sdcio/yang-go/internal/syntax"
+)
+
+// anyKind stands for all node kinds.
+var anyKind []NodeKind
+
+// refinable names the kinds of node that each substatement of refine applies to
+// (RFC 6020 §7.12.2, RFC 7950 §7.13.2).
+var refinable = map[string][]NodeKind{
+	"description":  anyKind,
+	"reference":    anyKind,
+	"config":       anyKind,
+	"default":      {KindLeaf, KindLeafList, KindChoice},
+	"mandatory":    {KindLeaf, KindChoice, KindAnyData, KindAnyXML},
+	"presence":     {KindContainer},
+	"must":         {KindContainer, KindList, KindLeaf, KindLeafList, KindAnyData, KindAnyXML},
+	"min-elements": {KindList, KindLeafList},
+	"max-elements": {KindList, KindLeafList},
+	"if-feature":   {KindContainer, KindList, KindLeaf, KindLeafList, KindChoice, KindCase, KindAnyData, KindAnyXML},
+}
+
+// refine applies the refine statement st to one of nodes, which its uses
+// statement added below parent, or to a node below them.
+func (c *compiler) refine(st *syntax.Statement, nodes []Node, parent Node) {
+	target, known := c.findDescendant(origin{st, c.unit, c.expansion}, c.module, parent, &children{nodes: nodes}, st.Arg)
+	if target == nil {
+		if known {
+			c.rejectLink(CodeUnknownChildName, st, fmt.Sprintf("the grouping has no node %q", st.Arg))
+		}
+		return
+	}
+	first := map[string]bool{}
+	for _, sub := range st.Subs {
+		kinds, ok := refinable[sub.Keyword]
+		if !ok {
+			continue // an extension
+		}
+		if kinds != nil && !slices.Contains(kinds, target.Kind()) ||
+			target.Kind() == KindLeafList && sub.Keyword == "default" && c.unit.file.version == syntax.Version1 {
+			c.rejectStatement(sub, fmt.Sprintf("statement %q cannot refine %q, which is a %s in YANG %s",
+				sub.Keyword, target.Name(), keywordOf(target), c.unit.file.version))
+			continue
+		}
+		c.refineProperty(sub, target, !first[sub.Keyword])
+		first[sub.Keyword] = true
+	}
+}
+
+// refineProperty replaces the property of target that st states, or adds to it.
+// first is false for a statement that follows another with the same keyword.
+func (c *compiler) refineProperty(st *syntax.Statement, target Node, first bool) {
+	common := target.sealedNode()
+	stated := origin{st, c.unit, c.expansion}
+	switch st.Keyword {
+	case "description":
+		common.description = st.Arg
+	case "reference":
+		common.reference = st.Arg
+	case "config":
+		c.refined[nodeName{target, st.Keyword}] = stated
+	case "must", "if-feature":
+		c.added[target] = append(c.added[target], stated)
+	case "presence":
+		n := target.(*Container)
+		n.presence, n.hasPresence = st.Arg, true
+	case "min-elements":
+		entriesOf(target).min = c.parseLimit(st)
+	case "max-elements":
+		e := entriesOf(target)
+		e.max, e.bounded = c.parseMaximum(st)
+	case "mandatory":
+		mandatory := st.Arg == "true"
+		switch n := target.(type) {
+		case *Leaf:
+			n.mandatory = mandatory
+		case *Choice:
+			n.mandatory = mandatory
+		case *AnyData:
+			n.mandatory = mandatory
+		case *AnyXML:
+			n.mandatory = mandatory
+		}
+	case "default":
+		switch n := target.(type) {
+		case *Leaf:
+			n.defaultValue, n.hasDefault = st.Arg, true
+		case *LeafList:
+			if first {
+				n.defaults = nil
+			}
+			n.defaults = append(n.defaults, st.Arg)
+		case *Choice:
+			c.refined[nodeName{target, st.Keyword}] = stated
+		}
+	}
+}
+
+// entriesOf returns the limits of a list or leaf-list.
+func entriesOf(n Node) *entries {
+	if list, ok := n.(*List); ok {
+		return &list.entries
+	}
+	return &n.(*LeafList).entries
+}
+
+// keywordOf returns the statement that defines nodes such as n.
+func keywordOf(n Node) string {
+	for keyword, kind := range nodeKinds {
+		if kind == n.Kind() {
+			return keyword
+		}
+	}
+	return "node" // not reached: every node that is built has a keyword
+}
+
+// augmentUses applies the augments of a uses statement to the nodes that it
+// added below parent. One can add to the nodes of another, in any order.
+func (c *compiler) augmentUses(augments []*syntax.Statement, nodes []Node, parent Node) {
+	for len(augments) > 0 {
+		var waiting []*syntax.Statement
+		for _, st := range augments {
+			target, known := c.findDescendant(origin{st, c.unit, c.expansion}, c.module, parent, &children{nodes: nodes}, st.Arg)
+			if target != nil {
+				c.augment(st, target, parent)
+			} else if known {
+				waiting = append(waiting, st)
+			}
+		}
+		if len(waiting) == len(augments) {
+			for _, st := range waiting {
+				c.rejectLink(CodeUnappliedAugment, st, fmt.Sprintf("the grouping has no node %q", st.Arg))
+			}
+			return
+		}
+		augments = waiting
+	}
+}
+
+// augment adds the nodes in the augment statement st to target, which is inside
+// the node base.
+func (c *compiler) augment(st *syntax.Statement, target, base Node) {
+	parent, ok := target.(BranchNode)
+	if !ok {
+		c.rejectArgument(st, fmt.Sprintf("%q cannot have child nodes, because it is a %s", target.Name(), keywordOf(target)))
+		return
+	}
+	choice, isChoice := target.(*Choice)
+	for _, sub := range st.Subs {
+		if !c.canAdd(sub.Keyword, isChoice) {
+			c.rejectStatement(sub, fmt.Sprintf("statement %q cannot be added to %q, which is a %s in YANG %s",
+				sub.Keyword, target.Name(), keywordOf(target), c.unit.file.version))
+			c.incomplete[target] = true
+			return
+		}
+	}
+	depth := c.depth
+	defer func() { c.depth = depth }()
+	for n := target; n != base; n = n.Parent() {
+		c.depth++
+	}
+	siblings := &parent.sealedBranch().schema
+	if isChoice {
+		siblings.nodes = append(siblings.nodes, c.buildCases(st, choice)...)
+	} else {
+		siblings.nodes = append(siblings.nodes, c.buildNodes(st, target)...)
+	}
+}
+
+// canAdd reports whether an augment with the given substatement suits its target.
+// A choice takes cases and what stands for one (RFC 6020 §7.9.2, RFC 7950
+// §7.9.2); other nodes take anything else.
+func (c *compiler) canAdd(keyword string, toChoice bool) bool {
+	switch keyword {
+	case "case":
+		return toChoice
+	case "uses", "action", "notification":
+		return !toChoice
+	case "choice":
+		return !toChoice || c.unit.file.version != syntax.Version1
+	}
+	return true
+}

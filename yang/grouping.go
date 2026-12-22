@@ -1,0 +1,301 @@
+package yang
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/sdcio/yang-go/internal/syntax"
+)
+
+// grouping is a grouping statement under compilation.
+type grouping struct {
+	definition
+	outer    *grouping         // around it, or nil
+	sites    []usesSite        // the uses statements anywhere inside it
+	links    []link[*grouping] // those that refer to a grouping
+	expanded bool              // its content has been compiled
+}
+
+type usesSite struct {
+	statement *syntax.Statement
+	scope     *scope
+}
+
+// addGrouping records the grouping statement st, which stands in s.
+func (u *unit) addGrouping(st *syntax.Statement, s *scope, outer *grouping) *grouping {
+	g := &grouping{definition: definition{statement: st, scope: s}, outer: outer}
+	u.groupings = append(u.groupings, g)
+	if s.groupings[st.Arg] == nil {
+		s.groupings[st.Arg] = g
+	}
+	if s.parent == nil && u.draft.groupings[st.Arg] == nil {
+		u.draft.groupings[st.Arg] = g
+	}
+	return g
+}
+
+// addUses records a uses statement inside g and the groupings around it. g is nil
+// outside groupings.
+func (g *grouping) addUses(st *syntax.Statement, s *scope) {
+	for ; g != nil; g = g.outer {
+		g.sites = append(g.sites, usesSite{st, s})
+	}
+}
+
+// linkGroupings checks the names of all groupings and finds the circles among
+// them. The uses statements that close a circle are not expanded.
+func (c *compiler) linkGroupings() {
+	var all []*grouping
+	for _, d := range c.drafts {
+		for _, u := range d.units {
+			all = append(all, u.groupings...)
+		}
+	}
+	for _, g := range all {
+		c.checkGroupingName(g)
+	}
+	for _, g := range all {
+		for _, site := range g.sites {
+			if target, _ := c.findGrouping(site.statement, site.scope); target != nil {
+				g.links = append(g.links, link[*grouping]{site.statement, target})
+			}
+		}
+	}
+	findCycles(all, func(g *grouping) []link[*grouping] { return g.links },
+		func(closing *syntax.Statement, others []*syntax.Statement) {
+			if _, known := c.uses[closing]; known {
+				return // found from a grouping around it
+			}
+			c.uses[closing] = nil
+			c.rejectLink(CodeSyntaxError, closing,
+				fmt.Sprintf("grouping %q uses itself, directly or through others", closing.Arg), others...)
+		})
+	c.groupings = usersFirst(all)
+}
+
+// usersFirst sorts groupings so that each comes before those that it uses,
+// except in circles.
+func usersFirst(all []*grouping) []*grouping {
+	var sorted []*grouping
+	visited := map[*grouping]bool{}
+	var visit func(*grouping)
+	visit = func(g *grouping) {
+		if visited[g] {
+			return
+		}
+		visited[g] = true
+		for _, l := range g.links {
+			visit(l.target)
+		}
+		sorted = append(sorted, g)
+	}
+	for _, g := range slices.Backward(all) {
+		visit(g)
+	}
+	slices.Reverse(sorted)
+	return sorted
+}
+
+func (c *compiler) checkGroupingName(g *grouping) {
+	name := g.statement.Arg
+	var top *definition
+	if first := g.scope.unit.draft.groupings[name]; first != nil {
+		top = &first.definition
+	}
+	c.checkDefinitionName(&g.definition, top, func(s *scope) *definition {
+		if found := s.groupings[name]; found != nil {
+			return &found.definition
+		}
+		return nil
+	})
+}
+
+// findGrouping returns the grouping that the uses statement st in s names. If
+// there is none, or st cannot use it, problem is the diagnostic, unless the cause
+// is reported elsewhere.
+func (c *compiler) findGrouping(st *syntax.Statement, s *scope) (g *grouping, problem *Diagnostic) {
+	reject := func(code DiagnosticCode, message string, related ...Location) (*grouping, *Diagnostic) {
+		d := diagnosticAt(code, Location(st.ArgPos), st.Keyword, message)
+		d.Related = related
+		return nil, &d
+	}
+	d, name, declared := s.unit.resolve(st.Arg)
+	switch {
+	case !declared:
+		return reject(CodeSyntaxError, fmt.Sprintf("the prefix of %q is not declared in this file", st.Arg))
+	case d == nil:
+		return nil, nil
+	}
+	if d == s.unit.draft {
+		for outer := s; outer != nil && g == nil; outer = outer.parent {
+			g = outer.groupings[name]
+		}
+	}
+	if g == nil {
+		g = d.groupings[name]
+	}
+	switch {
+	case g == nil && d.lacksUnit:
+		return nil, nil
+	case g == nil:
+		return reject(CodeUnknownGrouping, fmt.Sprintf("grouping %q is not defined", st.Arg))
+	case g.ambiguous:
+		return nil, nil
+	case d == s.unit.draft && !s.unit.sees(g.scope.unit):
+		return reject(CodeUnknownGrouping, fmt.Sprintf("grouping %q is defined in %s %q, whose definitions a YANG 1 %s can use only if it includes it",
+			st.Arg, g.scope.unit.file.root.Keyword, g.scope.unit.file.name, s.unit.file.root.Keyword), Location(g.statement.Pos))
+	}
+	return g, nil
+}
+
+// sees reports whether the definitions at the top level of other, a file of the
+// same module, are visible in u. In YANG 1.1 all are. In YANG 1.0 a file sees
+// the submodules that it includes itself, and never the module it belongs to.
+func (u *unit) sees(other *unit) bool {
+	return u == other || u.file.version != syntax.Version1 ||
+		other.file.isSubmodule() && includes(u.file.root, other.file.name)
+}
+
+// groupingOf returns the grouping that the uses statement st in the current scope
+// refers to, or nil if it cannot be expanded. That is reported once.
+func (c *compiler) groupingOf(st *syntax.Statement) *grouping {
+	g, known := c.uses[st]
+	if !known {
+		var problem *Diagnostic
+		if g, problem = c.findGrouping(st, c.scope); problem != nil {
+			c.report(*problem)
+		}
+		c.uses[st] = g
+	}
+	return g
+}
+
+// expansion is one use of a grouping. It belongs to the nodes that the grouping
+// defines, but not to those from the uses statement itself or from a grouping
+// used inside.
+type expansion struct {
+	grouping string
+	module   *Module    // that defines the grouping
+	uses     Location   // of the uses statement
+	outer    *expansion // that the uses statement is part of, or nil
+	depth    int        // number of expansions up to this one
+}
+
+// level is the depth of e, or zero for nil.
+func (e *expansion) level() int {
+	if e == nil {
+		return 0
+	}
+	return e.depth
+}
+
+// usesChain returns a new slice with the uses statements that led to e, the
+// innermost first.
+func (e *expansion) usesChain() []Location {
+	var chain []Location
+	for ; e != nil; e = e.outer {
+		chain = append(chain, e.uses)
+	}
+	return chain
+}
+
+// commonExpansion returns the innermost expansion that a and b are both part of,
+// or nil.
+func commonExpansion(a, b *expansion) *expansion {
+	for a != b {
+		if a.level() >= b.level() {
+			a = a.outer
+		} else {
+			b = b.outer
+		}
+	}
+	return a
+}
+
+// Provenance tells how a node came into the schema. Its zero value belongs to a
+// node written directly in a module or submodule.
+type Provenance struct {
+	Grouping       string     // the innermost grouping that defines the node
+	GroupingModule *Module    // the module of that grouping
+	UsesChain      []Location // the uses statements that led to the node, innermost first
+}
+
+// Provenance returns which grouping the node was expanded from. A node written in
+// an augment inside a uses statement comes from what is around that statement.
+func (n *node) Provenance() Provenance {
+	if n.expansion == nil {
+		return Provenance{}
+	}
+	return Provenance{Grouping: n.expansion.grouping, GroupingModule: n.expansion.module, UsesChain: n.expansion.usesChain()}
+}
+
+// maxDepth limits how deep nodes and uses statements are nested when a grouping
+// is expanded, like the nesting of statements in a file. Only the first uses
+// statement beyond it is reported.
+const maxDepth = 1000
+
+// expandUses returns the nodes that the uses statement st adds below parent.
+// They are new nodes, so that what changes them does not affect another use.
+func (c *compiler) expandUses(st *syntax.Statement, parent Node) []Node {
+	g := c.groupingOf(st)
+	if g != nil && c.depth >= maxDepth {
+		if !c.tooDeep {
+			c.rejectStatement(st, fmt.Sprintf("groupings are nested deeper than %d levels", maxDepth))
+			c.tooDeep = true
+		}
+		g = nil
+	}
+	if g == nil {
+		c.incomplete[parent] = true
+		return nil
+	}
+	c.depth++
+	defer func() { c.depth-- }()
+	nodes := c.buildGrouping(g, parent, &expansion{
+		grouping: g.statement.Arg,
+		module:   g.scope.unit.draft.Module,
+		uses:     Location(st.Pos),
+		outer:    c.expansion,
+		depth:    c.expansion.level() + 1,
+	})
+	var augments []*syntax.Statement
+	for _, sub := range st.Subs {
+		switch sub.Keyword {
+		case "refine":
+			c.refine(sub, nodes, parent)
+		case "augment":
+			augments = append(augments, sub)
+		}
+	}
+	c.augmentUses(augments, nodes, parent)
+	return nodes
+}
+
+// buildGrouping builds the nodes of g below parent. Names in g have the meaning
+// that they have where g is defined.
+func (c *compiler) buildGrouping(g *grouping, parent Node, e *expansion) []Node {
+	unit, scope, outer := c.unit, c.scope, c.expansion
+	defer func() { c.unit, c.scope, c.expansion = unit, scope, outer }()
+	c.unit, c.scope, c.expansion = g.scope.unit, g.scope, e
+	g.expanded = true
+	return c.buildNodes(g.statement, parent)
+}
+
+// checkUnusedGroupings compiles the groupings that no node comes from, to report
+// what is wrong with them. A grouping that only another unused one uses is
+// checked as part of that.
+func (c *compiler) checkUnusedGroupings() {
+	c.unused = true
+	for _, g := range c.groupings {
+		if g.expanded {
+			continue
+		}
+		c.forgetNodes()
+		c.module = g.scope.unit.draft.Module
+		var top branch
+		top.schema.nodes = c.buildGrouping(g, nil, nil)
+		c.checkNames(top.schema.nodes, names{})
+		c.finishBranch(&top, true, nil)
+	}
+	c.expansion = nil
+}

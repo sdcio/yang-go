@@ -15,12 +15,12 @@ func (c *compiler) finish() {
 	for _, d := range c.drafts {
 		if d.conformance == ConformanceImportOnly {
 			c.checkNames(d.top.schema.nodes, names{})
-			c.finishBranch(&d.top, true)
+			c.finishBranch(&d.top, true, nil)
 			d.top = branch{} // checked, but not part of the schema
 			continue
 		}
 		c.checkNames(d.top.schema.nodes, topNames)
-		c.finishBranch(&d.top, true)
+		c.finishBranch(&d.top, true, nil)
 		top = append(top, d.top.schema.nodes...)
 	}
 	c.schema.schema = newChildren(top)
@@ -73,23 +73,30 @@ func dataView(schema children) children {
 	return newChildren(nodes)
 }
 
-// finishBranch completes the nodes below b. They inherit config.
-func (c *compiler) finishBranch(b *branch, config bool) {
+// finishBranch completes the nodes below b. They inherit config. state is the
+// expansion with the statement that makes config false, if it is.
+func (c *compiler) finishBranch(b *branch, config bool, state *expansion) {
 	b.schema = newChildren(b.schema.nodes)
 	for _, child := range b.schema.nodes {
 		n := child.sealedNode()
 		n.config = config
-		if st := c.property(child, "config"); st != nil {
-			n.config = st.Arg == "true"
+		below := state
+		if property := c.property(child, "config"); property.statement != nil {
+			n.config = property.statement.Arg == "true"
 			if n.config && !config {
-				c.rejectArgument(st, "a node below state data cannot be configuration")
+				c.expansion = property.expansion
+				c.reportWithin(diagnosticAt(CodeSyntaxError, Location(property.statement.ArgPos), "config",
+					"a node below state data cannot be configuration"), commonExpansion(property.expansion, state))
+			}
+			if !n.config && config {
+				below = property.expansion
 			}
 		}
-		if below, ok := child.(BranchNode); ok {
+		if parent, ok := child.(BranchNode); ok {
 			if n.inDataView() {
-				c.checkNames(below.sealedBranch().schema.nodes, names{})
+				c.checkNames(parent.sealedBranch().schema.nodes, names{})
 			}
-			c.finishBranch(below.sealedBranch(), n.config)
+			c.finishBranch(parent.sealedBranch(), n.config, below)
 		}
 		switch n := child.(type) {
 		case *List:
@@ -102,12 +109,17 @@ func (c *compiler) finishBranch(b *branch, config bool) {
 	b.data = dataView(b.schema)
 }
 
-// property returns the substatement of n with the given keyword, or nil.
-func (c *compiler) property(n Node, keyword string) *syntax.Statement {
-	if st := c.origins[n].statement; st != nil {
-		return st.Sub(keyword)
+// property returns the statement with the given keyword that holds for n: one in
+// a refine, or else the substatement of n. The statement is nil if there is none.
+func (c *compiler) property(n Node, keyword string) origin {
+	if refined, ok := c.refined[nodeName{n, keyword}]; ok {
+		return refined
 	}
-	return nil // an implicit case
+	property := c.origins[n]
+	if property.statement != nil { // nil for an implicit case
+		property.statement = property.statement.Sub(keyword)
+	}
+	return property
 }
 
 // names records which node has each name in one identifier namespace.
@@ -144,18 +156,23 @@ func (c *compiler) claimName(n Node, scope names) bool {
 	}
 	d := diagnosticAt(CodeDuplicateChildName, n.Location(), c.origins[written].statement.Keyword,
 		fmt.Sprintf("node %q is already defined here", n.Name()))
-	d.Related = []Location{first.Location()}
-	c.report(d)
+	c.expansion = n.sealedNode().expansion
+	other := first.sealedNode().expansion
+	cause := commonExpansion(c.expansion, other)
+	d.Related = append([]Location{first.Location()}, other.usesChain()[:other.level()-cause.level()]...)
+	c.reportWithin(d, cause)
 	return false
 }
 
 func (c *compiler) resolveKeys(list *List) {
-	st := c.property(list, "key")
+	key := c.property(list, "key")
+	st := key.statement
 	if st == nil {
 		return
 	}
+	c.expansion = key.expansion
 	for _, name := range strings.Fields(st.Arg) {
-		found, known := c.findDescendant(st, list, name)
+		found, known := c.findDescendant(key, list.module, list, &list.schema, name)
 		if !known {
 			continue
 		}
@@ -173,13 +190,16 @@ func (c *compiler) resolveKeys(list *List) {
 }
 
 func (c *compiler) resolveUniques(list *List) {
-	for _, st := range c.origins[list].statement.Subs {
+	property := c.origins[list]
+	c.expansion = property.expansion
+	for _, st := range property.statement.Subs {
 		if st.Keyword != "unique" {
 			continue
 		}
+		property.statement = st
 		unique := &Unique{raw: st.Arg}
 		for _, path := range strings.Fields(st.Arg) {
-			found, known := c.findDescendant(st, list, path)
+			found, known := c.findDescendant(property, list.module, list, &list.schema, path)
 			if leaf, ok := found.(*Leaf); ok {
 				unique.leaves = append(unique.leaves, leaf)
 			} else if known {
@@ -191,10 +211,12 @@ func (c *compiler) resolveUniques(list *List) {
 }
 
 func (c *compiler) resolveDefaultCase(choice *Choice) {
-	st := c.property(choice, "default")
+	property := c.property(choice, "default")
+	st := property.statement
 	if st == nil {
 		return
 	}
+	c.expansion = property.expansion
 	if cs, ok := choice.SchemaChild(choice.Namespace(), st.Arg).(*Case); ok {
 		choice.defaultCase = cs
 	} else {
@@ -207,7 +229,7 @@ func (c *compiler) resolveDefaultCase(choice *Choice) {
 // if there is none. Nothing is reported if the module lacks a submodule or nodes
 // that could make the name valid.
 func (c *compiler) rejectName(st *syntax.Statement, n, found Node, message string) {
-	if d := c.origins[n].unit.draft; d.lacksNodes || d.lacksUnit {
+	if d := c.draftOf(n.Module()); d.lacksNodes && !c.unused || d.lacksUnit {
 		return
 	}
 	if found != nil {
@@ -222,24 +244,45 @@ func (c *compiler) rejectArgument(st *syntax.Statement, message string) {
 }
 
 // findDescendant follows path, a descendant schema node identifier in the
-// argument of st, from list. The node is nil if the path does not lead to one.
-// known is false if a prefix has no known module, which is reported.
-func (c *compiler) findDescendant(st *syntax.Statement, list *List, path string) (n Node, known bool) {
-	n = list
+// argument of at, from the nodes in children, which are below parent and part of
+// module. The node is nil if the path does not lead to one. known is false if
+// the reason can be another error, or a node that is not compiled yet. A prefix
+// that is not declared is reported here.
+//
+// The prefix of the file's own module stands for module, because that is where
+// the nodes of a grouping belong once it is expanded.
+func (c *compiler) findDescendant(at origin, module *Module, parent Node, below *children, path string) (n Node, known bool) {
 	for _, step := range strings.Split(path, "/") {
-		namespace, name := list.Namespace(), step
+		namespace, name := module.namespace, step
 		if strings.Contains(step, ":") {
-			d, local, ok := c.resolve(c.origins[list].unit, st, step)
+			d, local, ok := c.resolve(at.unit, at.statement, step)
 			if !ok {
 				return nil, false
 			}
-			namespace, name = d.namespace, local
+			name = local
+			if d != at.unit.draft {
+				namespace = d.namespace
+			}
 		}
-		if parent, ok := n.(BranchNode); ok {
-			n = parent.SchemaChild(namespace, name)
-		} else {
-			n = nil
+		if n != nil {
+			branch, ok := n.(BranchNode)
+			if !ok {
+				return nil, true
+			}
+			parent, below = n, &branch.sealedBranch().schema
+		}
+		if n = below.get(namespace, name); n == nil {
+			return nil, !c.incomplete[parent] && !c.operations[nodeName{parent, name}]
 		}
 	}
 	return n, true
+}
+
+func (c *compiler) draftOf(m *Module) *draft {
+	for _, d := range c.byName[m.name] {
+		if d.Module == m {
+			return d
+		}
+	}
+	return nil // not reached: every module has a draft
 }

@@ -11,6 +11,6 @@
 - [ ] The full XPath 1.0 grammar is parsed; a syntax error in an expression is reported at a useful position
 - [ ] Prefixed names resolve through the defining module; unprefixed names use the context node for each statement kind, as recorded in ticket 08 of the decision map
 - [ ] The same grouping used in two modules gives each use the right namespaces
-- [ ] Error messages and tags on `must` are exposed
+- [ ] Error messages and tags on `must` are exposed, and a `must` that a `refine` adds (recorded by ticket 09) is on its target
 - [ ] `when` on a `uses` or `augment` is available on the nodes it creates
 - [ ] Fixtures under both policies cover `XPathNonStandardFunction`, `XPathFunctionArity`, `XPathFunctionRequiresYang11` and `XPathUnprefixedAtRoot`

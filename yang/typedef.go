@@ -7,21 +7,27 @@ import (
 	"github.com/sdcio/yang-go/internal/syntax"
 )
 
-// scope holds the typedefs that stand directly below one statement. Their names
-// are valid everywhere below that statement.
+// scope holds the typedefs and groupings that stand directly below one
+// statement. Their names are valid everywhere below that statement.
 type scope struct {
-	unit     *unit
-	parent   *scope // nil at the top level of the file
-	typedefs map[string]*typedef
+	unit      *unit
+	parent    *scope // nil at the top level of the file
+	typedefs  map[string]*typedef
+	groupings map[string]*grouping
+}
+
+// definition is what typedef and grouping statements have in common.
+type definition struct {
+	statement *syntax.Statement
+	scope     *scope // where it stands
+	ambiguous bool   // its name is defined twice in one scope
 }
 
 // typedef is a typedef statement under compilation.
 type typedef struct {
-	statement *syntax.Statement
-	scope     *scope // where it stands
-	ambiguous bool   // its name is defined twice in one scope
-	state     typedefState
-	compiled  *Typedef // nil if the definition has errors
+	definition
+	state    typedefState
+	compiled *Typedef // nil if the definition has errors
 }
 
 type typedefState uint8
@@ -46,7 +52,8 @@ func (c *compiler) resolveTypedefs() {
 	all := make([][]*typedef, len(c.drafts))
 	for i, d := range c.drafts {
 		for _, u := range d.units {
-			all[i] = append(all[i], u.collectTypedefs()...)
+			u.collectDefinitions()
+			all[i] = append(all[i], u.typedefs...)
 		}
 	}
 	for _, defs := range all {
@@ -64,37 +71,42 @@ func (c *compiler) resolveTypedefs() {
 	}
 }
 
-// collectTypedefs records the scopes of u and returns its typedefs in the order
-// of the file. Extension statements are not searched.
-func (u *unit) collectTypedefs() []*typedef {
-	var found []*typedef
+// collectDefinitions records the scopes of u, and its typedefs and groupings in
+// the order of the file. Extension statements are not searched.
+func (u *unit) collectDefinitions() {
 	u.scopes = map[*syntax.Statement]*scope{}
-	var visit func(st *syntax.Statement, outer *scope)
-	visit = func(st *syntax.Statement, outer *scope) {
+	var visit func(st *syntax.Statement, outer *scope, within *grouping)
+	visit = func(st *syntax.Statement, outer *scope, within *grouping) {
 		inner := outer
-		if outer == nil || st.Sub("typedef") != nil {
-			inner = &scope{unit: u, parent: outer, typedefs: map[string]*typedef{}}
+		if outer == nil || st.Sub("typedef") != nil || st.Sub("grouping") != nil {
+			inner = &scope{unit: u, parent: outer, typedefs: map[string]*typedef{}, groupings: map[string]*grouping{}}
 			u.scopes[st] = inner
 		}
 		for _, sub := range st.Subs {
 			switch {
 			case sub.IsExtension():
 			case sub.Keyword == "typedef":
-				td := &typedef{statement: sub, scope: inner}
-				found = append(found, td)
+				td := &typedef{definition: definition{statement: sub, scope: inner}}
+				u.typedefs = append(u.typedefs, td)
 				if inner.typedefs[sub.Arg] == nil {
 					inner.typedefs[sub.Arg] = td
 				}
 				if outer == nil && u.draft.typedefs[sub.Arg] == nil {
 					u.draft.typedefs[sub.Arg] = td
 				}
-			case len(sub.Subs) > 0:
-				visit(sub, inner)
+			case sub.Keyword == "grouping":
+				visit(sub, inner, u.addGrouping(sub, inner, within))
+			default:
+				if sub.Keyword == "uses" {
+					within.addUses(sub, inner)
+				}
+				if len(sub.Subs) > 0 {
+					visit(sub, inner, within)
+				}
 			}
 		}
 	}
-	visit(u.file.root, nil)
-	return found
+	visit(u.file.root, nil, nil)
 }
 
 // checkTypedefName reports a name that a builtin type or another typedef of the
@@ -105,21 +117,38 @@ func (c *compiler) checkTypedefName(td *typedef) {
 		c.rejectArgument(td.statement, fmt.Sprintf("%q is the name of a built-in type", name))
 		return
 	}
-	other := td.scope.typedefs[name]
-	for s := td.scope.parent; s != nil && other == td; s = s.parent {
-		if higher := s.typedefs[name]; higher != nil {
+	var top *definition
+	if first := td.scope.unit.draft.typedefs[name]; first != nil {
+		top = &first.definition
+	}
+	c.checkDefinitionName(&td.definition, top, func(s *scope) *definition {
+		if found := s.typedefs[name]; found != nil {
+			return &found.definition
+		}
+		return nil
+	})
+}
+
+// checkDefinitionName reports def if another definition of the same kind and
+// name stands in the same or a higher scope. in finds the one in a scope, and
+// top is the first at the top level of the module, or nil.
+func (c *compiler) checkDefinitionName(def, top *definition, in func(*scope) *definition) {
+	other := in(def.scope)
+	for s := def.scope.parent; s != nil && other == def; s = s.parent {
+		if higher := in(s); higher != nil {
 			other = higher
 		}
 	}
-	if top := td.scope.unit.draft.typedefs[name]; other == td && top != nil {
+	if other == def && top != nil {
 		other = top
 	}
-	if other == td {
+	if other == def {
 		return
 	}
-	c.rejectLink(CodeSyntaxError, td.statement, fmt.Sprintf("typedef %q is already defined", name), other.statement)
-	if other.scope == td.scope || other.scope.parent == nil && td.scope.parent == nil {
-		td.ambiguous, other.ambiguous = true, true
+	c.rejectLink(CodeSyntaxError, def.statement,
+		fmt.Sprintf("%s %q is already defined", def.statement.Keyword, def.statement.Arg), other.statement)
+	if other.scope == def.scope || other.scope.parent == nil && def.scope.parent == nil {
+		def.ambiguous, other.ambiguous = true, true
 	}
 }
 

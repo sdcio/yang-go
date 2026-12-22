@@ -171,13 +171,13 @@ func TestEmptyAugment(t *testing.T) {
 
 func TestAugmentWithContentIsNotEmpty(t *testing.T) {
 	for body, versions := range map[string][]string{
-		`grouping g; augment "/m:c" { uses g; }`:           bothVersions,
-		`augment "/m:c" { case a; }`:                       bothVersions,
-		`augment "/m:c" { action a; }`:                     {"1.1"},
-		`augment "/m:c" { notification n; }`:               {"1.1"},
-		`grouping g; uses g { augment "c" { case a; } }`:   bothVersions,
-		`grouping g; uses g { augment "c" { action a; } }`: {"1.1"},
-		`grouping g; uses g { augment "c" { uses g; } }`:   bothVersions,
+		`grouping g; augment "/m:c" { uses g; }`:                           bothVersions,
+		`augment "/m:c" { case a; }`:                                       bothVersions,
+		`augment "/m:c" { action a; }`:                                     {"1.1"},
+		`augment "/m:c" { notification n; }`:                               {"1.1"},
+		`grouping g { choice c; } uses g { augment "c" { case a; } }`:      bothVersions,
+		`grouping g { container c; } uses g { augment "c" { action a; } }`: {"1.1"},
+		`grouping g { container c; } uses g { augment "c" { uses g; } }`:   bothVersions,
 	} {
 		for _, version := range versions {
 			for _, mode := range policyModes {

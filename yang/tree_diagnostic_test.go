@@ -114,8 +114,12 @@ func TestNamesInListAndChoice(t *testing.T) {
 
 		{"with include", `include s; choice c { default a; case b; }`, []string{"unknown_child_name default 31"}},
 
-		// The missing nodes may come from statements that are not compiled.
-		{"with uses", `list l { key b; unique c/d; uses g; } choice c { default a; case b { uses g; } }`, nil},
+		{"with uses", `list l { key b; unique c/d; uses g; } grouping g { leaf a { type string; } }`,
+			[]string{"unknown_child_name key 14", "unknown_child_name unique 24"}},
+
+		// The missing nodes may come from statements that have errors or are not
+		// compiled.
+		{"with unknown uses", `list l { key b; unique c/d; uses g; }`, []string{"unknown_grouping uses 34"}},
 		{"with augment", `list l { key a; unique b; leaf a { type string; } } augment /m:l { leaf b { type string; } }`, nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) { checkFindings(t, tt.body, tt.want...) })
