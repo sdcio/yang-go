@@ -1,0 +1,231 @@
+modules: 245 implemented, 7 import-only
+
+diagnostics:
+arista-acl-deviations warning deviate_not_supported_retained 9
+arista-acl-notsupported-deviations warning deviate_not_supported_retained 30
+arista-acl-spec info canonical_statement_order 1
+arista-aft-augments info canonical_statement_order 1
+arista-ale-counters-open-config-control-plane-traffic-counters info canonical_statement_order 1
+arista-ale-counters-open-config-hardware-drop-counters info canonical_statement_order 1
+arista-arnet-conn-tuple info canonical_statement_order 1
+arista-arnet-ip info canonical_statement_order 1
+arista-bfd-augments info canonical_statement_order 1
+arista-bfd-deviations warning deviate_not_supported_retained 27
+arista-bfd-notsupported-deviations warning deviate_not_supported_retained 28
+arista-bgp-augments info canonical_statement_order 1
+arista-bgp-deviations warning deviate_not_supported_retained 24
+arista-bgp-deviations warning empty_augment 3
+arista-defined-sets-notsupported-deviations warning deviate_not_supported_retained 1
+arista-ebra-intf-encap info canonical_statement_order 1
+arista-ebra-vlan-tag info canonical_statement_order 1
+arista-exp-eos-mlag info canonical_statement_order 1
+arista-fhrp-fhrp-config info canonical_statement_order 1
+arista-fhrp-fhrp-status info canonical_statement_order 1
+arista-interfaces-notsupported-deviations warning deviate_not_supported_retained 107
+arista-intf-augments info canonical_statement_order 1
+arista-intf-deviations warning deviate_not_supported_retained 23
+arista-isis-augments info canonical_statement_order 1
+arista-isis-deviations warning deviate_not_supported_retained 30
+arista-keychain-notsupported-deviations warning deviate_not_supported_retained 1
+arista-lacp-deviations warning deviate_not_supported_retained 2
+arista-lacp-notsupported-deviations warning deviate_not_supported_retained 2
+arista-lldp-deviations warning deviate_not_supported_retained 2
+arista-lldp-notsupported-deviations warning deviate_not_supported_retained 7
+arista-local-routing-deviations warning deviate_not_supported_retained 3
+arista-macsec-notsupported-deviations warning deviate_not_supported_retained 10
+arista-management-active-management-active-oc-redundancy-state info canonical_statement_order 1
+arista-messages-notsupported-deviations warning deviate_not_supported_retained 1
+arista-mpls-augments info canonical_statement_order 1
+arista-mpls-deviations warning deviate_not_supported_retained 12
+arista-nat-nat info canonical_statement_order 1
+arista-nat-nat-dynamic info canonical_statement_order 1
+arista-network-instance-notsupported-deviations warning deviate_not_supported_retained 378
+arista-openflow-deviations warning deviate_not_supported_retained 10
+arista-pim-augments info canonical_statement_order 1
+arista-platform-notsupported-deviations warning deviate_not_supported_retained 143
+arista-pseudowire-pseudowire-status info canonical_statement_order 1
+arista-qos-augments info canonical_statement_order 1
+arista-qos-notsupported-deviations warning deviate_not_supported_retained 91
+arista-relay-agent-deviations warning deviate_not_supported_retained 16
+arista-routing-policy-notsupported-deviations warning deviate_not_supported_retained 27
+arista-rpc-netconf warning empty_augment 1
+arista-rpol-augments info canonical_statement_order 1
+arista-rpol-augments warning empty_augment 3
+arista-rpol-deviations warning deviate_not_supported_retained 6
+arista-rpol-deviations warning pattern_lenient 1
+arista-sampling-notsupported-deviations warning deviate_not_supported_retained 16
+arista-sand-control-plane-traffic-counters info canonical_statement_order 1
+arista-sand-hardware-drop-counters info canonical_statement_order 1
+arista-sflow-augments info canonical_statement_order 1
+arista-spanning-tree-notsupported-deviations warning deviate_not_supported_retained 1
+arista-srte-augments info canonical_statement_order 1
+arista-system-augments info canonical_statement_order 1
+arista-system-augments warning empty_augment 1
+arista-system-deviations warning deviate_not_supported_retained 5
+arista-system-notsupported-deviations warning deviate_not_supported_retained 56
+arista-telemetry-notsupported-deviations warning deviate_not_supported_retained 7
+arista-terminal-device-notsupported-deviations warning deviate_not_supported_retained 54
+arista-vlan-augments info canonical_statement_order 1
+ietf-inet-types info canonical_statement_order 1
+openconfig-alarms info canonical_statement_order 1
+openconfig-ate-flow info canonical_statement_order 1
+openconfig-bgp info canonical_statement_order 1
+openconfig-bgp-types info canonical_statement_order 1
+openconfig-ethernet-segments info canonical_statement_order 1
+openconfig-evpn info canonical_statement_order 1
+openconfig-gribi info canonical_statement_order 1
+openconfig-icmpv4-types info canonical_statement_order 1
+openconfig-if-ip info canonical_statement_order 1
+openconfig-inet-types warning pattern_lenient 1
+openconfig-isis info canonical_statement_order 2
+openconfig-isis-flex-algo info canonical_statement_order 1
+openconfig-keychain info canonical_statement_order 1
+openconfig-mpls-ldp info canonical_statement_order 1
+openconfig-mpls-rsvp info canonical_statement_order 1
+openconfig-network-instance info canonical_statement_order 2
+openconfig-p4rt info canonical_statement_order 1
+openconfig-packet-match info canonical_statement_order 1
+openconfig-platform-transceiver info canonical_statement_order 1
+openconfig-policy-forwarding info canonical_statement_order 2
+openconfig-probes info canonical_statement_order 1
+openconfig-programming-errors info canonical_statement_order 1
+openconfig-rib-bgp info canonical_statement_order 2
+openconfig-route-summary info canonical_statement_order 1
+openconfig-routing-policy info canonical_statement_order 1
+openconfig-transport-line-connectivity info canonical_statement_order 1
+openconfig-wavelength-router info canonical_statement_order 1
+vlan-translation info canonical_statement_order 1
+
+nodes:
+arista-aft-augments 26 0596ecc76752ac5f
+arista-bfd-augments 87 6962616cfe98738a
+arista-bgp-augments 180 3a5e8362774642b7
+arista-cli 2 9857fa7fcb3cedac
+arista-exp-eos 2 22d7db25cea10db3
+arista-exp-eos-evpn 37 4852b4977a788e36
+arista-exp-eos-igmpsnooping 10 1b13f12c5903908c
+arista-exp-eos-l2protocolforwarding 19 196d85bd081a5b86
+arista-exp-eos-mlag 17 2bdb8e8260f1b1fb
+arista-exp-eos-multicast 19 da1ec2799d742191
+arista-exp-eos-qos 1 1745fdf439bc9ec9
+arista-exp-eos-qos-acl-config 222 447fb05e89807200
+arista-exp-eos-qos-config 114 bcf2b562f0c9fdfd
+arista-exp-eos-smpte-config 25 81385a9293778f1e
+arista-exp-eos-varp-intf 21 94b1861030a30417
+arista-exp-eos-vxlan 85 2e03091578f3a4fc
+arista-fhrp-fhrp-config 12 f2075377d91a2a48
+arista-fhrp-fhrp-status 10 40436347ce046470
+arista-gnoi-cert 9 c0a55a28964edb5f
+arista-intf-augments 115 1a619f3cf38226e2
+arista-isis-augments 19 0adc7b64744870af
+arista-lacp-augments 1 a14e857b6d339502
+arista-lldp-augments 6 f9688f2cd00d1d89
+arista-management-active-management-active-oc-redundancy-state 15 93a699b35c73f759
+arista-mpls-augments 14 dec1718e6d392764
+arista-nat-nat 79 2d4d1128c80aac78
+arista-nat-nat-dynamic 70 2862d4fba0478bcb
+arista-netinst-augments 7 552fe0f4db99f2da
+arista-pim-augments 17 35586e1e7cc03daa
+arista-platform-augments 8 374d9cfac6b817db
+arista-pseudowire-pseudowire-status 101 ab5b3dfcae98de73
+arista-qos-augments 40 f909d42b853b43ee
+arista-rpc-netconf 2 3b6891fa91640167
+arista-rpol-augments 26 0bf35529f6e7b6f5
+arista-sand-control-plane-traffic-counters 208 52c5d14031b48582
+arista-sand-hardware-drop-counters 70 dc49988a0f1f6ba5
+arista-sflow-augments 11 6ea3d6a310bd4247
+arista-srte-augments 19 fe44b9d4dff6250b
+arista-system-augments 59 94f428bc486b8c4a
+arista-telemetry-augments 3 56bc45375f315ceb
+arista-vlan-augments 4 292650910c3f4850
+gnsi-authz 12 204816069d47e3e1
+gnsi-certz 14 335c013f07e4f0c3
+gnsi-credentialz 25 7fc29eb4ce8c9c61
+hercules 1 e54d4d7adf7edbf3
+ietf-netconf 127 2e1afb22a06bdb12
+openconfig-access-points 774 1b63add4d83eea76
+openconfig-acl 195 9bfb978175be43fa
+openconfig-aft-network-instance 13 7ec37ec251b1c3e9
+openconfig-alarms 2 63a526fc71ad618c
+openconfig-ap-interfaces 535 8c5ebb705deec637
+openconfig-ap-manager 27 2234af43813266a8
+openconfig-ate-flow 93 e0afa4fd19d5e2fc
+openconfig-ate-intf 2 4f36c850c6ebd6b7
+openconfig-bfd 88 cef41833405874c4
+openconfig-bgp-policy 124 977a0b34f5076fa9
+openconfig-channel-monitor 17 07c9a9f0e21b4dc9
+openconfig-component-counters 11 cbe004a168535577
+openconfig-defined-sets 34 e273fe6e30851646
+openconfig-ethernet-segments 28 7eff1194598c2256
+openconfig-flexalgo 62 d60a6538657ceec3
+openconfig-fw-high-availability 123 7c5ebbcef1477e0a
+openconfig-hercules-interfaces 6 34d902d2900bfbbb
+openconfig-hercules-platform 17 86011def2eead514
+openconfig-hercules-qos 4 1545e28d48c2012c
+openconfig-if-8021x 35 cb47e134332d6692
+openconfig-if-aggregate 11 94f07eb21e406b48
+openconfig-if-ethernet 41 31f2b4bb6c81b19e
+openconfig-if-ethernet-ext 7 1b08be71eb744dcd
+openconfig-if-ip 440 1c7ab70e23fab478
+openconfig-if-ip-ext 11 d7c1993762dffb43
+openconfig-if-poe 7 81bca7cc75c04374
+openconfig-if-sdn-ext 2 45ffd9892e71b506
+openconfig-if-tunnel 175 7d441fa11c221614
+openconfig-interfaces 89 6b557b9fe62bd487
+openconfig-isis-flex-algo 363 be4333d539fcbda2
+openconfig-isis-policy 18 7893ccde7e200d24
+openconfig-keychain 36 2a7940f475b55902
+openconfig-lacp 46 c9db565fb9b09915
+openconfig-lldp 81 d8ff607535a92f85
+openconfig-macsec 89 44cb36099c7585bd
+openconfig-messages 20 9c85674ae13656b0
+openconfig-module-catalog 67 516415c1297a5522
+openconfig-network-instance 5826 c374508f6a3b19f4
+openconfig-network-instance-policy 7 424c8b518645bee3
+openconfig-openflow 41 75e16b75433eb053
+openconfig-optical-amplifier 145 33a86fb565c4674c
+openconfig-optical-attenuator 43 3f4e67b8491f493f
+openconfig-ospf-policy 17 24ece2dc78699069
+openconfig-p4rt 6 9bc4eaca20f4a664
+openconfig-pf-srte 33 68dddd36b4e28ec4
+openconfig-platform 185 6b4262221d3eb189
+openconfig-platform-controller-card 2 c5c1a1000d575d87
+openconfig-platform-cpu 9 54e3c581e2a14a32
+openconfig-platform-ext 1 986dc2fa9e47f109
+openconfig-platform-fabric 2 2543ce1549a17d28
+openconfig-platform-fan 1 d02dd76652ec7a16
+openconfig-platform-healthz 5 89bbdbc589c47570
+openconfig-platform-integrated-circuit 11 ddc49e87ee2ff71d
+openconfig-platform-linecard 25 86ca6c1999506b8c
+openconfig-platform-pipeline-counters 169 efdb7327d18a8ec6
+openconfig-platform-port 15 ea82b2017f2e071f
+openconfig-platform-psu 8 710756f36daf47c6
+openconfig-platform-software 1 cbeef71ff87b4932
+openconfig-platform-transceiver 162 928b3499a6a9a652
+openconfig-probes 75 961face729504080
+openconfig-programming-errors 28 b5ffd17fbc027458
+openconfig-qos 519 8afc0cf442d6456e
+openconfig-relay-agent 114 562312e0fab858cd
+openconfig-rib-bgp-ext 10 89a52df4874a204a
+openconfig-route-summary 14 a3ff0d271ec90bad
+openconfig-routing-policy 108 7087c79033badba8
+openconfig-rsvp-sr-ext 30 33c5d04f5748ddc5
+openconfig-sampling 1 139e4eeed24cce60
+openconfig-sampling-sflow 50 cb91193f08c05ded
+openconfig-spanning-tree 192 ac14cacf00a75fe9
+openconfig-system 425 6d13528c73b24ae1
+openconfig-system-bootz 6 d84b05984082aa5b
+openconfig-system-controlplane 66 3c096584b797fb2a
+openconfig-system-grpc 23 7345e6f1e4bb2810
+openconfig-system-utilization 13 4577f698c0f9e5a9
+openconfig-telemetry 90 e59d003873d0a193
+openconfig-terminal-device 413 befcec4663779009
+openconfig-terminal-device-properties 50 d1d3ffbd662c206c
+openconfig-transport-line-common 24 35418376cb39d050
+openconfig-transport-line-connectivity 13 00cddc2367311bc5
+openconfig-transport-line-protection 118 04f0dde85afcd6f6
+openconfig-vlan 120 b674272731610ef6
+openconfig-wavelength-router 73 b96f09b56018f7d4
+openconfig-wifi-mac 256 789d26689d66f167
+openconfig-wifi-phy 72 7fba0fddcdbf3412
+vlan-translation 60 16aa9b5c2b961a20

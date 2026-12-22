@@ -1,0 +1,247 @@
+modules: 240 implemented, 39 import-only
+
+diagnostics:
+example-dhcpv6-class-select info canonical_statement_order 1
+ietf-ac-svc info canonical_statement_order 1
+ietf-access-control-list info canonical_statement_order 1
+ietf-alarms info canonical_statement_order 2
+ietf-alarms-x733 info canonical_statement_order 1
+ietf-babel info canonical_statement_order 1
+ietf-bfd-large info canonical_statement_order 1
+ietf-bfd-opt-auth info canonical_statement_order 1
+ietf-bfd-stability info canonical_statement_order 1
+ietf-complex-types info canonical_statement_order 1
+ietf-connection-oriented-oam info canonical_statement_order 1
+ietf-connectionless-oam info canonical_statement_order 1
+ietf-connectionless-oam-methods info canonical_statement_order 1
+ietf-crypto-types info canonical_statement_order 1
+ietf-detnet info canonical_statement_order 1
+ietf-dots-data-channel info canonical_statement_order 1
+ietf-dots-telemetry info canonical_statement_order 1
+ietf-hardware info canonical_statement_order 1
+ietf-hardware-state info canonical_statement_order 1
+ietf-i2nsf-ike info canonical_statement_order 1
+ietf-i2nsf-ikec info canonical_statement_order 1
+ietf-i2nsf-ikeless info canonical_statement_order 1
+ietf-i2rs-rib info canonical_statement_order 1
+ietf-inet-types info canonical_statement_order 2
+ietf-ioam info canonical_statement_order 1
+ietf-ipfix-psamp warning yang10_unknown_string_escape 6
+ietf-isis info canonical_statement_order 1
+ietf-isis-sr-mpls info canonical_statement_order 1
+ietf-key-chain info canonical_statement_order 1
+ietf-keystore info canonical_statement_order 1
+ietf-l2-topology info canonical_statement_order 1
+ietf-l2vpn-svc info canonical_statement_order 1
+ietf-l3vpn-svc info canonical_statement_order 2
+ietf-layer0-types info canonical_statement_order 1
+ietf-microwave-radio-link info canonical_statement_order 1
+ietf-mpls-msd info canonical_statement_order 1
+ietf-msdp info canonical_statement_order 1
+ietf-nat info canonical_statement_order 1
+ietf-netconf-acm warning yang10_unknown_string_escape 2
+ietf-netconf-time info canonical_statement_order 1
+ietf-netconf-with-defaults info canonical_statement_order 1
+ietf-network-vpn-pm info canonical_statement_order 1
+ietf-nmda-compare info canonical_statement_order 1
+ietf-ntp info canonical_statement_order 1
+ietf-ospf info canonical_statement_order 1
+ietf-ospf-admin-tags info canonical_statement_order 1
+ietf-ospf-functional-capability info canonical_statement_order 1
+ietf-ospf-sr-mpls info canonical_statement_order 1
+ietf-ospf-unreachable-links info canonical_statement_order 1
+ietf-ospfv3-extended-lsa info canonical_statement_order 1
+ietf-packet-fields info canonical_statement_order 1
+ietf-pcep info canonical_statement_order 1
+ietf-pcep-stats info canonical_statement_order 1
+ietf-pim-base info canonical_statement_order 1
+ietf-rib-extension info canonical_statement_order 1
+ietf-rift info canonical_statement_order 1
+ietf-routing info canonical_statement_order 1
+ietf-routing-policy info canonical_statement_order 1
+ietf-schc info canonical_statement_order 1
+ietf-schc-compound-ack info canonical_statement_order 1
+ietf-segment-routing-mpls info canonical_statement_order 1
+ietf-sip-auto-peering info canonical_statement_order 1
+ietf-snmp info canonical_statement_order 1
+ietf-ssh-common info canonical_statement_order 1
+ietf-subscribed-notifications info canonical_statement_order 1
+ietf-syslog info canonical_statement_order 1
+ietf-tcp info canonical_statement_order 1
+ietf-tcp-client info canonical_statement_order 1
+ietf-te info canonical_statement_order 1
+ietf-te-device info canonical_statement_order 1
+ietf-te-packet-types info canonical_statement_order 1
+ietf-te-topology info canonical_statement_order 1
+ietf-te-types info canonical_statement_order 1
+ietf-tls-client info canonical_statement_order 1
+ietf-tls-common info canonical_statement_order 1
+ietf-tls-server info canonical_statement_order 1
+ietf-tpm-remote-attestation info canonical_statement_order 1
+ietf-twamp info canonical_statement_order 1
+ietf-vn info canonical_statement_order 1
+ietf-yang-patch info canonical_statement_order 1
+
+nodes:
+example-dhcpv6-class-select 34 a0586bbfe19de7ab
+example-dhcpv6-opt-sip-serv 8 1a80bb5b0c4e20da
+example-dhcpv6-server-conf 31 22b82d949b8ae614
+ietf-ac-glue 24 6e6c4c77c9f0cb4f
+ietf-ac-ntw 556 b4ffab2959f9e22b
+ietf-ac-svc 718 0b002accc904e98d
+ietf-access-control-list 134 9acaa4ae92bab76a
+ietf-acl-enh 126 5d8fa4ed1ffffd28
+ietf-acl-tls 15 6718ebcbcbf7a507
+ietf-acldns 4 68e6bf94a7d8a1aa
+ietf-adaptive-subscription 57 79690d5b9bf91360
+ietf-alarms 192 79db719e30f6c203
+ietf-alarms-x733 93 8c5b422d2f8d1ec3
+ietf-amt 89 50c797584a57f989
+ietf-babel 84 0918ea057c192044
+ietf-bearer-svc 78 74e3a0da0c6b454d
+ietf-bfd 6 87eb63a851c27ee9
+ietf-bfd-ip-mh 66 55cd9a5f933b65fe
+ietf-bfd-ip-sh 71 7b0f06de5379db4f
+ietf-bfd-lag 110 59fadd9e2ec6099c
+ietf-bfd-large 4 70f9f43afc665f10
+ietf-bfd-mpls 77 116901aad49d1dbd
+ietf-bfd-opt-auth 4 9f4869a7c8d3e7bb
+ietf-bfd-stability 9 05c1e361637a7783
+ietf-bfd-unsolicited 18 dbd671fe9836e13d
+ietf-connection-oriented-oam 186 e7fff9ffcf30cc58
+ietf-connectionless-oam 145 54f3fc19a6ecdc69
+ietf-connectionless-oam-methods 351 40db47cbcbeecbf0
+ietf-dc-fabric-topology 28 a0cae0e76876e5c9
+ietf-dc-fabric-topology-state 22 12d008d9d6decf18
+ietf-detnet 375 883e9c0f1bb2e9de
+ietf-dhcpv6-client 109 612d23a5278916a3
+ietf-dhcpv6-relay 69 761af1bcb3ecca0c
+ietf-dhcpv6-server 185 a9ad058189925baa
+ietf-dots-data-channel 181 f96c8f841309831b
+ietf-dots-mapping 19 1d37bdb5a239061e
+ietf-dslite 22 36864c878a5eceb3
+ietf-ethernet-segment 26 26e98c599b52b2fb
+ietf-factory-default 3 eafa245319593bf5
+ietf-hardware 47 cb563e2975e4bf9c
+ietf-hardware-state 47 abccf8b6b5bfb90b
+ietf-i2nsf-ike 141 fa3b74e966ac62f3
+ietf-i2nsf-ikeless 136 fdba858dfd6579ec
+ietf-i2rs-rib 1792 6a74037460b1452e
+ietf-igmp-mld 172 bf142b08b2461309
+ietf-igmp-mld-proxy 32 cee54c597f307d4b
+ietf-igmp-mld-snooping 122 d0dda0230fc30f87
+ietf-immutable-annotation 1 aeb914a1f34e7cce
+ietf-interfaces 57 d4fe7e53eba2cdc0
+ietf-ioam 42 d5cff3175f2ced21
+ietf-ip 66 64012bf9890a1fbe
+ietf-ipfix-psamp 482 9bfc82e681bd31b0
+ietf-ipsec-iptfs 108 7b8fb16ee48e1576
+ietf-ipv4-unicast-routing 31 4dae16d643a4badc
+ietf-ipv6-unicast-routing 71 0d694f85f496afa7
+ietf-isis 781 ecfefc8921a55964
+ietf-isis-reverse-metric 26 dea38cf601cf4d50
+ietf-isis-sr-mpls 179 b1185efc03cd2f16
+ietf-key-chain 63 d7a9390da629dcfa
+ietf-keystore 55 19f959aeb446dc0b
+ietf-l2-topology 76 66456699a49a8b10
+ietf-l2-topology-state 76 d852ed30342e15ad
+ietf-l2vpn-ntw 469 381a3420cce04e1e
+ietf-l2vpn-svc 382 f2022832149a7a66
+ietf-l3-unicast-topology 71 719942b894086256
+ietf-l3-unicast-topology-state 71 fbecadc03bea83ab
+ietf-l3vpn-ntw 720 0a4679bb7ee87550
+ietf-l3vpn-svc 412 ed49ba69827337d2
+ietf-lmap-control 118 e9faf1999ed56b6a
+ietf-lmap-report 34 fec26857e1244857
+ietf-logical-network-element 11 2b0cf241ac72d852
+ietf-microwave-radio-link 110 19567b86e1275eda
+ietf-microwave-topology 24 c64c22a4cf49a052
+ietf-module-tags 5 4f37dab20b6918a0
+ietf-module-tags-state 4 f2e76819bcdaab9f
+ietf-mpls 52 e1d6bb2a44ab25e8
+ietf-mpls-ldp 220 bc4591da1885b766
+ietf-mpls-ldp-extended 149 b16b8f80bad613ae
+ietf-mpls-msd 8 882e9734aee853b5
+ietf-msdp 93 100a0576132f6438
+ietf-mud 30 5afc9c89dcfaf2f3
+ietf-mud-detext-example 1 846b57b7d227073c
+ietf-mud-tls 1 b909060d93f56e8c
+ietf-mud-transparency 16 54f647b651d00abd
+ietf-nat 213 65adf5b91fc1de15
+ietf-netconf 127 2e1afb22a06bdb12
+ietf-netconf-acm 29 26d028a2c086614a
+ietf-netconf-monitoring 53 ddd05c5e3f2e4659
+ietf-netconf-nmda 35 5c0e867adc69390a
+ietf-netconf-notifications 41 0457f2fd12d66f6d
+ietf-netconf-partial-lock 10 6aff0f68878590c4
+ietf-netconf-time 36 8de5020a636f367e
+ietf-netconf-with-defaults 3 189cd365963c4f35
+ietf-network 11 70eb23e15c00abd7
+ietf-network-instance 25 b956439e5fc3f4f3
+ietf-network-slice-service 341 dd62c0b76def9971
+ietf-network-state 11 6287f6b3523be856
+ietf-network-topology 17 360c90da557aabab
+ietf-network-topology-state 17 d7df7dcefbb1d8c9
+ietf-network-vpn-pm 100 d4122d6db3cd637d
+ietf-nmda-compare 28 d682f897af0983b5
+ietf-notification-capabilities 22 67b288de2519adc1
+ietf-ntp 140 81678dc33d72901b
+ietf-ospf 1700 266b4d7a87371172
+ietf-ospf-admin-tags 22 5ce8d5a8439bdda7
+ietf-ospf-anycast-flag 1 2b63c4fa2babfbbd
+ietf-ospf-functional-capability 12 5d49d49cc9973165
+ietf-ospf-sr-mpls 362 b575d48ea14adec4
+ietf-ospf-unreachable-links 3 5c5ec925828b4379
+ietf-ospfv3-extended-lsa 165 dc592063557badb8
+ietf-pcep 875 4e609691128a2bb3
+ietf-pcep-stats 159 ce8e684a164d5314
+ietf-pim-base 166 5fb09c914c1b7c86
+ietf-pim-bidir 37 5329879fb806d804
+ietf-pim-dm 2 510a213fe0146173
+ietf-pim-rp 80 40e4656d08be049e
+ietf-pim-sm 22 b5f79ca3831b44fb
+ietf-ptp 64 e604c4c6d50f8b0d
+ietf-restconf-monitoring 12 0b4c0f170d90b62b
+ietf-restconf-subscribed-notifications 3 90e8e459114a9ff1
+ietf-rib-extension 28 78376eabcb1d7b23
+ietf-rift 355 1aceda43384ed539
+ietf-rip 160 fdd956243edbf0d1
+ietf-routing 95 afc139f16885e606
+ietf-routing-policy 53 a00ae1dec591d5bc
+ietf-sap-ntw 24 fccfc7a455b56c80
+ietf-schc 48 a3282fca7ca0f4fe
+ietf-schc-compound-ack 2 6d53e156af447b34
+ietf-segment-routing 1 553242899e4e45a8
+ietf-segment-routing-mpls 69 5b88bc2dcc7aad93
+ietf-service-assurance 42 808ccb9fb86914aa
+ietf-service-assurance-device 3 22846c4d445e3303
+ietf-service-assurance-interface 4 c308c6d921188e22
+ietf-sip-auto-peering 62 a4023ef21b005519
+ietf-snmp 171 c3d46e2bc75b0381
+ietf-softwire-br 110 e02b4ed8201b7b28
+ietf-softwire-ce 45 b511ed61ce141e31
+ietf-ssh-common 44 f2b4bd2ac5b31798
+ietf-subscribed-notifications 160 941dbdc85ead812e
+ietf-syslog 233 caca7814eefeafd7
+ietf-system 75 6e46ec0ee7d920c9
+ietf-system-capabilities 7 70cc0491a3eb621b
+ietf-system-tacacs-plus 273 ecffedd8eb068d25
+ietf-sztp-bootstrap-server 23 15ecd68f5d2356bd
+ietf-sztp-csr 17 b0d0eab80a381811
+ietf-tcp 47 b20fcd1d70122442
+ietf-te 1716 cfc010084782db4c
+ietf-te-device 75 b1d79f52dd386953
+ietf-te-topology 2235 dae7c12b5ba016fd
+ietf-te-topology-state 2235 14e27366c55987d8
+ietf-tls-common 37 dc1d3b4ad9415b03
+ietf-tpm-remote-attestation 119 b2b46b4786582085
+ietf-truststore 18 0a0b72e9f16d12ea
+ietf-twamp 101 7f99d82e96c89cac
+ietf-ucl-acl 55 695b6414d50c04e5
+ietf-vn 309 58c66dc60553ba2e
+ietf-vrrp 111 4fea7be5c269f84c
+ietf-wson-topology 563 67a45a112f1e34c5
+ietf-yang-library 50 c4539c23a88cd8fe
+ietf-yang-library-augmentedby 2 dd474a5ba1350453
+ietf-yang-push 132 b01b86dccabe490b
+ietf-yang-schema-mount 14 f8a1ba181e1f79bf

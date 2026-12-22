@@ -1,0 +1,145 @@
+modules: 224 implemented, 1 import-only
+
+diagnostics:
+ietf-inet-types info canonical_statement_order 1
+ietf-netconf-with-defaults info canonical_statement_order 1
+nc-notifications info canonical_statement_order 1
+nokia-conf info canonical_statement_order 58
+nokia-oper-admin info canonical_statement_order 1
+nokia-oper-global info canonical_statement_order 1
+nokia-oper-perform info canonical_statement_order 1
+nokia-oper-reset info canonical_statement_order 1
+nokia-sr-ietf-interfaces-deviations warning deviate_not_supported_retained 2
+nokia-sr-ietf-netconf-deviations warning deviate_not_supported_retained 5
+nokia-sr-ietf-netconf-monitoring-deviations warning deviate_not_supported_retained 1
+nokia-sr-ietf-netconf-nmda-deviations warning deviate_not_supported_retained 5
+nokia-sr-openconfig-acl-deviations warning deviate_not_supported_retained 3
+nokia-sr-openconfig-alarms-deviations warning deviate_not_supported_retained 2
+nokia-sr-openconfig-bfd-deviations warning deviate_not_supported_retained 4
+nokia-sr-openconfig-bgp-deviations info canonical_statement_order 1
+nokia-sr-openconfig-bgp-deviations warning deviate_not_supported_retained 107
+nokia-sr-openconfig-bgp-policy-deviations warning deviate_not_supported_retained 2
+nokia-sr-openconfig-bgp-policy-deviations warning pattern_lenient 2
+nokia-sr-openconfig-if-ethernet-deviations warning deviate_not_supported_retained 12
+nokia-sr-openconfig-if-ethernet-ext-deviations warning deviate_not_supported_retained 1
+nokia-sr-openconfig-if-ip-deviations warning deviate_not_supported_retained 20
+nokia-sr-openconfig-if-ip-ext-deviations warning deviate_not_supported_retained 1
+nokia-sr-openconfig-interfaces-deviations warning deviate_not_supported_retained 15
+nokia-sr-openconfig-isis-deviations warning deviate_not_supported_retained 31
+nokia-sr-openconfig-isis-policy-deviations warning deviate_not_supported_retained 2
+nokia-sr-openconfig-lacp-deviations warning deviate_not_supported_retained 2
+nokia-sr-openconfig-lldp-deviations warning deviate_not_supported_retained 16
+nokia-sr-openconfig-local-routing-deviations warning deviate_not_supported_retained 8
+nokia-sr-openconfig-messages-deviations warning deviate_not_supported_retained 1
+nokia-sr-openconfig-mpls-deviations warning deviate_not_supported_retained 45
+nokia-sr-openconfig-mpls-ldp-deviations warning deviate_not_supported_retained 21
+nokia-sr-openconfig-mpls-rsvp-deviations warning deviate_not_supported_retained 7
+nokia-sr-openconfig-network-instance-deviations warning deviate_not_supported_retained 21
+nokia-sr-openconfig-ospfv2-deviations warning deviate_not_supported_retained 22
+nokia-sr-openconfig-packet-match-deviations warning deviate_not_supported_retained 4
+nokia-sr-openconfig-pim-deviations warning deviate_not_supported_retained 13
+nokia-sr-openconfig-platform-cpu-deviations warning deviate_not_supported_retained 4
+nokia-sr-openconfig-platform-deviations warning deviate_not_supported_retained 18
+nokia-sr-openconfig-platform-fan-deviations warning deviate_not_supported_retained 1
+nokia-sr-openconfig-platform-linecard-deviations warning deviate_not_supported_retained 1
+nokia-sr-openconfig-platform-psu-deviations warning deviate_not_supported_retained 5
+nokia-sr-openconfig-platform-transceiver-deviations warning deviate_not_supported_retained 70
+nokia-sr-openconfig-relay-agent-deviations warning deviate_not_supported_retained 4
+nokia-sr-openconfig-routing-policy-deviations warning deviate_not_supported_retained 3
+nokia-sr-openconfig-rsvp-sr-ext-deviations info canonical_statement_order 1
+nokia-sr-openconfig-rsvp-sr-ext-deviations warning deviate_not_supported_retained 6
+nokia-sr-openconfig-system-deviations warning deviate_not_supported_retained 44
+nokia-sr-openconfig-system-grpc-deviations warning deviate_not_supported_retained 8
+nokia-sr-openconfig-system-terminal-deviations warning deviate_not_supported_retained 4
+nokia-sr-openconfig-telemetry-deviations warning deviate_not_supported_retained 8
+nokia-sr-openconfig-terminal-device-deviations info canonical_statement_order 1
+nokia-sr-openconfig-terminal-device-deviations warning deviate_not_supported_retained 35
+nokia-sr-openconfig-vlan-deviations warning deviate_not_supported_retained 5
+nokia-state info canonical_statement_order 37
+nokia-types-log info canonical_statement_order 1
+nokia-types-oam info canonical_statement_order 1
+nokia-types-port info canonical_statement_order 1
+nokia-types-qos info canonical_statement_order 1
+nokia-types-security info canonical_statement_order 1
+notifications info canonical_statement_order 1
+openconfig-alarms info canonical_statement_order 1
+openconfig-bgp-policy warning pattern_lenient 1
+openconfig-evpn info canonical_statement_order 1
+openconfig-inet-types warning pattern_lenient 6
+openconfig-isis info canonical_statement_order 2
+openconfig-keychain info canonical_statement_order 1
+openconfig-mpls-ldp info canonical_statement_order 1
+openconfig-network-instance info canonical_statement_order 1
+openconfig-network-instance warning unresolved_leafref 1
+openconfig-packet-match-types warning pattern_lenient 1
+openconfig-policy-forwarding info canonical_statement_order 1
+openconfig-rib-bgp info canonical_statement_order 2
+openconfig-routing-policy warning pattern_lenient 1
+openconfig-vlan-types warning pattern_lenient 4
+openconfig-yang-types warning pattern_lenient 6
+
+nodes:
+ietf-interfaces 57 d4fe7e53eba2cdc0
+ietf-netconf 127 2e1afb22a06bdb12
+ietf-netconf-monitoring 53 ddd05c5e3f2e4659
+ietf-netconf-nmda 35 5c0e867adc69390a
+ietf-netconf-notifications 41 0457f2fd12d66f6d
+ietf-netconf-with-defaults 3 189cd365963c4f35
+ietf-yang-library 50 c4539c23a88cd8fe
+nc-notifications 10 25e92331d303ef01
+nokia-bof-conf 92 edacaaaba2b0cb9f
+nokia-bof-state 93 dc109f6b22ce40c8
+nokia-conf 71823 cf4dc22e85b73ed7
+nokia-debug-conf 1572 16db795540bb8766
+nokia-debug-state 8 05c99fe681649a1f
+nokia-li-conf 294 521eb85fcc7ac3e1
+nokia-li-notifications 64 d6f1c089d03e7292
+nokia-li-state 119 6b199e27bb90b502
+nokia-notifications 61 4a98ec2b0d64b86e
+nokia-oper-admin 986 4889a5bef7dc7292
+nokia-oper-file 211 e725d001d8c65614
+nokia-oper-global 1734 5e2405a157cb87d2
+nokia-oper-perform 834 2e5408f5b04b061d
+nokia-oper-reset 4390 e3d5906857533958
+nokia-sr-ietf-netconf-augments 125 4bbc184735a00740
+nokia-sr-ietf-netconf-nmda-augments 4 89d9fa9039c83098
+nokia-sr-openconfig-if-ip-augments 2 a5c9bce51b0ebe8b
+nokia-sr-openconfig-mpls-augments 28 a84a909e52c5cd77
+nokia-sr-openconfig-network-instance-augments 2 82e8e3f3d7bb396d
+nokia-sr-openconfig-terminal-device-augments 15 692828f508b2d7ad
+nokia-state 55260 69a681c569e193c9
+notifications 9 0fa08ca0ccf4b04a
+openconfig-acl 144 66e94157d800bae8
+openconfig-alarms 2 63a526fc71ad618c
+openconfig-bfd 88 df73fed2b7648979
+openconfig-bgp 1616 a73943be80e4d495
+openconfig-bgp-policy 130 9620144eb35d40dc
+openconfig-if-aggregate 11 94f07eb21e406b48
+openconfig-if-ethernet 41 31f2b4bb6c81b19e
+openconfig-if-ethernet-ext 7 1b08be71eb744dcd
+openconfig-if-ip 408 d5392b894d895487
+openconfig-if-ip-ext 11 d7c1993762dffb43
+openconfig-interfaces 88 5281c71ddb87df33
+openconfig-isis-policy 14 25926dc017ace11d
+openconfig-keychain 36 7c00347eff5c995b
+openconfig-lacp 53 a67340a79049db05
+openconfig-lldp 80 c3be2df19d1fc130
+openconfig-local-routing 52 7b08830de3ad9451
+openconfig-messages 20 9c85674ae13656b0
+openconfig-mpls 668 089963cbc5c5d70c
+openconfig-network-instance 4880 6c93779deb54864b
+openconfig-platform 141 2d2a44cbe23f2d91
+openconfig-platform-cpu 9 54e3c581e2a14a32
+openconfig-platform-fan 1 d02dd76652ec7a16
+openconfig-platform-linecard 6 531a23d4e822e1a8
+openconfig-platform-port 15 ea82b2017f2e071f
+openconfig-platform-psu 8 710756f36daf47c6
+openconfig-platform-transceiver 145 8ee3558f60589302
+openconfig-relay-agent 114 e8540c65e89977a8
+openconfig-routing-policy 93 acc6ff1ce570f71d
+openconfig-rsvp-sr-ext 30 0d8bec0fe82b09e1
+openconfig-system 395 d22fc714c68b360f
+openconfig-system-grpc 23 7345e6f1e4bb2810
+openconfig-telemetry 90 e59d003873d0a193
+openconfig-terminal-device 412 00affe1385d6e2d8
+openconfig-vlan 34 501c5bb4b5b455a7
