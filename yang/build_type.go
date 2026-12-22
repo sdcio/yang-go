@@ -281,6 +281,13 @@ func (c *compiler) restrict(t *Type, typ *syntax.Statement, s *scope) bool {
 		case "length":
 			t.lengths = c.parseIntervals(sub, t.allowedLengths())
 			ok = ok && t.lengths != nil
+		case "base":
+			base := c.findIdentity(sub, s.unit)
+			if base == nil {
+				ok = false
+				continue
+			}
+			t.bases = append(t.bases, base.compiled)
 		case "require-instance":
 			t.requireInstance = sub.Arg == "true" && t.refersToInstance()
 		}

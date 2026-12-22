@@ -110,6 +110,7 @@ type Module struct {
 	conformance Conformance
 	top         branch // empty for an import-only module
 	typedefs    []*Typedef
+	identities  []*Identity
 }
 
 func (m *Module) Name() string      { return m.name }
@@ -141,3 +142,6 @@ func (m *Module) SchemaChildren() iter.Seq[Node] { return m.top.SchemaChildren()
 // Typedefs returns the typedefs at the top level of the module, then those of its
 // submodules. Those inside other statements can only be reached from a Type.
 func (m *Module) Typedefs() iter.Seq[*Typedef] { return slices.Values(m.typedefs) }
+
+// Identities returns the identities of the module, then those of its submodules.
+func (m *Module) Identities() iter.Seq[*Identity] { return slices.Values(m.identities) }

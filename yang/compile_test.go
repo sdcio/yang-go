@@ -43,7 +43,7 @@ func compileText(t *testing.T, mode yang.PolicyMode, text string) (*yang.Schema,
 	set := newSet().implement("test.yang", text)
 	for _, name := range []string{"o", "other"} {
 		if strings.Contains(text, "import "+name+" {") {
-			set.importOnly(name+".yang", module(name, version, "revision 2020-01-01;"))
+			set.importOnly(name+".yang", module(name, version, "revision 2020-01-01; identity k;"))
 		}
 	}
 	for name, owner := range map[string]string{"s": "m", "part": "every-statement"} {

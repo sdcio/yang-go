@@ -15,7 +15,8 @@ type draft struct {
 	*Module
 	units []*unit // the module itself comes first
 
-	typedefs map[string]*typedef // those at the top level of all units; the first of each name
+	typedefs   map[string]*typedef  // those at the top level of all units; the first of each name
+	identities map[string]*identity // of all units; the first of each name
 
 	// lacksUnit and lacksNodes record why a name may not be found although the
 	// module is correct: a submodule is not available, or statements that can

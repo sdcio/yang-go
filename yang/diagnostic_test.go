@@ -165,6 +165,8 @@ func TestDiagnosticCodeStrings(t *testing.T) {
 		yang.CodeUnknownType:                  "unknown_type",
 		yang.CodeDuplicateChildName:           "duplicate_child_name",
 		yang.CodeUnknownChildName:             "unknown_child_name",
+		yang.CodeUnknownIdentity:              "unknown_identity",
+		yang.CodeIdentityCycle:                "identity_cycle",
 	} {
 		if got := code.String(); got != want {
 			t.Errorf("String() = %q, want %q", got, want)
