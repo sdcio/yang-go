@@ -53,6 +53,10 @@ type Node interface {
 	Config() bool          // false for state data, and for RPCs, actions, notifications and all nodes in them
 	Location() Location
 	Provenance() Provenance
+
+	// DeviatedNotSupported reports whether a deviation says that the server does not
+	// support the node or one around it. Only PolicyTolerant keeps such nodes.
+	DeviatedNotSupported() bool
 }
 
 // BranchNode is a Node that can have children. The Schema View has every
@@ -87,7 +91,8 @@ type node struct {
 	parent    Node
 	location  Location
 
-	expansion *expansion // nil for a node written outside groupings
+	expansion *expansion       // nil for a node written outside groupings
+	deviation *deviationRecord // nil for a node without deviations
 
 	description string
 	reference   string

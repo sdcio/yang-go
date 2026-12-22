@@ -33,7 +33,15 @@ func TestEveryStatement(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				schema := mustCompile(t, mode, string(text))
+				schema, diags := compileText(t, mode, string(text))
+				for _, d := range diags {
+					if d.Code != yang.CodeDeviateNotSupportedRetained {
+						t.Errorf("unexpected diagnostic %+v", d)
+					}
+				}
+				if schema == nil {
+					t.Fatal("Compile() returned no schema")
+				}
 				mustFind(t, schema, "/every-statement:everything/value")
 			})
 		}
@@ -73,8 +81,8 @@ func TestSubstatementRules(t *testing.T) {
 		// Cardinalities that differ.
 		{"two identity bases", `identity i { base a; base b; } identity a; identity b;`, "base 2:22", ok},
 		{"two identityref bases", `leaf a { type identityref { base a; base b; } } identity a; identity b;`, "base 2:37", ok},
-		{"two added defaults", `deviation "/m:a" { deviate add { default a; default b; } }`, "default 2:45", ok},
-		{"two deleted defaults", `deviation "/m:a" { deviate delete { default a; default b; } }`, "default 2:48", ok},
+		{"two added defaults", `deviation "/m:a" { deviate add { default a; default b; } } leaf a { type string; }`, "default 2:45", "default 2:45"},
+		{"two deleted defaults", `deviation "/m:a" { deviate delete { default a; default b; } } leaf a { type string; default a; }`, "default 2:48", "default 2:48"},
 
 		// Rules shared by both versions.
 		{"unknown statement", `container c { contaner d; }`, "contaner 2:15", "contaner 2:15"},
@@ -87,11 +95,11 @@ func TestSubstatementRules(t *testing.T) {
 		{"substatement of a simple statement", `container c { config true { description "d"; } }`, "description 2:29", "description 2:29"},
 		{"two types", `leaf a { type string; type string; }`, "type 2:23", "type 2:23"},
 		{"two keys", `list l { key a; key a; leaf a { type string; } }`, "key 2:17", "key 2:17"},
-		{"description in deviate", `deviation "/m:a" { deviate add { description "d"; } }`, "description 2:34", "description 2:34"},
-		{"presence in deviate not-supported", `deviation "/m:a" { deviate not-supported { presence "a"; } }`, "presence 2:44", "presence 2:44"},
-		{"two units in deviate add", `deviation "/m:a" { deviate add { units "a"; units "b"; } }`, "units 2:45", "units 2:45"},
-		{"not-supported with another deviate", `deviation "/m:a" { deviate add; deviate not-supported; }`, "deviate 2:33", "deviate 2:33"},
-		{"deviation without deviate", `deviation "/m:a" { description "d"; }`, "deviation 2:1", "deviation 2:1"},
+		{"description in deviate", `deviation "/m:a" { deviate add { description "d"; } } leaf a { type string; }`, "description 2:34", "description 2:34"},
+		{"presence in deviate not-supported", `deviation "/m:a" { deviate not-supported { presence "a"; } } leaf a { type string; }`, "presence 2:44", "presence 2:44"},
+		{"two units in deviate add", `deviation "/m:a" { deviate add { units "a"; units "b"; } } leaf a { type string; }`, "units 2:45", "units 2:45"},
+		{"not-supported with another deviate", `deviation "/m:a" { deviate add; deviate not-supported; } leaf a { type string; }`, "deviate 2:33", "deviate 2:33"},
+		{"deviation without deviate", `deviation "/m:a" { description "d"; } leaf a { type string; }`, "deviation 2:1", "deviation 2:1"},
 		{"only an unknown node", `list l { leef a; }`, "leef 2:10", "leef 2:10"},
 		{"import without prefix", `import o;`, "import 2:1", "import 2:1"},
 		{"typedef without type", `typedef t;`, "typedef 2:1", "typedef 2:1"},
@@ -110,6 +118,7 @@ func TestSubstatementRules(t *testing.T) {
 			for modeName, mode := range policyModes {
 				t.Run(tt.name+"/"+version+"/"+modeName, func(t *testing.T) {
 					schema, diags := compileText(t, mode, moduleText(version, tt.body))
+					diags = slices.DeleteFunc(diags, func(d yang.Diagnostic) bool { return d.Code == yang.CodeDeviateNotSupportedRetained })
 					if want == ok {
 						if schema == nil || len(diags) != 0 {
 							t.Fatalf("diagnostics = %+v, want none", diags)
@@ -180,7 +189,7 @@ func TestArgumentSyntax(t *testing.T) {
 		{`uses g { refine %s { config true; } }`, `/a`, none},
 		{`deviation %s { deviate add; }`, `/m:a`, both},
 		{`deviation %s { deviate add; }`, `a`, none},
-		{`deviation /m:a { deviate %s; }`, `remove`, none},
+		{`deviation /m:a { deviate %s; } container a;`, `remove`, none},
 
 		{`leaf a { if-feature %s; type string; }`, `m:f`, both},
 		{`leaf a { if-feature %s; type string; }`, `"f or g"`, []string{v11}},
@@ -271,6 +280,7 @@ func TestArgumentSyntax(t *testing.T) {
 		`a/b`:       `grouping g { container a { container b; } }`,
 		`a`:         `grouping g { container a; }`,
 		`/m:a/b`:    `container a { container b; }`,
+		`/m:a`:      `container a;`,
 	}
 	for _, tt := range tests {
 		for _, version := range both {
@@ -333,7 +343,7 @@ func TestMissingArgument(t *testing.T) {
 			t.Errorf("%s: diagnostics = %+v, want a SyntaxError at 2:1", body, diags)
 		}
 	}
-	_, diags := compileText(t, yang.PolicyStrict, moduleText("1.1", `deviation "/m:a" { deviate { units "a"; } }`))
+	_, diags := compileText(t, yang.PolicyStrict, moduleText("1.1", `deviation "/m:a" { deviate { units "a"; } } leaf a { type string; }`))
 	if len(diags) != 1 || finding(diags[0]) != "syntax_error deviate 2:20" {
 		t.Errorf("diagnostics = %+v, want one for deviate", diags)
 	}
@@ -344,7 +354,8 @@ func TestVerifiedErrata(t *testing.T) {
 		// anydata and anyxml are valid in every augment.
 		"4916 augment with anydata and anyxml": `container c; augment "/m:c" { anydata a; anyxml b; }`,
 		// The properties to delete are substatements of deviate itself.
-		"5489 properties inside deviate delete": `deviation "/m:c/m:l" { deviate delete { units "s"; must "a"; unique "b"; default "c"; } }`,
+		"5489 properties inside deviate delete": `deviation "/m:a" { deviate delete { units "s"; must "a"; default "c"; } } deviation "/m:l" { deviate delete { unique "b"; } }
+leaf a { type string; units "s"; must "a"; default "c"; } list l { unique "b"; config false; leaf b { type string; } }`,
 		// when is valid on each of these.
 		"4794 when in augment":        `rpc r; augment "/m:r/m:input" { when "a"; leaf a { type string; } }`,
 		"5807 when in uses":           `grouping g; rpc r { input { uses g { when "a"; } } }`,
@@ -384,7 +395,7 @@ func TestExtensionStatements(t *testing.T) {
 		{"in a node", `container c { x:e; leaf a { x:e a; type string { x:e { x:f; } } } }`, "", ""},
 		{"in simple statements", `container c { config true { x:e; } description "d" { x:e "a"; } }`, "", ""},
 		{"in header statements", `import o { x:e; prefix o { x:e; } } revision 2020-01-01 { x:e; }`, "", ""},
-		{"in deviate not-supported", `deviation "/m:a" { x:e; deviate not-supported { x:e; } }`, "", ""},
+		{"in deviate not-supported", `deviation "/m:a" { x:e; deviate not-supported { x:e; } } leaf a { type string; }`, "", ""},
 		{"in input", `rpc r { input { x:e; leaf a { type string; } } }`, "", ""},
 		{"between header parts", `x:e; import o { prefix o; } x:e; revision 2020-01-01; x:e;`, "", ""},
 		{"repeated", `leaf a { x:e; type string; x:e; }`, "", ""},

@@ -36,9 +36,10 @@ const (
 	CodeMisplacedDeviateSubstatement                           // a substatement of deviate that its kind of deviation does not take
 
 	// Always warnings.
-	CodeYang10UnknownStringEscape // YANG 1.0 only; the backslash stands for itself
-	CodeRangePlusSign             // a range boundary such as +5, which means the same as 5
-	CodeByteOrderMark             // a file that starts with a byte order mark, which is skipped
+	CodeDeviateNotSupportedRetained // PolicyTolerant only: a node that is not supported and kept
+	CodeYang10UnknownStringEscape   // YANG 1.0 only; the backslash stands for itself
+	CodeRangePlusSign               // a range boundary such as +5, which means the same as 5
+	CodeByteOrderMark               // a file that starts with a byte order mark, which is skipped
 
 	// Always informational.
 	CodeCanonicalStatementOrder
@@ -52,7 +53,7 @@ const (
 	CodeUnknownGrouping
 	CodeUnknownIdentity // a base that does not exist or that a YANG 1.0 file cannot use
 	CodeDuplicateChildName
-	CodeUnknownChildName // a key, unique path, default case or refine that names a node that does not exist
+	CodeUnknownChildName // a key, unique path, default case, refine or deviation that names a node that does not exist
 	CodeIdentityCycle    // an identity that is derived from itself
 )
 
@@ -88,6 +89,8 @@ func (c DiagnosticCode) String() string {
 		return "refine_without_block"
 	case CodeMisplacedDeviateSubstatement:
 		return "misplaced_deviate_substatement"
+	case CodeDeviateNotSupportedRetained:
+		return "deviate_not_supported_retained"
 	case CodeRangePlusSign:
 		return "range_plus_sign"
 	case CodeByteOrderMark:
@@ -124,7 +127,7 @@ func (c DiagnosticCode) severity(mode PolicyMode) Severity {
 		if mode == PolicyTolerant {
 			return SeverityWarning
 		}
-	case CodeYang10UnknownStringEscape, CodeRangePlusSign, CodeByteOrderMark:
+	case CodeDeviateNotSupportedRetained, CodeYang10UnknownStringEscape, CodeRangePlusSign, CodeByteOrderMark:
 		return SeverityWarning
 	case CodeCanonicalStatementOrder, CodeRevisionStatementOrder:
 		return SeverityInfo

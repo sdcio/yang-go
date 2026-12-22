@@ -38,7 +38,8 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 	yang.CodeEmptyAugment:                 oneModule("1.1", `container c; augment "/m:c";`),
 	yang.CodeEmptyInputOutput:             oneModule("1.1", `rpc r { input; }`),
 	yang.CodeRefineWithoutBlock:           oneModule("1.1", `grouping g { container a; } uses g { refine a; }`),
-	yang.CodeMisplacedDeviateSubstatement: oneModule("1.1", `container c; deviation "/m:c" { deviate not-supported { config true; } }`),
+	yang.CodeMisplacedDeviateSubstatement: oneModule("1.1", `leaf-list a { type string; default a; } deviation "/m:a" { deviate replace { default b; default c; } }`),
+	yang.CodeDeviateNotSupportedRetained:  oneModule("1.1", `container c; deviation "/m:c" { deviate not-supported; }`),
 	yang.CodeYang10UnknownStringEscape:    oneModule("1", `description "\d";`),
 	yang.CodeRangePlusSign:                oneModule("1.1", `leaf a { type int8 { range "+1"; } }`),
 	yang.CodeByteOrderMark:                newSet().implement("m.yang", byteOrderMark+module("m", "1.1", ``)),
@@ -80,6 +81,9 @@ func (s *fileSet) compileWith(policy yang.CompilePolicy) (*yang.Schema, []yang.D
 func TestOverrideChangesSeverity(t *testing.T) {
 	for code, set := range codeFixtures {
 		for modeName, mode := range policyModes {
+			if code == yang.CodeDeviateNotSupportedRetained && mode == yang.PolicyStrict {
+				continue // see TestOverrideOfDeviateNotSupportedRetained
+			}
 			for action, want := range ruleActions {
 				if slices.Contains(fixedCodes, code) {
 					want = yang.SeverityError
@@ -92,6 +96,17 @@ func TestOverrideChangesSeverity(t *testing.T) {
 					t.Errorf("%v/%s: action %v gives schema = %v", code, modeName, action, schema != nil)
 				}
 			}
+		}
+	}
+}
+
+// Only the mode decides whether a node that is not supported stays.
+func TestOverrideOfDeviateNotSupportedRetained(t *testing.T) {
+	const code = yang.CodeDeviateNotSupportedRetained
+	for action := range ruleActions {
+		schema, diags := codeFixtures[code].compileWith(yang.CompilePolicy{Overrides: map[yang.DiagnosticCode]yang.RuleAction{code: action}})
+		if schema == nil || len(diags) != 0 || tree(schema) != "" {
+			t.Errorf("action %v: schema = %v, diagnostics = %+v, want an empty schema", action, schema, diags)
 		}
 	}
 }

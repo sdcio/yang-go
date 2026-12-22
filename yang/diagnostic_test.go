@@ -159,6 +159,7 @@ func TestDiagnosticCodeStrings(t *testing.T) {
 		yang.CodeEmptyInputOutput:             "empty_input_output",
 		yang.CodeRefineWithoutBlock:           "refine_without_block",
 		yang.CodeMisplacedDeviateSubstatement: "misplaced_deviate_substatement",
+		yang.CodeDeviateNotSupportedRetained:  "deviate_not_supported_retained",
 		yang.CodeRangePlusSign:                "range_plus_sign",
 		yang.CodeByteOrderMark:                "byte_order_mark",
 		yang.CodeCanonicalStatementOrder:      "canonical_statement_order",

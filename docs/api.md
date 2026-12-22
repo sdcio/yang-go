@@ -138,7 +138,7 @@ const (
 	CodeMisplacedDeviateSubstatement // a substatement of deviate that its kind of deviation does not take
 
 	// Warning in Tolerant; never emitted in Strict
-	CodeDeviateNotSupportedRetained
+	CodeDeviateNotSupportedRetained // a node that is not supported and kept; an override changes only its severity
 
 	// Always Warning
 	CodeXPathFunctionRequiresYang11
@@ -159,7 +159,7 @@ const (
 	CodeUnknownGrouping
 	CodeUnknownIdentity // a base that does not exist or that a YANG 1.0 file cannot use
 	CodeDuplicateChildName
-	CodeUnknownChildName // a key, unique path, default case or refine that names a node that does not exist
+	CodeUnknownChildName // a key, unique path, default case, refine or deviation that names a node that does not exist
 	CodeIdentityCycle    // an identity that is derived from itself
 	CodeLeafrefCycle
 	CodeInvalidDefault
@@ -325,7 +325,7 @@ type Node interface {
 	When() iter.Seq[*WhenExpr]
 	Must() iter.Seq[*MustExpr]
 	Extensions() iter.Seq[*ExtensionInstance]
-	DeviatedNotSupported() bool
+	DeviatedNotSupported() bool // also for the nodes inside one that is not supported; always false under PolicyStrict
 	Provenance() Provenance
 	Statement() *RawStatement // nil unless CompileOptions.RetainAST
 }
@@ -336,7 +336,7 @@ type Provenance struct {
 	GroupingModule   *Module    // module defining that grouping
 	UsesChain        []Location // uses sites, innermost first
 	AugmentingModule *Module    // module with the top-level augment that added the node or a node around it; always the node's own module
-	Deviations       []AppliedDeviation
+	Deviations       []AppliedDeviation // of the node itself, in the order in which they were applied
 }
 
 type AppliedDeviation struct {

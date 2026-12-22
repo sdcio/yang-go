@@ -17,6 +17,7 @@ type augmentation struct {
 	unit      *unit
 	target    Node   // nil if the augment is not applied
 	nodes     []Node // that it adds directly to target
+	mandatory []Node // of these and the nodes in them, before any deviation
 }
 
 // applyAugments adds the nodes of all top-level augments of implemented modules
@@ -27,23 +28,36 @@ type augmentation struct {
 // their paths, and those of equal length in the order of module names, which
 // does not depend on the order of the set.
 func (c *compiler) applyAugments() {
-	var top []Node
 	for _, d := range slices.SortedStableFunc(slices.Values(c.drafts), func(a, b *draft) int { return cmp.Compare(a.name, b.name) }) {
-		if d.conformance == ConformanceImplemented {
-			top = append(top, d.top.schema.nodes...)
-		}
 		for _, u := range d.units {
 			c.collectAugments(u)
 		}
 	}
 	shallowFirst(c.augments, func(a *augmentation) string { return a.path })
 
-	roots := newChildren(top)
+	roots := newChildren(c.implementedNodes())
 	for _, a := range c.augments {
 		c.module, c.unit, c.scope, c.expansion = a.unit.draft.Module, a.unit, a.unit.scopes[a.unit.file.root], nil
 		c.applyAugment(a, &roots)
 	}
 	c.scope = nil
+	for _, a := range c.augments {
+		for _, n := range a.nodes {
+			a.mandatory = append(a.mandatory, mandatoryNodes(n)...)
+		}
+	}
+}
+
+// implementedNodes returns the top-level nodes of all implemented modules, in the
+// order of module names.
+func (c *compiler) implementedNodes() []Node {
+	var top []Node
+	for _, d := range slices.SortedStableFunc(slices.Values(c.drafts), func(a, b *draft) int { return cmp.Compare(a.name, b.name) }) {
+		if d.conformance == ConformanceImplemented {
+			top = append(top, d.top.schema.nodes...)
+		}
+	}
+	return top
 }
 
 // shallowFirst sorts augments by the number of steps in their paths, and keeps
@@ -115,21 +129,25 @@ func (c *compiler) applyAugment(a *augmentation, roots *children) {
 		}
 	case !a.unit.declaresPrefixes(a.path):
 		a.unit.draft.lacksNodes = true
-	case known && !c.pathMayLackNodes(a):
-		message := fmt.Sprintf("there is no node %q", a.path)
-		first, _, _ := strings.Cut(a.path[1:], "/")
-		if d, _, _ := a.unit.resolve(first); c.implemented(d).conformance == ConformanceImportOnly {
-			message = fmt.Sprintf("module %q is not implemented, so there is no node %q", d.name, a.path)
-		}
-		c.rejectLink(CodeUnappliedAugment, st, message)
+	case known && !c.pathMayLackNodes(a.unit, a.path):
+		c.rejectLink(CodeUnappliedAugment, st, c.noNode(a.unit, a.path))
 	}
 }
 
-// pathMayLackNodes reports whether a module that the path of a names can lack
-// nodes because of an error in one of its files.
-func (c *compiler) pathMayLackNodes(a *augmentation) bool {
-	for _, step := range strings.Split(a.path[1:], "/") {
-		if d, _, _ := a.unit.resolve(step); d != nil {
+// noNode returns the message for an absolute path in u that leads nowhere.
+func (c *compiler) noNode(u *unit, path string) string {
+	first, _, _ := strings.Cut(path[1:], "/")
+	if d, _, _ := u.resolve(first); c.implemented(d).conformance == ConformanceImportOnly {
+		return fmt.Sprintf("module %q is not implemented, so there is no node %q", d.name, path)
+	}
+	return fmt.Sprintf("there is no node %q", path)
+}
+
+// pathMayLackNodes reports whether a module that path, in u, names can lack nodes
+// because of an error in one of its files.
+func (c *compiler) pathMayLackNodes(u *unit, path string) bool {
+	for _, step := range strings.Split(path[1:], "/") {
+		if d, _, _ := u.resolve(step); d != nil {
 			if d = c.implemented(d); d.lacksUnit || d.lacksNodes || c.broken[d.name] {
 				return true
 			}
@@ -164,11 +182,10 @@ func (c *compiler) checkAugments() {
 			continue
 		}
 		var related []Location
-		for _, n := range a.nodes {
-			for _, m := range mandatoryNodes(n) {
-				if m.Config() || !configOnly {
-					related = append(related, m.Location())
-				}
+		for _, m := range a.mandatory {
+			removed := m.DeviatedNotSupported() && c.policy.Mode != PolicyTolerant
+			if (m.Config() || !configOnly) && !removed {
+				related = append(related, m.Location())
 			}
 		}
 		if len(related) == 0 {

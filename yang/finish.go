@@ -129,7 +129,7 @@ func (c *compiler) finishBranch(b *branch, inherited inheritedConfig) {
 }
 
 // property returns the statement with the given keyword that holds for n: one in
-// a refine, or else the substatement of n. The statement is nil if there is none.
+// a refine or deviation, or else the substatement of n. The statement is nil if there is none.
 func (c *compiler) property(n Node, keyword string) origin {
 	if refined, ok := c.refined[nodeName{n, keyword}]; ok {
 		return refined
@@ -198,7 +198,7 @@ func (c *compiler) resolveKeys(list *List) {
 		leaf, ok := found.(*Leaf)
 		switch {
 		case !ok:
-			c.rejectName(st, list, found, fmt.Sprintf("key %q is not a child leaf of list %q", name, list.name))
+			c.rejectName(st, name, list, found, fmt.Sprintf("key %q is not a child leaf of list %q", name, list.name))
 		case leaf.key:
 			c.rejectArgument(st, fmt.Sprintf("key %q is repeated", name))
 		default:
@@ -209,20 +209,16 @@ func (c *compiler) resolveKeys(list *List) {
 }
 
 func (c *compiler) resolveUniques(list *List) {
-	property := c.origins[list]
-	c.expansion = property.expansion
-	for _, st := range property.statement.Subs {
-		if st.Keyword != "unique" {
-			continue
-		}
-		property.statement = st
+	for _, property := range c.statementsOf(list, "unique") {
+		st := property.statement
+		c.expansion = property.expansion
 		unique := &Unique{raw: st.Arg}
 		for _, path := range strings.Fields(st.Arg) {
 			found, known := c.findDescendant(property, list.module, list, &list.schema, path)
 			if leaf, ok := found.(*Leaf); ok {
 				unique.leaves = append(unique.leaves, leaf)
 			} else if known {
-				c.rejectName(st, list, found, fmt.Sprintf("%q does not lead to a leaf of list %q", path, list.name))
+				c.rejectName(st, path, list, found, fmt.Sprintf("%q does not lead to a leaf of list %q", path, list.name))
 			}
 		}
 		list.uniques = append(list.uniques, unique)
@@ -239,15 +235,15 @@ func (c *compiler) resolveDefaultCase(choice *Choice) {
 	if cs, ok := choice.SchemaChild(choice.Namespace(), st.Arg).(*Case); ok {
 		choice.defaultCase = cs
 	} else if !c.mayLack(placeOf(choice, nil), st.Arg) {
-		c.rejectName(st, choice, nil, fmt.Sprintf("choice %q has no case %q", choice.name, st.Arg))
+		c.rejectName(st, st.Arg, choice, nil, fmt.Sprintf("choice %q has no case %q", choice.name, st.Arg))
 	}
 }
 
-// rejectName reports a name in st, a property of n, that does not refer to a
+// rejectName reports path, a name in st, a property of n, that does not refer to a
 // suitable node. found is the node of the wrong kind that has the name, or nil
 // if there is none. Nothing is reported if the module lacks a submodule or nodes
 // that could make the name valid.
-func (c *compiler) rejectName(st *syntax.Statement, n, found Node, message string) {
+func (c *compiler) rejectName(st *syntax.Statement, path string, n, found Node, message string) {
 	if d := c.draftOf(n.Module()); d.lacksNodes && !c.unused || d.lacksUnit {
 		return
 	}
@@ -255,7 +251,9 @@ func (c *compiler) rejectName(st *syntax.Statement, n, found Node, message strin
 		c.rejectArgument(st, message)
 		return
 	}
-	c.report(diagnosticAt(CodeUnknownChildName, Location(st.ArgPos), st.Keyword, message))
+	d := diagnosticAt(CodeUnknownChildName, Location(st.ArgPos), st.Keyword, message)
+	d.Related = c.removalsOnPath(n, path)
+	c.report(d)
 }
 
 func (c *compiler) rejectArgument(st *syntax.Statement, message string) {
@@ -268,7 +266,8 @@ func (c *compiler) rejectArgument(st *syntax.Statement, message string) {
 // lead to one. known is false if the reason can be another error. A prefix that is not declared is reported here.
 //
 // The prefix of the file's own module stands for module, because that is where
-// the nodes of a grouping belong once it is expanded.
+// the nodes of a grouping belong once it is expanded. Only in a property that a
+// deviation states does it stand for the deviating module.
 func (c *compiler) findDescendant(at origin, module *Module, parent Node, below *children, path string) (n Node, known bool) {
 	for _, step := range strings.Split(path, "/") {
 		owner, name := module, step
@@ -278,7 +277,7 @@ func (c *compiler) findDescendant(at origin, module *Module, parent Node, below 
 				return nil, false
 			}
 			name = local
-			if d != at.unit.draft {
+			if d != at.unit.draft || c.deviating[at.statement] {
 				owner = c.implemented(d).Module
 			}
 		}

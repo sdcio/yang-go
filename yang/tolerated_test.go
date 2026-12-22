@@ -249,31 +249,51 @@ func TestRefineWithEmptyBlock(t *testing.T) {
 }
 
 // The substatement table of deviate is the same for every kind of deviation,
-// but the grammar permits less for each of them.
+// but the grammar permits less for each of them. What only the table permits is
+// applied as written.
 func TestMisplacedDeviateSubstatement(t *testing.T) {
-	const target = `deviation "/m:c/m:a" { `
+	const leaf = `leaf a { type int8; }`
 	for name, tt := range map[string]struct {
-		versions  []string
-		body      string
-		positions []string
+		versions     []string
+		target, body string
+		positions    []string
+		want         string
 	}{
-		"type in add":              {bothVersions, `deviate add { type string; }`, []string{"type 2:38"}},
-		"type in delete":           {bothVersions, `deviate delete { type leafref { path "../b"; } }`, []string{"type 2:41"}},
-		"limits in delete":         {bothVersions, `deviate delete { min-elements 1; max-elements 2; }`, []string{"min-elements 2:41", "max-elements 2:57"}},
-		"config in delete":         {bothVersions, `deviate delete { config true; mandatory true; }`, []string{"config 2:41", "mandatory 2:54"}},
-		"must in replace":          {bothVersions, `deviate replace { must "a"; must "b"; }`, []string{"must 2:42", "must 2:52"}},
-		"unique in replace":        {bothVersions, `deviate replace { unique "a"; }`, []string{"unique 2:42"}},
-		"units in not-supported":   {bothVersions, `deviate not-supported { units "a"; }`, []string{"units 2:48"}},
-		"beside permitted ones":    {bothVersions, `deviate add { must "a"; type string; unique "a"; }`, []string{"type 2:48"}},
-		"several deviates":         {bothVersions, `deviate delete { type string; } deviate add { type int8; }`, []string{"type 2:41", "type 2:70"}},
-		"two defaults in replace":  {[]string{"1.1"}, `deviate replace { default a; default b; default c; }`, []string{"default 2:53", "default 2:64"}},
-		"default in not-supported": {[]string{"1.1"}, `deviate not-supported { default a; default b; }`, []string{"default 2:48", "default 2:59"}},
+		"type in delete and add":   {bothVersions, leaf, `deviate delete { type int8; } deviate add { type string; }`, []string{"type 2:37", "type 2:64"}, "string"},
+		"type with content":        {bothVersions, leaf, `deviate delete { type int8 { range "1..2"; } } deviate add { type enumeration { enum x; } }`, []string{"type 2:37", "type 2:81"}, "enumeration"},
+		"limits in delete":         {bothVersions, `leaf-list a { type int8; min-elements 1; max-elements 2; }`, `deviate delete { min-elements 1; max-elements 2; }`, []string{"min-elements 2:37", "max-elements 2:53"}, "int8"},
+		"config in delete":         {bothVersions, `leaf a { type int8; config false; mandatory true; }`, `deviate delete { config false; mandatory true; }`, []string{"config 2:37", "mandatory 2:51"}, "int8"},
+		"must in replace":          {bothVersions, `leaf a { type int8; must "x"; }`, `deviate replace { must "a"; must "b"; } deviate delete { must "a"; must "b"; }`, []string{"must 2:38", "must 2:48"}, "int8"},
+		"unique in replace":        {bothVersions, `list a { unique b; unique c; config false; leaf b { type string; } leaf c { type string; } }`, `deviate replace { unique "c b"; }`, []string{"unique 2:38"}, "state unique=c b(c b)"},
+		"units in not-supported":   {bothVersions, leaf, `deviate not-supported { units "a"; }`, []string{"units 2:44"}, "int8"},
+		"beside permitted ones":    {bothVersions, leaf, `deviate delete { type int8; } deviate add { units "a"; type string; default x; }`, []string{"type 2:37", "type 2:75"}, "string units=a default=x"},
+		"two defaults in replace":  {[]string{"1.1"}, `leaf-list a { type int8; default 1; }`, `deviate replace { default 3; default 4; default 5; }`, []string{"default 2:49", "default 2:60"}, "int8 default=3 default=4 default=5"},
+		"default in not-supported": {[]string{"1.1"}, leaf, `deviate not-supported { default a; default b; }`, []string{"default 2:44", "default 2:55"}, "int8"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			body := target + tt.body + " }\ncontainer c { leaf a { type int8; } }"
-			for _, schema := range checkTolerated(t, tt.versions, body, yang.CodeMisplacedDeviateSubstatement, tt.positions...) {
-				if got := mustFind(t, schema, "/m:c/a").(*yang.Leaf).Type().BuiltinKind(); got != yang.BuiltinInt8 {
-					t.Errorf("type of the target = %v, want it unchanged", got)
+			for _, version := range tt.versions {
+				var want []string
+				for _, position := range tt.positions {
+					want = append(want, "misplaced_deviate_substatement "+position)
+				}
+				for modeName, mode := range policyModes {
+					schema, diags := compileText(t, mode, moduleText(version, `deviation "/m:a" { `+tt.body+" }\n"+tt.target))
+					var got []string
+					for _, d := range diags {
+						if d.Code == yang.CodeMisplacedDeviateSubstatement {
+							got = append(got, finding(d))
+						} else if d.Code != yang.CodeDeviateNotSupportedRetained {
+							t.Errorf("%s/%s: unexpected %+v", version, modeName, d)
+						}
+					}
+					if !slices.Equal(got, want) || (schema != nil) != (mode == yang.PolicyTolerant) {
+						t.Fatalf("%s/%s: schema = %v, findings = %q, want %q", version, modeName, schema != nil, got, want)
+					}
+					if schema != nil {
+						if got := properties(mustFind(t, schema, "/m:a")); got != tt.want {
+							t.Errorf("%s: properties = %q, want %q", version, got, tt.want)
+						}
+					}
 				}
 			}
 		})
@@ -284,19 +304,21 @@ func TestMisplacedDeviateSubstatement(t *testing.T) {
 // findings, and so are faults inside a misplaced substatement.
 func TestSyntaxErrorBesideMisplacedDeviateSubstatement(t *testing.T) {
 	for _, tt := range []struct {
-		version, body string
-		want          []string
+		version, target, body string
+		want                  []string
 	}{
-		{"1", `deviate replace { default a; default b; }`, []string{"syntax_error default 2:49"}},
-		{"1", `deviate not-supported { default a; default b; }`, []string{"misplaced_deviate_substatement default 2:44", "syntax_error default 2:55"}},
-		{"1.1", `deviate add { type string; type int8; }`, []string{"misplaced_deviate_substatement type 2:34", "syntax_error type 2:47"}},
-		{"1.1", `deviate delete { config maybe; }`, []string{"misplaced_deviate_substatement config 2:37", "syntax_error config 2:44"}},
+		{"1", `leaf a { type string; default x; }`, `deviate replace { default a; default b; }`, []string{"syntax_error default 2:49"}},
+		{"1", `leaf a { type string; }`, `deviate not-supported { default a; default b; }`, []string{"misplaced_deviate_substatement default 2:44", "syntax_error default 2:55"}},
+		{"1.1", `leaf a { type int8; }`, `deviate add { type string; type int8; }`, []string{"misplaced_deviate_substatement type 2:34", "syntax_error type 2:47"}},
+		{"1.1", `leaf a { type string; }`, `deviate delete { config maybe; }`, []string{"misplaced_deviate_substatement config 2:37", "syntax_error config 2:44"}},
 	} {
 		for modeName, mode := range policyModes {
-			schema, diags := compileText(t, mode, moduleText(tt.version, `deviation "/m:a" { `+tt.body+` }`))
+			schema, diags := compileText(t, mode, moduleText(tt.version, `deviation "/m:a" { `+tt.body+` } `+tt.target))
 			var got []string
 			for _, d := range diags {
-				got = append(got, finding(d))
+				if d.Code != yang.CodeDeviateNotSupportedRetained {
+					got = append(got, finding(d))
+				}
 			}
 			if schema != nil || !slices.Equal(got, tt.want) {
 				t.Errorf("%s/%s: %s: findings = %q, want %q and no schema", tt.version, modeName, tt.body, got, tt.want)

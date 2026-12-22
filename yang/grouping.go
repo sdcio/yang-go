@@ -241,6 +241,10 @@ type Provenance struct {
 	// AugmentingModule is the module with the top-level augment that added the node
 	// or a node around it, or nil. It is the module of the node itself.
 	AugmentingModule *Module
+
+	// Deviations has the deviations of the node itself, in the order in which they
+	// were applied.
+	Deviations []AppliedDeviation
 }
 
 // Provenance returns which grouping the node was expanded from. A node written in
@@ -249,6 +253,9 @@ func (n *node) Provenance() Provenance {
 	var p Provenance
 	if n.expansion != nil {
 		p.Grouping, p.GroupingModule, p.UsesChain = n.expansion.grouping, n.expansion.module, n.expansion.usesChain()
+	}
+	if n.deviation != nil {
+		p.Deviations = slices.Clone(n.deviation.applied)
 	}
 	for at := n; ; at = at.parent.sealedNode() {
 		if at.augmented {
@@ -306,6 +313,7 @@ func (c *compiler) expandUses(st *syntax.Statement, parent Node) []Node {
 	if lacksAugment {
 		c.markIncomplete(nodes)
 	}
+	c.addConditions(st, nodes)
 	return nodes
 }
 
