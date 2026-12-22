@@ -76,10 +76,10 @@ func (c *compiler) linkGroupings() {
 	}
 	findCycles(all, func(g *grouping) []link[*grouping] { return g.links },
 		func(closing *syntax.Statement, others []*syntax.Statement) {
-			if _, known := c.uses[closing]; known {
+			if c.circular[closing] {
 				return // found from a grouping around it
 			}
-			c.uses[closing] = nil
+			c.circular[closing] = true
 			c.rejectLink(CodeSyntaxError, closing,
 				fmt.Sprintf("grouping %q uses itself, directly or through others", closing.Arg), others...)
 		})
@@ -178,13 +178,16 @@ func (u *unit) sees(other *unit) bool {
 // groupingOf returns the grouping that the uses statement st in the current scope
 // refers to, or nil if it cannot be expanded. That is reported once.
 func (c *compiler) groupingOf(st *syntax.Statement) *grouping {
-	g, known := c.uses[st]
+	if c.circular[st] {
+		return nil
+	}
+	g, known := c.uses[placed{st, c.unit}]
 	if !known {
 		var problem *Diagnostic
 		if g, problem = c.findGrouping(st, c.scope); problem != nil {
 			c.report(*problem)
 		}
-		c.uses[st] = g
+		c.uses[placed{st, c.unit}] = g
 	}
 	return g
 }

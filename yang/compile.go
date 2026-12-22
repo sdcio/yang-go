@@ -30,12 +30,13 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 		broken:     map[string]bool{},
 		plainTypes: map[typeName]*Type{},
 		patterns:   patternCache{map[string]expression{}, map[Pattern]*Pattern{}},
-		types:      map[*syntax.Statement]*Type{},
-		uses:       map[*syntax.Statement]*grouping{},
+		types:      map[placed]*Type{},
+		uses:       map[placed]*grouping{},
+		circular:   map[*syntax.Statement]bool{},
 		reported:   map[string]bool{},
 		deviating:  map[*syntax.Statement]bool{},
 
-		ifFeatures:     map[ifFeature]*IfFeatureExpr{},
+		ifFeatures:     map[placed]*IfFeatureExpr{},
 		ifFeatureTexts: map[string]*IfFeatureExpr{},
 
 		names:        map[*Type]map[string]*assignedName{},
@@ -85,16 +86,17 @@ type compiler struct {
 	names        map[*Type]map[string]*assignedName // results of namesOf
 	joinedRanges map[*Range][]Range                 // results of joined, by the first interval
 
-	types     map[*syntax.Statement]*Type     // of the leaves; nil for one with errors
-	groupings []*grouping                     // of all modules, those with a uses before what they use
-	uses      map[*syntax.Statement]*grouping // what a uses statement refers to; nil if that is not usable
-	reported  map[string]bool                 // findings inside groupings; see reportWithin
+	types     map[placed]*Type           // of the leaves; nil for one with errors
+	groupings []*grouping                // of all modules, those with a uses before what they use
+	uses      map[placed]*grouping       // what a uses statement refers to; nil if that is not usable
+	circular  map[*syntax.Statement]bool // the uses statements that close a circle of groupings
+	reported  map[string]bool            // findings inside groupings; see reportWithin
 
 	expressions    expressionCache
-	ifFeatures     map[ifFeature]*IfFeatureExpr // nil for one with errors
-	ifFeatureTexts map[string]*IfFeatureExpr    // by text and the features that it names
-	paths          map[*LeafrefPath]origin      // the path statements of leafrefs
-	badPaths       map[badPath]bool             // findings about absolute paths
+	ifFeatures     map[placed]*IfFeatureExpr // nil for one with errors
+	ifFeatureTexts map[string]*IfFeatureExpr // by text and the features that it names
+	paths          map[*LeafrefPath]origin   // the path statements of leafrefs
+	badPaths       map[badPath]bool          // findings about absolute paths
 
 	augments []*augmentation // of all implemented modules, shallow targets first
 
@@ -166,6 +168,13 @@ func (c *compiler) forgetNodes() {
 		incomplete: map[place]bool{},
 		absent:     map[childName]bool{},
 	}
+}
+
+// placed is a statement in one of the modules that its file is part of: revisions
+// of a module can share a submodule, whose names then mean different things.
+type placed struct {
+	statement *syntax.Statement
+	unit      *unit
 }
 
 // origin is a statement that defines a node or property.

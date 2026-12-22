@@ -228,10 +228,10 @@ func argument(st *syntax.Statement, keyword string) string {
 // buildLeafType returns the type of a leaf or leaf-list statement. All nodes
 // that a statement in a grouping defines share it.
 func (c *compiler) buildLeafType(st *syntax.Statement) *Type {
-	typ, known := c.types[st]
+	typ, known := c.types[placed{st, c.unit}]
 	if !known {
 		typ = c.buildType(st.Sub("type"), c.scope)
-		c.types[st] = typ
+		c.types[placed{st, c.unit}] = typ
 	}
 	return typ
 }

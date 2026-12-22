@@ -17,13 +17,6 @@ type feature struct {
 	compiled  *Feature
 }
 
-// ifFeature is an if-feature statement in one of the modules that its file is part
-// of.
-type ifFeature struct {
-	statement *syntax.Statement
-	unit      *unit
-}
-
 // resolveFeatures compiles the features of all modules and the conditions that
 // they have themselves.
 func (c *compiler) resolveFeatures() {
@@ -180,7 +173,7 @@ func (c *compiler) buildIfFeatures(st *syntax.Statement, u *unit) []*IfFeatureEx
 // buildIfFeature compiles the if-feature statement st of u. It returns nil if a
 // feature is not known, which is reported once.
 func (c *compiler) buildIfFeature(st *syntax.Statement, u *unit) *IfFeatureExpr {
-	key := ifFeature{st, u}
+	key := placed{st, u}
 	expr, known := c.ifFeatures[key]
 	if !known {
 		expr = c.parseIfFeature(st, u)

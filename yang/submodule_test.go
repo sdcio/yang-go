@@ -665,3 +665,26 @@ func TestUnreadableDirectory(t *testing.T) {
 		t.Errorf("Compile() = %v, %+v; want a schema with c", schema, diags)
 	}
 }
+
+func TestRevisionsShareSubmodule(t *testing.T) {
+	revision := func(date, kind string) string {
+		return module("m", "1.1", `include s; revision `+date+`; typedef t { type `+kind+`; } grouping g { leaf of-`+kind+` { type t; } }`)
+	}
+	for _, oldFirst := range []bool{true, false} {
+		set := newSet().unlisted("s.yang", submodule("s", "1.1", `leaf a { type t; } uses g;`))
+		if oldFirst {
+			set.importOnly("old.yang", revision("2019-01-01", "int8"))
+		}
+		set.implement("new.yang", revision("2020-01-01", "string"))
+		if !oldFirst {
+			set.importOnly("old.yang", revision("2019-01-01", "int8"))
+		}
+		schema := set.mustCompile(t)
+		if got := names(schema.SchemaChildren()); got != "a of-string" {
+			t.Errorf("old revision first: %v: nodes = %q, want those of the implemented revision", oldFirst, got)
+		}
+		if got := schemaLeafType(t, schema, "/m:a").BuiltinKind(); got != yang.BuiltinString {
+			t.Errorf("old revision first: %v: type of a = %v, want that of the implemented revision", oldFirst, got)
+		}
+	}
+}
