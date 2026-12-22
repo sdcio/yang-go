@@ -7,13 +7,20 @@ import "slices"
 type gap struct {
 	dropped []*Statement
 	words   []string // of text that could not be divided into statements
+	names   *names   // of dropped and words, nil until needed
 }
 
 // Drop records that sub, a substatement of s, is not usable. The caller keeps
 // it out of s.Subs.
-func (s *Statement) Drop(sub *Statement) { s.gap.dropped = append(s.gap.dropped, sub) }
+func (s *Statement) Drop(sub *Statement) {
+	s.gap.dropped = append(s.gap.dropped, sub)
+	s.gap.names = nil
+}
 
-func (s *Statement) lose(words []string) { s.gap.words = append(s.gap.words, words...) }
+func (s *Statement) lose(words []string) {
+	s.gap.words = append(s.gap.words, words...)
+	s.gap.names = nil
+}
 
 // MayLack reports whether what was left out directly below s can include a
 // statement with the given keyword.
@@ -23,48 +30,80 @@ func (s *Statement) MayLack(keyword string) bool {
 	})
 }
 
-// MayDefine reports whether what was left out directly below s can define name,
-// if the statements whose keyword satisfies defines define names.
-func (s *Statement) MayDefine(name string, defines func(keyword string) bool) bool {
-	return slices.Contains(s.gap.words, name) || slices.ContainsFunc(s.gap.dropped, func(sub *Statement) bool {
-		return (sub.Unknown || defines(sub.Keyword)) && (sub.BadArg || sub.Arg == name)
+// MayDefine reports whether what was left out directly below s can include a
+// statement with one of the given keywords and the argument name.
+func (s *Statement) MayDefine(name string, keywords ...string) bool {
+	if s.gap.names == nil {
+		s.gap.names = newNames()
+		for _, word := range s.gap.words {
+			s.gap.names.addWord(word)
+		}
+		for _, sub := range s.gap.dropped {
+			s.gap.names.add(sub)
+		}
+	}
+	return s.gap.names.include("", name) || slices.ContainsFunc(keywords, func(keyword string) bool {
+		return s.gap.names.include(keyword, name)
 	})
+}
+
+// names has the keywords and arguments of statements that were left out. The
+// keyword is empty if it is not known.
+type names struct {
+	complete map[definition]bool
+	unnamed  map[string]bool // keywords of statements without a usable argument
+}
+
+type definition struct{ keyword, name string }
+
+func newNames() *names {
+	return &names{complete: map[definition]bool{}, unnamed: map[string]bool{}}
+}
+
+func (n *names) addWord(word string) { n.complete[definition{"", word}] = true }
+
+func (n *names) add(s *Statement) {
+	keyword := s.Keyword
+	if s.Unknown {
+		keyword = ""
+	}
+	if s.BadArg {
+		n.unnamed[keyword] = true
+	} else {
+		n.complete[definition{keyword, s.Arg}] = true
+	}
+}
+
+func (n *names) include(keyword, name string) bool {
+	return n.unnamed[keyword] || n.complete[definition{keyword, name}]
 }
 
 // Gaps sums up what was left out anywhere in a file.
 type Gaps struct {
-	keywords map[string]bool
-	names    map[definition]bool
-	unnamed  map[string]bool // keywords of statements without a usable argument
+	names      *names
+	keywords   map[string]bool
+	misspelled []string // unknown keywords
 }
-
-// definition has no keyword if that is not known.
-type definition struct{ keyword, name string }
 
 // Gaps returns the gaps at and below s.
 func (s *Statement) Gaps() *Gaps {
-	g := &Gaps{keywords: map[string]bool{}, names: map[definition]bool{}, unnamed: map[string]bool{}}
-	for _, sub := range s.gap.dropped {
-		if sub.Unknown && len(sub.Subs) == 0 && IsIdentifier(sub.Arg) {
-			g.keywords["include"] = true // possibly misspelled
-		}
-	}
+	g := &Gaps{names: newNames(), keywords: map[string]bool{}}
 	g.collect(s, false)
 	return g
 }
 
 func (g *Gaps) collect(s *Statement, dropped bool) {
-	switch {
-	case !dropped:
-	case s.Unknown:
-		g.names[definition{"", s.Arg}] = true
-	case s.BadArg:
-		g.keywords[s.Keyword], g.unnamed[s.Keyword] = true, true
-	default:
-		g.keywords[s.Keyword], g.names[definition{s.Keyword, s.Arg}] = true, true
+	if dropped {
+		g.names.add(s)
+		if s.Unknown {
+			g.misspelled = append(g.misspelled, s.Keyword)
+		} else {
+			g.keywords[s.Keyword] = true
+		}
 	}
 	for _, word := range s.gap.words {
-		g.keywords[word], g.names[definition{"", word}] = true, true
+		g.names.addWord(word)
+		g.keywords[word] = true
 	}
 	for _, sub := range s.gap.dropped {
 		g.collect(sub, true)
@@ -74,11 +113,45 @@ func (g *Gaps) collect(s *Statement, dropped bool) {
 	}
 }
 
-// MayLack reports whether a statement with the given keyword can be missing.
-func (g *Gaps) MayLack(keyword string) bool { return g.keywords[keyword] }
+// MayLack reports whether a statement with the given keyword can be missing,
+// perhaps because it is misspelled.
+func (g *Gaps) MayLack(keyword string) bool {
+	return g.keywords[keyword] || slices.ContainsFunc(g.misspelled, func(word string) bool {
+		return resembles(word, keyword)
+	})
+}
 
 // MayDefine reports whether a statement with the given keyword and argument can
 // be missing.
 func (g *Gaps) MayDefine(keyword, name string) bool {
-	return g.unnamed[keyword] || g.names[definition{keyword, name}] || g.names[definition{"", name}]
+	return g.names.include(keyword, name) || g.names.complete[definition{"", name}]
+}
+
+// resembles reports whether word becomes keyword by changing, adding, removing
+// or swapping a few letters, at most one for every three letters of keyword.
+func resembles(word, keyword string) bool {
+	limit := len(keyword) / 3
+	if len(word) > len(keyword)+limit || len(word) < len(keyword)-limit {
+		return false
+	}
+	// The rows are the distances of the last prefixes of word to those of keyword.
+	before, previous, row := make([]int, len(keyword)+1), make([]int, len(keyword)+1), make([]int, len(keyword)+1)
+	for j := range previous {
+		previous[j] = j
+	}
+	for i := 1; i <= len(word); i++ {
+		row[0] = i
+		for j := 1; j <= len(keyword); j++ {
+			substitution := previous[j-1]
+			if word[i-1] != keyword[j-1] {
+				substitution++
+			}
+			row[j] = min(substitution, previous[j]+1, row[j-1]+1)
+			if i > 1 && j > 1 && word[i-1] == keyword[j-2] && word[i-2] == keyword[j-1] {
+				row[j] = min(row[j], before[j-2]+1)
+			}
+		}
+		before, previous, row = previous, row, before
+	}
+	return previous[len(keyword)] <= limit
 }

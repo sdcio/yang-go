@@ -2,7 +2,9 @@ package yang
 
 import (
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -149,6 +151,8 @@ var nodeKinds = map[string]NodeKind{
 	"anydata":   KindAnyData,
 	"anyxml":    KindAnyXML,
 }
+
+var nodeKeywords = slices.Sorted(maps.Keys(nodeKinds))
 
 var statuses = map[string]Status{
 	"current":    StatusCurrent,

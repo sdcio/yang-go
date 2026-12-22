@@ -30,6 +30,9 @@ func FuzzCompile(f *testing.F) {
 			f.Add(
 				module("m", version, `leaf a"b { units it's; pattern "\d" + 'x'; } container c { config maybe; }; { x } 1a b; augment /m:c;`),
 				module("m", version, `revision 2020-01-01; import m { prefix n; revision-date 2020-01-01; } // c`+"\r\n"), options)
+			f.Add(
+				module("m", version, "leaf a { description \"open;\n type string;\n units \"u\"; } leaf b { units one two\"; type string { pattern 'a'  +\n 'b + 'c'; } }"),
+				module("s", version, `usse g; inclde m; yang-version "1.1" + x; list l { key "a b; leaf a x; }`), options)
 		}
 	}
 	for _, set := range codeFixtures {

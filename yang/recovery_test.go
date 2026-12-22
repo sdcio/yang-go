@@ -1,8 +1,13 @@
 package yang_test
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/sdcio/yang-go/yang"
 )
 
 // checkRecovery compiles body in each of versions, under both policies, and
@@ -133,6 +138,7 @@ func TestBrokenStatementCausesNoFurtherErrors(t *testing.T) {
 		"default is a bad node":      {`choice c { default a; leaf a; }`, []string{"syntax_error leaf 2:23"}},
 		"node from a broken uses":    {`list l { key a; uses 1g; leaf b { type string; } }`, []string{"syntax_error uses 2:22"}},
 		"node from a swallowed uses": {`list l { key a config true uses g; leaf b { type string; } }`, []string{"syntax_error key 2:16"}},
+		"node from misspelled uses":  {`list l { key a; usse g; leaf b { type string; } }`, []string{"syntax_error usse 2:17"}},
 		"typedef without type":       {`typedef t; leaf a { type t; }`, []string{"syntax_error typedef 2:1"}},
 		"typedef misspelled":         {`typdef t { type string; } leaf a { type t; }`, []string{"syntax_error typdef 2:1"}},
 		"typedef swallowed":          {`organization "o" typedef t { type string; } leaf a { type t; }`, []string{"syntax_error organization 2:18"}},
@@ -155,6 +161,11 @@ func TestProblemsBesideBrokenStatements(t *testing.T) {
 		body string
 		want []string
 	}{
+		"words after a typedef": {`typedef t x; leaf a { type u; }`, []string{"syntax_error typedef 2:11", "unknown_type type 2:28"}},
+		"words after a leaf":    {`list l { key b; leaf a x; leaf c { type string; } }`, []string{"syntax_error leaf 2:24", "unknown_child_name key 2:14"}},
+		"words after a prefix":  {`import o { prefix p x; } leaf a { type q:t; }`, []string{"syntax_error prefix 2:21", "syntax_error type 2:40"}},
+		"unknown statement":     {`contaner x; leaf a { type t; } list l { key k; leaf b { type string; } }`, []string{"syntax_error contaner 2:1", "unknown_type type 2:27", "unknown_child_name key 2:45"}},
+		"only node of a list":   {`list l { key a; leaf b; }`, []string{"syntax_error leaf 2:17", "unknown_child_name key 2:14"}},
 		"other key":             {`list l { key "a b"; leaf a; leaf c { type string; } }`, []string{"syntax_error leaf 2:21", "unknown_child_name key 2:14"}},
 		"same name elsewhere":   {`leaf a; list l { key a; leaf b { type string; } }`, []string{"syntax_error leaf 2:1", "unknown_child_name key 2:22"}},
 		"other type":            {`typedef t; leaf a { type u; }`, []string{"syntax_error typedef 2:1", "unknown_type type 2:26"}},
@@ -238,6 +249,22 @@ func TestMissingQuote(t *testing.T) {
 			"leaf a {\n description One two; (it's three)\n four; five.\";\n type string;\n units \"u v\";\n}" + after,
 			[]string{"syntax_error description 3:18", "syntax_error config 8:30"},
 		},
+		"none, but one in a comment": {
+			"leaf a { type string x; }\n/* foo='bar'; */\nleaf b { type string; config maybe; }",
+			[]string{"syntax_error type 2:22", "syntax_error config 4:30"},
+		},
+		"none, but one in a line comment": {
+			"leaf a { type string x; } // mode=\"auto\";\nleaf b { type string; config maybe; }",
+			[]string{"syntax_error type 2:22", "syntax_error config 3:30"},
+		},
+		"none, but words behind the last string": {
+			"description \"a; b \" + baz;\nleaf b { type string; config maybe; }",
+			[]string{"syntax_error description 2:23", "syntax_error config 3:30"},
+		},
+		"after an escaped quote": {
+			"leaf a {\n description \"say \\\"hi\\\";\n type string;\n units \"u\";\n}" + after,
+			[]string{"syntax_error description 5:9", "syntax_error config 7:30"},
+		},
 		"no quote missing": {
 			"description \"one;\n two\" three;\nleaf a { type string; units \"u\"; config maybe; }",
 			[]string{"syntax_error description 3:7", "syntax_error config 4:41"},
@@ -253,15 +280,22 @@ func TestSyntaxErrorsOfYang11(t *testing.T) {
 		"syntax_error description 2:15", "syntax_error description 3:36", "syntax_error leaf 4:7", "syntax_error units 5:17", "syntax_error type 5:36")
 }
 
+// Text between two strings is not checked for escape sequences.
+func TestMissingQuoteBeforeAPattern(t *testing.T) {
+	checkRecovery(t, bothVersions, "leaf a {\n type string {\n  length \"8..17;\n  pattern '\\d';\n }\n units \"u\";\n}",
+		"syntax_error length 7:9")
+}
+
 // Without a known version no rule of either version can be applied.
 func TestUnknownVersionCausesNoFurtherErrors(t *testing.T) {
 	const rest = ` container c { action a; } anydata d; }`
 	for text, want := range map[string]string{
-		`module m { namespace "urn:m"; yang-version; prefix m;` + rest:     "syntax_error yang-version 1:31",
-		`module m { namespace "urn:m"; yang-version 3; prefix m;` + rest:   "syntax_error yang-version 1:44",
-		`module m { namespace "urn:m"; yang-versoin 1.1; prefix m;` + rest: "syntax_error yang-versoin 1:31",
-		`module m { namespace "urn:m" yang-version 1.1; prefix m;` + rest:  "syntax_error namespace 1:30",
-		`module m { namespace "urn:m"; yang-version 1.1 prefix m;` + rest:  "syntax_error yang-version 1:48",
+		`module m { namespace "urn:m"; yang-version; prefix m;` + rest:           "syntax_error yang-version 1:31",
+		`module m { namespace "urn:m"; yang-version 3; prefix m;` + rest:         "syntax_error yang-version 1:44",
+		`module m { namespace "urn:m"; yang-version "1.1" + x; prefix m;` + rest: "syntax_error yang-version 1:52",
+		`module m { namespace "urn:m"; yang-versoin 1.1; prefix m;` + rest:       "syntax_error yang-versoin 1:31",
+		`module m { namespace "urn:m" yang-version 1.1; prefix m;` + rest:        "syntax_error namespace 1:30",
+		`module m { namespace "urn:m"; yang-version 1.1 prefix m;` + rest:        "syntax_error yang-version 1:48",
 	} {
 		newSet().implement("m.yang", text).
 			implement("n.yang", module("n", "1", `import m { prefix x; } leaf a { type x:t; }`)).
@@ -314,9 +348,29 @@ func TestBrokenStatementAcrossFiles(t *testing.T) {
 		checkErrors(t, "s.yang syntax_error revision 2:21")
 	for _, include := range []string{`inclde s;`, `include s x;`, `include;`, `organization "o" include s;`} {
 		_, diags := newSet().implement("m.yang", module("m", "1.1", include)).
-			implement("s.yang", submodule("s", "1.1", ``)).compile(0)
+			implement("s.yang", submodule("s", "1.1", ``)).compile(yang.PolicyStrict)
 		if len(diags) != 1 || diags[0].Location.File != "m.yang" {
 			t.Errorf("%s: diagnostics = %+v, want one in m.yang", include, diags)
 		}
+	}
+}
+
+// The time to compile a broken file grows no faster than its size.
+func TestManyBrokenStatements(t *testing.T) {
+	const count = 40_000
+	var body strings.Builder
+	body.WriteString("list l { leaf valid { type string; } ")
+	for i := range count {
+		fmt.Fprintf(&body, "unique u%d; leaf x%d; ", i, i)
+	}
+	body.WriteString("}")
+	start := time.Now()
+	_, diags := compileText(t, yang.PolicyStrict, moduleText("1.1", body.String()))
+	diags = slices.DeleteFunc(diags, func(d yang.Diagnostic) bool { return d.Severity != yang.SeverityError })
+	if len(diags) != 2*count {
+		t.Errorf("%d errors, want one for each leaf and unique", len(diags))
+	}
+	if took := time.Since(start); took > 20*time.Second {
+		t.Errorf("Compile() took %v", took)
 	}
 }

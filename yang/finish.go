@@ -296,10 +296,11 @@ func (c *compiler) mayDefineNode(parent Node, name string) bool {
 	if st == nil {
 		return false // an implicit case
 	}
-	if list, ok := parent.(*List); ok && len(list.schema.nodes) == 0 && c.severity(CodeEmptyList) == SeverityError {
-		return true
+	if list, ok := parent.(*List); ok && len(list.schema.nodes) == 0 && c.severity(CodeEmptyList) == SeverityError &&
+		!slices.ContainsFunc(nodeKeywords, st.MayLack) {
+		return true // the list is reported as empty
 	}
-	return st.MayDefine(name, func(keyword string) bool { return nodeKinds[keyword] != 0 })
+	return st.MayDefine(name, nodeKeywords...)
 }
 
 // mayLackNodes reports whether statements that can add nodes were left out

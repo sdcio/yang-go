@@ -42,7 +42,7 @@ Compilation runs over the entire Schema Set in nine ordered passes:
 8. **Resolve `leafref` and post-checks:** resolve `leafref` targets in Data View, populate the **Reverse Leafref** index (`ReferencedBy()`), parse and namespace-bind `when`/`must` XPath ASTs, and run `default` and `require-instance` post-checks.
 9. **Freeze:** precompute effective merged type restrictions, build freeze-time child lookup indices on large branches, drop all Statement AST and compile-time scratch references (unless AST retention was opted in), and return the immutable `*Schema`.
 
-`Compile` does not have all passes yet. It runs eight phases, one file after another:
+`Compile` does not have all passes yet. It runs eight phases:
 
 - `load` parses the listed files (pass 1). Files are read one after another, because an `fs.FS` need not support concurrent use, and parsed in parallel; diagnostics are collected in schema set order.
 - `link` is pass 2, and parses submodule files when an `include` needs them.
@@ -111,7 +111,7 @@ Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node 
 Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, `Message`, `Location` with 1-based line/Unicode-code-point column and optional byte span, `Statement`, `Path`, `UsesChain`, `Related`).
 
 - **Recovery:** parse errors skip only the broken file/subtree; link/expand errors skip dependents only, and names that depend on a failed link are not reported again; contained subtree errors keep siblings.
-  - A statement that breaks a rule is left out, and the rest of its file is compiled. Each file records what was left out. A name that is not found is not reported if a statement left out could define it, such as a misspelled `typedef` or a `leaf` without a name.
+  - A statement that breaks a rule is left out, and the rest of its file is compiled. Each file records what was left out. A name that is not found is not reported if a statement left out could define it, such as a misspelled `typedef` or a `leaf` without a name, or could bring it in, such as a misspelled `include`.
   - After a syntax error, parsing continues behind the statement concerned. A string without its closing quote is taken to end at the first line that ends a statement or opens a block.
   - A file is left out as a whole, and imports of it are not reported, if its header is not usable (`namespace`, `prefix`, `belongs-to`), its YANG version is not known, or its braces do not match. Its own problems are reported all the same, but only the syntax errors if the braces do not match.
   - An error can hide others in the same file: a missing semicolon those in the next statement, and a string or comment that never ends all but the first syntax error.

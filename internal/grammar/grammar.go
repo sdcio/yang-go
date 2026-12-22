@@ -16,7 +16,9 @@ import (
 //
 // Statements that break a rule without a recovery are dropped from the tree.
 // Every statement that is left has a valid argument and all substatements that
-// it requires. usable is false if root itself does not.
+// it requires, except inside extension statements, where nothing is dropped.
+// usable is false if root itself does not. It is also false, with a single
+// finding, if the statement that selects the version is misspelled.
 func Check(root *syntax.Statement, version syntax.Version) (findings []syntax.Finding, usable bool) {
 	c := checker{version: version}
 	if st := misspelledVersion(root); st != nil {
