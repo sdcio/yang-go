@@ -237,15 +237,27 @@ type Provenance struct {
 	Grouping       string     // the innermost grouping that defines the node
 	GroupingModule *Module    // the module of that grouping
 	UsesChain      []Location // the uses statements that led to the node, innermost first
+
+	// AugmentingModule is the module with the top-level augment that added the node
+	// or a node around it, or nil. It is the module of the node itself.
+	AugmentingModule *Module
 }
 
 // Provenance returns which grouping the node was expanded from. A node written in
 // an augment inside a uses statement comes from what is around that statement.
 func (n *node) Provenance() Provenance {
-	if n.expansion == nil {
-		return Provenance{}
+	var p Provenance
+	if n.expansion != nil {
+		p.Grouping, p.GroupingModule, p.UsesChain = n.expansion.grouping, n.expansion.module, n.expansion.usesChain()
 	}
-	return Provenance{Grouping: n.expansion.grouping, GroupingModule: n.expansion.module, UsesChain: n.expansion.usesChain()}
+	for at := n; ; at = at.parent.sealedNode() {
+		if at.augmented {
+			p.AugmentingModule = at.module
+		}
+		if at.augmented || at.parent == nil {
+			return p
+		}
+	}
 }
 
 // maxDepth limits how deep nodes and uses statements are nested when a grouping
@@ -265,7 +277,7 @@ func (c *compiler) expandUses(st *syntax.Statement, parent Node) []Node {
 		g = nil
 	}
 	if g == nil {
-		c.incomplete[parent] = true
+		c.incomplete[placeOf(parent, c.module)] = true
 		return nil
 	}
 	c.depth++
@@ -301,7 +313,7 @@ func (c *compiler) expandUses(st *syntax.Statement, parent Node) []Node {
 func (c *compiler) markIncomplete(nodes []Node) {
 	for _, n := range nodes {
 		if branch, ok := n.(BranchNode); ok {
-			c.incomplete[n] = true
+			c.incomplete[placeOf(n, nil)] = true
 			c.markIncomplete(branch.sealedBranch().schema.nodes)
 		}
 	}

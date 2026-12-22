@@ -39,6 +39,9 @@ func FuzzCompile(f *testing.F) {
 				submodule("s", version, `include u; grouping g { leaf a { type string { pattern "[a-z]{2,3}" { modifier x; } } } container c { uses h; } } identity j { base k x; }`),
 				submodule("u", version, `grouping h { grouping n { uses o; } leaf-list f { type string { pattern 'a+'; } } uses n; } grouping o { choice q { case r; } action s; } identity k { base i; }`), options)
 			f.Add(
+				module("m", version, `import s { prefix s; } augment "/s:c/m:d/m:h" { case k { leaf e { type t; } } leaf b { type string; mandatory true; } } augment /s:c { container d { choice h; } uses g; } augment /s:r/s:input { leaf a; } augmnt /s:c x; list l { key k; } augment "/m:l" { leaf k { type string; } }`),
+				module("s", version, `container c { list l { key a; leaf a { type string; } } } rpc r; augment /s:c/s:l { leaf-list b { type string; min-elements 1; } }`), "", options)
+			f.Add(
 				module("m", version, "leaf a { description \"open;\n type string;\n units \"u\"; } leaf b { units one two\"; type string { pattern 'a'  +\n 'b + 'c'; } }"),
 				module("s", version, `usse g; inclde m; yang-version "1.1" + x; list l { key "a b; leaf a x; }`), "", options)
 		}

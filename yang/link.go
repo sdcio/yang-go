@@ -21,8 +21,9 @@ type draft struct {
 	identities map[string]*identity
 
 	// lacksUnit and lacksNodes record why a name may not be found although the
-	// module is correct: a submodule is not available, or there are augments,
-	// which are not applied yet.
+	// module is correct: a submodule is not available, or there are augments whose
+	// targets are not known because of errors or, in an import-only module, that
+	// are ignored.
 	lacksUnit  bool
 	lacksNodes bool
 }

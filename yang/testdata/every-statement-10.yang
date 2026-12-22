@@ -162,6 +162,7 @@ module every-statement {
           require-instance false;
         }
       }
+      container c { leaf id { type string; } }
     }
     choice pick {
       when "a";

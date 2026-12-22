@@ -54,7 +54,8 @@ type Node interface {
 // child, including choices and cases. The Data View has data nodes only: it
 // replaces each choice, at any depth, by the data nodes inside its cases.
 //
-// Children are in declaration order. Lookup by namespace and name is exact and
+// Children are in declaration order, followed by those that augments add; their
+// order does not depend on that of the schema set. Lookup by namespace and name is exact and
 // returns nil if there is no such child; lookup by name alone returns the
 // matches from all namespaces.
 type BranchNode interface {
@@ -70,13 +71,14 @@ type BranchNode interface {
 
 // node holds what all node kinds have in common.
 type node struct {
-	kind     NodeKind
-	status   Status
-	config   bool
-	name     string
-	module   *Module
-	parent   Node
-	location Location
+	kind      NodeKind
+	status    Status
+	config    bool
+	augmented bool // added directly by a top-level augment
+	name      string
+	module    *Module
+	parent    Node
+	location  Location
 
 	expansion *expansion // nil for a node written outside groupings
 
@@ -164,15 +166,32 @@ const maxScannedChildren = 16
 // same key is the one that lookups find.
 func newChildren(nodes []Node) children {
 	c := children{nodes: nodes}
-	if len(nodes) > maxScannedChildren {
-		c.index = make(map[childKey]Node, len(nodes))
-		for _, n := range nodes {
-			if _, ok := c.index[keyOf(n)]; !ok {
-				c.index[keyOf(n)] = n
-			}
+	c.addIndex()
+	return c
+}
+
+// addIndex makes sure that a large set has an index.
+func (c *children) addIndex() {
+	if c.index == nil && len(c.nodes) > maxScannedChildren {
+		c.index = make(map[childKey]Node, len(c.nodes))
+		c.enter(c.nodes)
+	}
+}
+
+// add appends nodes to the set during compilation.
+func (c *children) add(nodes []Node) {
+	c.nodes = append(c.nodes, nodes...)
+	if c.index != nil {
+		c.enter(nodes)
+	}
+}
+
+func (c *children) enter(nodes []Node) {
+	for _, n := range nodes {
+		if _, ok := c.index[keyOf(n)]; !ok {
+			c.index[keyOf(n)] = n
 		}
 	}
-	return c
 }
 
 func (c *children) get(namespace, name string) Node {

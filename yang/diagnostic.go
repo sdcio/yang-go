@@ -24,6 +24,7 @@ const (
 	CodeDuplicateImplementedRevision DiagnosticCode = iota + 1 // the newest revision is kept
 	CodeSubmoduleCircularInclude                               // YANG 1.0 only; each submodule is still compiled once
 	CodeUnappliedAugment                                       // an augment whose target does not exist; its nodes are left out
+	CodeAugmentMandatoryCrossModule                            // an augment that adds mandatory nodes to another module; they are kept
 	CodeOrphanSubmodule                                        // a submodule that its module does not include; it is skipped
 	CodeTypedefInUnincludedSubmodule                           // YANG 1.0 only; the typedef is used
 	CodePatternLenient                                         // a pattern that is corrected or, if that does not help, not applied
@@ -63,6 +64,8 @@ func (c DiagnosticCode) String() string {
 		return "submodule_circular_include"
 	case CodeUnappliedAugment:
 		return "unapplied_augment"
+	case CodeAugmentMandatoryCrossModule:
+		return "augment_mandatory_cross_module"
 	case CodeOrphanSubmodule:
 		return "orphan_submodule"
 	case CodeTypedefInUnincludedSubmodule:
@@ -115,7 +118,7 @@ func (c DiagnosticCode) String() string {
 
 func (c DiagnosticCode) severity(mode PolicyMode) Severity {
 	switch c {
-	case CodeDuplicateImplementedRevision, CodeSubmoduleCircularInclude, CodeUnappliedAugment, CodeOrphanSubmodule,
+	case CodeDuplicateImplementedRevision, CodeSubmoduleCircularInclude, CodeUnappliedAugment, CodeAugmentMandatoryCrossModule, CodeOrphanSubmodule,
 		CodeTypedefInUnincludedSubmodule, CodePatternLenient, CodeDuplicateModuleNamespace, CodeEmptyList, CodeEmptyAugment, CodeEmptyInputOutput,
 		CodeRefineWithoutBlock, CodeMisplacedDeviateSubstatement:
 		if mode == PolicyTolerant {
