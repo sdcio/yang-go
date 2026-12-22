@@ -190,7 +190,7 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 
 ## 6. Performance Budgets and Memory Layout
 
-- **SR Linux baseline target** (~380–470 `.yang` files, ~5 MB source): `< 1s` compile time on a modern multi-core CPU and `< 100 MB` live retained heap after `Compile()` + GC.
+- **SR Linux baseline target** (~380–470 `.yang` files, ~5 MB source): `< 1s` compile time on a modern multi-core CPU and `< 100 MB` live retained heap after `Compile()` + GC. The first measurement of SR Linux v24.3.1, 136 to 145 ms and 12.5 MB with the passes that exist so far, is in [ticket 18](../.scratch/yang-go-v1/issues/18-first-sr-linux-run.md#comments).
 - **Interning & sharing:** namespace URIs, `*Type` chains, compiled `*Pattern` (`*regexp.Regexp`), and `if-feature` conditions are interned per `*Schema`. Expanded `Node`s remain distinct while sharing immutable metadata pointers.
 - **Post-freeze GC:** in default mode (AST retention off), Pass 9 drops all references to the Statement AST, temporary symbol tables, and unexpanded grouping trees.
 - **Branch child index:** deterministic slice for zero-alloc `iter.Seq[Node]` iteration; linear scan for small branches (`<= 16` children), read-only lookup map built at freeze for larger branches.
@@ -202,6 +202,17 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 - **Tier 2 (`Strict` gate):** external pinned YangModels (IETF + OpenConfig + RFC 9911 common-types modules) must compile with zero `Error` diagnostics.
 - **Tier 3 (`Tolerant` gate):** external pinned vendor trees (SR Linux, SR OS, Juniper, Arista EOS) must compile in `Tolerant`; `Strict` failures are inventoried.
 - **Pass criteria:** non-nil `*Schema` plus committed golden snapshots of per-module `(severity, code)` diagnostics and sorted RFC 7951 structural fingerprints `(DataPath, kind, builtin)`. Drift in either direction fails CI.
+- **External model sets:** `scripts/fetch-models.sh` fetches them from public repositories, each at a pinned commit, into `.models/`, which git ignores. The runs in `internal/conformance` need the `conformance` build tag, so the default `go test ./...` needs neither the models nor a network. Without the models they fail. `SRLINUX_MODELS` names another directory to take the SR Linux models from.
+
+  ```bash
+  scripts/fetch-models.sh
+  # Diagnostics by code, and a tree in which every node is found by its paths
+  go test -tags conformance -count=1 -v ./internal/conformance
+  # Compile time, allocations and live heap
+  go test -tags conformance -run '^$' -bench . -benchtime 20x -count 10 ./internal/conformance
+  ```
+
+  So far only SR Linux is fetched, and its findings are listed but do not fail the run. The modules that cannot compile because of a model fault are named in the test, with the reason, and only left out where a schema is needed.
 - **Differential oracle:** opt-in (`conformance` build tag) comparison of Tier 2 node sets against `pyang`.
 
 ## 8. Migration Path from `goyang` (`schema-server`)
