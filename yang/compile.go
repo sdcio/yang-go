@@ -35,6 +35,9 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 		types:      map[*syntax.Statement]*Type{},
 		uses:       map[*syntax.Statement]*grouping{},
 		reported:   map[string]bool{},
+
+		numbers:      map[*Type]map[string]int64{},
+		joinedRanges: map[*Range][]Range{},
 	}
 	c.forgetNodes()
 	c.load()
@@ -67,6 +70,9 @@ type compiler struct {
 	plainTypes map[typeName]*Type // shared by all type statements without substatements
 	patterns   patternCache
 	derivation []typedefStep // the typedefs in progress, outermost first
+
+	numbers      map[*Type]map[string]int64 // results of numbersOf
+	joinedRanges map[*Range][]Range         // results of joined, by the first interval
 
 	types     map[*syntax.Statement]*Type     // of the leaves; nil for one with errors
 	groupings []*grouping                     // of all modules, those with a uses before what they use

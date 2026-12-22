@@ -17,6 +17,21 @@ func (s *Statement) Drop(sub *Statement) {
 	s.gap.names = nil
 }
 
+// Dropped returns the substatements of s with the given keyword that are not
+// usable. Those in text that could not be divided into statements are missing.
+func (s *Statement) Dropped(keyword string) []*Statement {
+	var found []*Statement
+	for _, sub := range s.gap.dropped {
+		if sub.Keyword == keyword {
+			found = append(found, sub)
+		}
+	}
+	return found
+}
+
+// Incomplete reports whether anything was left out directly below s.
+func (s *Statement) Incomplete() bool { return len(s.gap.dropped) > 0 || len(s.gap.words) > 0 }
+
 func (s *Statement) lose(words []string) {
 	s.gap.words = append(s.gap.words, words...)
 	s.gap.names = nil

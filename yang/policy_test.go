@@ -22,6 +22,10 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 	yang.CodeOrphanSubmodule: newSet().
 		implement("m.yang", module("m", "1.1", ``)).
 		implement("s.yang", submodule("s", "1.1", ``)),
+	yang.CodeTypedefInUnincludedSubmodule: newSet().
+		implement("m.yang", module("m", "1", `include s; leaf a { type t; }`)).
+		unlisted("s.yang", submodule("s", "1", `include u;`)).
+		unlisted("u.yang", submodule("u", "1", `typedef t { type string; }`)),
 	yang.CodeDuplicateModuleNamespace: newSet().
 		implement("m.yang", `module m { namespace "urn:same"; prefix m; }`).
 		implement("n.yang", `module n { namespace "urn:same"; prefix n; }`),
@@ -121,6 +125,46 @@ func TestLoweredErrorIsRecoveredFrom(t *testing.T) {
 	}
 	if got := names(schema.DataChildren()); got != "l after" {
 		t.Errorf("top level = %q, want l and after", got)
+	}
+}
+
+// A lowered TypedefInUnincludedSubmodule leaves a leaf with the type.
+func TestLoweredTypedefInUnincludedSubmodule(t *testing.T) {
+	const code = yang.CodeTypedefInUnincludedSubmodule
+	for _, action := range []yang.RuleAction{yang.RuleForceWarning, yang.RuleForceInfo} {
+		schema, diags := codeFixtures[code].compileWith(yang.CompilePolicy{Overrides: map[yang.DiagnosticCode]yang.RuleAction{code: action}})
+		if schema == nil {
+			t.Fatalf("Compile() returned no schema: %+v", diags)
+		}
+		if got := levels(leafType(t, schema, "/a")); got != "m:t -" {
+			t.Errorf("type levels = %q, want the typedef and its builtin type", got)
+		}
+	}
+}
+
+// Without its orphan submodule, a module lacks the types defined there. That is
+// a consequence of the orphan only if the orphan is an error.
+func TestTypeOfOrphanSubmodule(t *testing.T) {
+	const orphan = yang.CodeOrphanSubmodule
+	set := newSet().
+		implement("m.yang", module("m", "1.1", `include s; leaf a { type t; }`)).
+		unlisted("s.yang", submodule("s", "1.1", `include u;`)).
+		unlisted("u.yang", submodule("u", "1.1", `typedef t { type string; }`))
+	for action, want := range map[yang.RuleAction][]yang.DiagnosticCode{
+		yang.RuleForceError:   {orphan},
+		yang.RuleForceWarning: {orphan, yang.CodeUnknownType},
+		yang.RuleForceInfo:    {orphan, yang.CodeUnknownType},
+	} {
+		for modeName, mode := range policyModes {
+			schema, diags := set.compileWith(yang.CompilePolicy{Mode: mode, Overrides: map[yang.DiagnosticCode]yang.RuleAction{orphan: action}})
+			var got []yang.DiagnosticCode
+			for _, d := range diags {
+				got = append(got, d.Code)
+			}
+			if schema != nil || !slices.Equal(got, want) {
+				t.Errorf("%s: action %v gives %v, want %v and no schema", modeName, action, got, want)
+			}
+		}
 	}
 }
 

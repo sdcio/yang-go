@@ -2,7 +2,6 @@ package yang
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/sdcio/yang-go/internal/syntax"
 )
@@ -20,6 +19,7 @@ type scope struct {
 type definition struct {
 	statement *syntax.Statement
 	scope     *scope // where it stands
+	broken    bool   // its statement was left out because of an error; only its name is known
 	ambiguous bool   // its name is defined twice in one scope
 }
 
@@ -28,6 +28,7 @@ type typedef struct {
 	definition
 	state    typedefState
 	compiled *Typedef // nil if the definition has errors
+	step     int      // index in compiler.derivation while in progress
 }
 
 type typedefState uint8
@@ -72,13 +73,24 @@ func (c *compiler) resolveTypedefs() {
 }
 
 // collectDefinitions records the scopes of u, and its typedefs and groupings in
-// the order of the file. Extension statements are not searched.
+// the order of the file. Extension statements are not searched. Broken typedefs
+// are part of their scope, so that types that name them are not blamed, but not
+// recorded in u.
 func (u *unit) collectDefinitions() {
 	u.scopes = map[*syntax.Statement]*scope{}
+	enter := func(td *typedef, defs map[string]*typedef) {
+		first := defs[td.statement.Arg]
+		if first == nil {
+			defs[td.statement.Arg] = td
+		} else if td.broken {
+			first.ambiguous = true
+		}
+	}
 	var visit func(st *syntax.Statement, outer *scope, within *grouping)
 	visit = func(st *syntax.Statement, outer *scope, within *grouping) {
 		inner := outer
-		if outer == nil || st.Sub("typedef") != nil || st.Sub("grouping") != nil {
+		broken := st.Dropped("typedef")
+		if outer == nil || st.Sub("typedef") != nil || st.Sub("grouping") != nil || len(broken) > 0 {
 			inner = &scope{unit: u, parent: outer, typedefs: map[string]*typedef{}, groupings: map[string]*grouping{}}
 			u.scopes[st] = inner
 		}
@@ -88,11 +100,9 @@ func (u *unit) collectDefinitions() {
 			case sub.Keyword == "typedef":
 				td := &typedef{definition: definition{statement: sub, scope: inner}}
 				u.typedefs = append(u.typedefs, td)
-				if inner.typedefs[sub.Arg] == nil {
-					inner.typedefs[sub.Arg] = td
-				}
-				if outer == nil && u.draft.typedefs[sub.Arg] == nil {
-					u.draft.typedefs[sub.Arg] = td
+				enter(td, inner.typedefs)
+				if outer == nil {
+					enter(td, u.draft.typedefs)
 				}
 			case sub.Keyword == "grouping":
 				visit(sub, inner, u.addGrouping(sub, inner, within))
@@ -105,12 +115,23 @@ func (u *unit) collectDefinitions() {
 				}
 			}
 		}
+		for _, sub := range broken {
+			if sub.BadArg {
+				continue
+			}
+			td := &typedef{definition: definition{statement: sub, scope: inner, broken: true}, state: typedefDone}
+			enter(td, inner.typedefs)
+			if outer == nil {
+				enter(td, u.draft.typedefs)
+			}
+		}
 	}
 	visit(u.file.root, nil, nil)
 }
 
 // checkTypedefName reports a name that a builtin type or another typedef of the
-// same or a higher scope has. All files of a module share one top level.
+// same or a higher scope has. All files of a module share one top level. A
+// broken typedef is no reason to report another one with its name.
 func (c *compiler) checkTypedefName(td *typedef) {
 	name := td.statement.Arg
 	if _, builtin := builtinTypes[name]; builtin {
@@ -145,8 +166,10 @@ func (c *compiler) checkDefinitionName(def, top *definition, in func(*scope) *de
 	if other == def {
 		return
 	}
-	c.rejectLink(CodeSyntaxError, def.statement,
-		fmt.Sprintf("%s %q is already defined", def.statement.Keyword, def.statement.Arg), other.statement)
+	if !other.broken {
+		c.rejectLink(CodeSyntaxError, def.statement,
+			fmt.Sprintf("%s %q is already defined", def.statement.Keyword, def.statement.Arg), other.statement)
+	}
 	if other.scope == def.scope || other.scope.parent == nil && def.scope.parent == nil {
 		def.ambiguous, other.ambiguous = true, true
 	}
@@ -186,12 +209,23 @@ func newTypedef(st *syntax.Statement, typ *Type, module *Module) *Typedef {
 	return td
 }
 
+// startTypedef makes td the innermost typedef in progress. reference is the type
+// statement that needs it, or nil.
+func (c *compiler) startTypedef(td *typedef, reference *syntax.Statement) {
+	td.state, td.step = typedefInProgress, len(c.derivation)
+	c.derivation = append(c.derivation, typedefStep{td, reference})
+}
+
+// maxCycleSteps limits how many statements of a circle a diagnostic refers to.
+// Many circles can share a long derivation.
+const maxCycleSteps = 100
+
 func (c *compiler) rejectTypedefCycle(td *typedef, closing *syntax.Statement) {
+	steps := c.derivation[td.step+1:]
 	var others []*syntax.Statement
-	for i := len(c.derivation) - 1; c.derivation[i].typedef != td; i-- {
-		others = append(others, c.derivation[i].reference)
+	for _, step := range steps[:min(len(steps), maxCycleSteps)] {
+		others = append(others, step.reference)
 	}
-	slices.Reverse(others)
 	c.rejectLink(CodeSyntaxError, closing,
 		fmt.Sprintf("typedef %q is derived from itself, directly or through others", td.statement.Arg), others...)
 }
@@ -235,21 +269,37 @@ func (s *scope) find(name string) *typedef {
 	return nil
 }
 
+// included returns the names of the submodules that u itself includes.
+func (u *unit) included() map[string]bool {
+	if u.includedNames == nil {
+		u.includedNames = map[string]bool{}
+		for _, st := range u.file.root.Subs {
+			if st.Keyword == "include" {
+				u.includedNames[st.Arg] = true
+			}
+		}
+	}
+	return u.includedNames
+}
+
 // checkVisible reports whether u can use td, which stands at the top level of
 // another file of its module. In YANG 1.1 all files of a module see each other.
 // In YANG 1.0 a file sees the submodules that it includes itself, and never the
-// module that it belongs to.
+// module that it belongs to. There is no diagnostic if an error in u can be the
+// reason.
 func (c *compiler) checkVisible(typ *syntax.Statement, td *typedef, u *unit) bool {
 	owner := td.scope.unit.file
 	switch {
-	case u.file.version != syntax.Version1 || includes(u.file.root, owner.name):
+	case u.file.version != syntax.Version1 || u.included()[owner.name]:
 		return true
+	case u.file.gaps.MayDefine("include", owner.name) || u.file.gaps.MayDefine("typedef", td.statement.Arg):
+		return false
 	case !owner.isSubmodule():
 		c.rejectLink(CodeUnknownType, typ, fmt.Sprintf(
-			"type %q is defined in module %q, whose definitions a YANG 1 submodule cannot use", typ.Arg, owner.name), td.statement)
+			"type %q is defined in module %.100q, whose definitions a YANG 1 submodule cannot use", typ.Arg, owner.name), td.statement)
 		return false
 	}
 	c.rejectLink(CodeTypedefInUnincludedSubmodule, typ, fmt.Sprintf(
-		"type %q is defined in submodule %q, which %s %q does not include", typ.Arg, owner.name, u.file.root.Keyword, u.file.name), td.statement)
+		"type %q is defined in submodule %.100q, which %s %.100q does not include", typ.Arg, owner.name, u.file.root.Keyword, u.file.name), td.statement)
 	return true
 }

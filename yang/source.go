@@ -150,7 +150,8 @@ type submoduleName struct{ module, name string }
 // have the right name and tell why nothing is found.
 type submoduleSearch struct {
 	found      *sourceFile
-	unsuitable *sourceFile // not a submodule of the module, or another revision
+	matches    []*sourceFile // found and the ones it was preferred to
+	unsuitable *sourceFile   // not a submodule of the module, or another revision
 	unreadable *sourceFile
 }
 
@@ -168,8 +169,11 @@ func (c *compiler) searchSubmodule(name, revision string, d *draft) submoduleSea
 				s.unreadable = f
 			case !f.isSubmodule() || f.belongsTo() != d.name || revision != "" && f.revision != revision:
 				s.unsuitable = f
-			case s.found == nil || f.preferredTo(s.found, dir):
-				s.found = f
+			default:
+				s.matches = append(s.matches, f)
+				if s.found == nil || f.preferredTo(s.found, dir) {
+					s.found = f
+				}
 			}
 		}
 	}

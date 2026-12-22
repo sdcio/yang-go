@@ -37,8 +37,7 @@ type typeFrame struct {
 // explicit stack so long typedef or union chains cannot exhaust the call stack.
 func (c *compiler) resolveType(owner *typedef, typ *syntax.Statement, s *scope) *Type {
 	if owner != nil {
-		owner.state = typedefInProgress
-		c.derivation = append(c.derivation, typedefStep{owner, nil})
+		c.startTypedef(owner, nil)
 	}
 	stack := []typeFrame{{owner: owner, typ: typ, scope: s}}
 	var final *Type
@@ -47,7 +46,7 @@ func (c *compiler) resolveType(owner *typedef, typ *syntax.Statement, s *scope) 
 		f := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		if f.owner != nil {
-			if res != nil {
+			if res != nil && len(f.owner.statement.Dropped("type")) == 0 {
 				f.owner.compiled = newTypedef(f.owner.statement, res, f.owner.scope.unit.draft.Module)
 			}
 			f.owner.state = typedefDone
@@ -99,7 +98,8 @@ func (c *compiler) resolveType(owner *typedef, typ *syntax.Statement, s *scope) 
 			finish(nil)
 			continue
 		}
-		if t := c.plainTypes[name]; t != nil && len(f.typ.Subs) == 0 {
+		plain := len(f.typ.Subs) == 0 && !f.typ.Incomplete()
+		if t := c.plainTypes[name]; t != nil && plain {
 			finish(t)
 			continue
 		}
@@ -113,14 +113,14 @@ func (c *compiler) resolveType(owner *typedef, typ *syntax.Statement, s *scope) 
 				finish(nil)
 				continue
 			}
-			f.result, f.ok = t, true
+			f.result, f.ok = t, !f.typ.Incomplete()
 			continue
 		}
 
 		var res *Type
 		if c.restrict(t, f.typ, f.scope) {
 			t.merge()
-			if len(f.typ.Subs) == 0 {
+			if plain {
 				c.plainTypes[name] = t
 			}
 			res = t
@@ -157,8 +157,7 @@ func (c *compiler) resolveTypeName(stack *[]typeFrame) (name typeName, resolved,
 		return typeName{}, false, false
 	}
 	f.pending = td
-	td.state = typedefInProgress
-	c.derivation = append(c.derivation, typedefStep{td, f.typ})
+	c.startTypedef(td, f.typ)
 	*stack = append(*stack, typeFrame{owner: td, typ: td.statement.Sub("type"), scope: td.scope})
 	return typeName{}, false, true
 }
@@ -229,7 +228,7 @@ var requiredInType = map[BuiltinKind]string{
 }
 
 // checkTypeRules reports the first substatement of typ that does not suit t, or
-// one that is missing.
+// one that is missing, unless it was left out because of an error.
 func (c *compiler) checkTypeRules(t *Type, typ *syntax.Statement, version syntax.Version) bool {
 	for _, sub := range typ.Subs {
 		rule, ok := typeRules[sub.Keyword]
@@ -258,8 +257,8 @@ func (c *compiler) rejectStatement(st *syntax.Statement, message string) {
 	c.report(diagnosticAt(CodeSyntaxError, Location(st.Pos), st.Keyword, message))
 }
 
-// restrict adds what the substatements of typ say to t. It returns false after
-// reporting an error.
+// restrict adds what the substatements of typ say to t. It returns false if one
+// of them has an error, which is reported here or was when it was left out.
 func (c *compiler) restrict(t *Type, typ *syntax.Statement, s *scope) bool {
 	if !c.checkTypeRules(t, typ, s.unit.file.version) {
 		return false
@@ -269,19 +268,24 @@ func (c *compiler) restrict(t *Type, typ *syntax.Statement, s *scope) bool {
 		t.fractionDigits = uint8(n)
 	}
 	t.requireInstance = t.refersToInstance() && (t.derivedFrom == nil || t.derivedFrom.requireInstance)
-	ok := true
+	ok := !typ.Incomplete()
+	assign := func(rule numbering) {
+		var assigned bool
+		t.names, assigned = c.assignNames(typ, rule, t.derivedFrom)
+		ok = ok && assigned
+	}
 	if typ.Sub("enum") != nil {
-		t.names, ok = c.assignNames(typ, enumNumbers, t.derivedFrom)
+		assign(enumNumbers)
 	} else if typ.Sub("bit") != nil {
-		t.names, ok = c.assignNames(typ, bitNumbers, t.derivedFrom)
+		assign(bitNumbers)
 	}
 	for _, sub := range typ.Subs {
 		switch sub.Keyword {
 		case "range":
-			t.ranges = c.parseIntervals(sub, t.allowedRanges())
+			t.ranges = c.parseIntervals(sub, c.allowedRanges(t))
 			ok = ok && t.ranges != nil
 		case "length":
-			t.lengths = c.parseIntervals(sub, t.allowedLengths())
+			t.lengths = c.parseIntervals(sub, c.allowedLengths(t))
 			ok = ok && t.lengths != nil
 		case "pattern":
 			t.patterns = append(t.patterns, c.buildPattern(sub))
@@ -299,11 +303,12 @@ func (c *compiler) restrict(t *Type, typ *syntax.Statement, s *scope) bool {
 	return ok
 }
 
-// allowedRanges returns the values that a range statement in t restricts.
-func (t *Type) allowedRanges() []Range {
+// allowedRanges returns the values that a range statement in t restricts, with
+// a gap between any two intervals.
+func (c *compiler) allowedRanges(t *Type) []Range {
 	switch {
 	case t.derivedFrom != nil && t.derivedFrom.effective.ranges != nil:
-		return t.derivedFrom.effective.ranges
+		return c.joined(t.derivedFrom.effective.ranges)
 	case t.kind != BuiltinDecimal64:
 		return []Range{integerRanges[t.kind]}
 	case t.derivedFrom != nil:
@@ -312,11 +317,21 @@ func (t *Type) allowedRanges() []Range {
 	return []Range{decimalRange(t.fractionDigits)}
 }
 
-func (t *Type) allowedLengths() []Range {
+func (c *compiler) allowedLengths(t *Type) []Range {
 	if t.derivedFrom != nil && t.derivedFrom.effective.lengths != nil {
-		return t.derivedFrom.effective.lengths
+		return c.joined(t.derivedFrom.effective.lengths)
 	}
 	return []Range{fullLength}
+}
+
+// joined returns the result of join for the intervals of a compiled type, which
+// many types can restrict.
+func (c *compiler) joined(intervals []Range) []Range {
+	key := &intervals[0]
+	if c.joinedRanges[key] == nil {
+		c.joinedRanges[key] = join(intervals)
+	}
+	return c.joinedRanges[key]
 }
 
 // parseIntervals returns nil after reporting an error in st.

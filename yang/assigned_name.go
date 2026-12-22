@@ -50,13 +50,12 @@ var (
 // assignNames returns the names that typ gives to an enumeration or bits type,
 // with their numbers. If typ restricts the type below, which is nil otherwise, it
 // can only repeat names of the Effective Type there, and their numbers stay the
-// same. ok is false after an error, and the names are then incomplete.
+// same. ok is false after an error, and the names are then incomplete. A number
+// that depends on a broken statement is not known and causes no diagnostic.
 func (c *compiler) assignNames(typ *syntax.Statement, rule numbering, below *Type) (values []*assignedName, ok bool) {
-	inherited := map[string]int64{}
+	var inherited map[string]int64
 	if below != nil {
-		for _, value := range below.effective.names {
-			inherited[value.name] = value.number
-		}
+		inherited = c.numbersOf(below.effective)
 	}
 
 	ok = true
@@ -66,13 +65,15 @@ func (c *compiler) assignNames(typ *syntax.Statement, rule numbering, below *Typ
 	}
 	names := map[string]*syntax.Statement{}
 	numbers := map[int64]*syntax.Statement{}
-	next, known := int64(0), true // known is false once a number before is not
+	// known is false if a number before, or anywhere for lack of a position, is not.
+	next, known := int64(0), !typ.MayLack(rule.name)
 	for _, st := range typ.Subs {
 		if st.Keyword != rule.name {
 			continue
 		}
 		if first := names[st.Arg]; first != nil {
 			reject(st, fmt.Sprintf("%s %q is already defined", rule.name, st.Arg), first)
+			known = false
 			continue
 		}
 		names[st.Arg] = st
@@ -91,15 +92,18 @@ func (c *compiler) assignNames(typ *syntax.Statement, rule numbering, below *Typ
 		if below != nil {
 			original, exists := inherited[st.Arg]
 			if !exists {
-				reject(st, fmt.Sprintf("type %q has no %s %q", typ.Arg, rule.name, st.Arg))
+				reject(st, fmt.Sprintf("type %.100q has no %s %q", typ.Arg, rule.name, st.Arg))
 				continue
 			}
 			if written != nil && number != original {
-				reject(written, fmt.Sprintf("%s %q has the %s %d in type %q", rule.name, st.Arg, rule.number, original, typ.Arg))
+				reject(written, fmt.Sprintf("%s %q has the %s %d in type %.100q", rule.name, st.Arg, rule.number, original, typ.Arg))
 				continue
 			}
 			number = original
 		} else {
+			if written == nil && st.MayLack(rule.number) {
+				ok, known = false, false
+			}
 			if written == nil && !known {
 				continue
 			}
@@ -109,7 +113,7 @@ func (c *compiler) assignNames(typ *syntax.Statement, rule numbering, below *Typ
 				continue
 			}
 			if first := numbers[number]; first != nil {
-				reject(written, fmt.Sprintf("%s %q already has the %s %d", rule.name, first.Arg, rule.number, number), first)
+				reject(written, fmt.Sprintf("%s %.100q already has the %s %d", rule.name, first.Arg, rule.number, number), first)
 				continue
 			}
 			if len(numbers) == 0 || number >= next {
@@ -127,4 +131,17 @@ func (c *compiler) assignNames(typ *syntax.Statement, rule numbering, below *Typ
 		})
 	}
 	return values, ok
+}
+
+// numbersOf returns the numbers of the names in t, an Effective Type that many
+// types can restrict.
+func (c *compiler) numbersOf(t *Type) map[string]int64 {
+	if c.numbers[t] == nil {
+		numbers := make(map[string]int64, len(t.names))
+		for _, value := range t.names {
+			numbers[value.name] = value.number
+		}
+		c.numbers[t] = numbers
+	}
+	return c.numbers[t]
 }

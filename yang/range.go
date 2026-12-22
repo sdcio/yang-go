@@ -3,6 +3,7 @@ package yang
 import (
 	"cmp"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -87,7 +88,7 @@ func parseNumber(text string, fractionDigits uint8) (n Number, ok bool) {
 }
 
 // parseIntervals reads the argument of a range or length statement that
-// restricts a type with the values in allowed. problem tells what is wrong with
+// restricts a type with the values in allowed, which are joined. problem tells what is wrong with
 // it, or is empty.
 func parseIntervals(argument string, allowed []Range) (intervals []Range, problem string) {
 	lowest, highest := allowed[0].Min, allowed[len(allowed)-1].Max
@@ -128,23 +129,27 @@ func parseIntervals(argument string, allowed []Range) (intervals []Range, proble
 	return intervals, ""
 }
 
-// within reports whether every value of narrow is also in wide. Both are in
-// ascending order. An interval of narrow can span several of wide if there is no
-// gap between those.
+// join merges intervals that have no gap between them. They are in ascending
+// order.
+func join(intervals []Range) []Range {
+	joined := []Range{intervals[0]}
+	for _, r := range intervals[1:] {
+		if last := &joined[len(joined)-1]; last.Max.precedes(r.Min) {
+			last.Max = r.Max
+		} else {
+			joined = append(joined, r)
+		}
+	}
+	return joined
+}
+
+// within reports whether every value of narrow is also in wide, which is in
+// ascending order with a gap between any two intervals.
 func within(narrow, wide []Range) bool {
-	i := 0
 	for _, r := range narrow {
-		for i < len(wide) && wide[i].Max.compare(r.Min) < 0 {
-			i++
-		}
-		if i == len(wide) || wide[i].Min.compare(r.Min) > 0 {
+		i := sort.Search(len(wide), func(i int) bool { return wide[i].Max.compare(r.Min) >= 0 })
+		if i == len(wide) || wide[i].Min.compare(r.Min) > 0 || wide[i].Max.compare(r.Max) < 0 {
 			return false
-		}
-		for wide[i].Max.compare(r.Max) < 0 {
-			if i+1 == len(wide) || !wide[i].Max.precedes(wide[i+1].Min) {
-				return false
-			}
-			i++
 		}
 	}
 	return true

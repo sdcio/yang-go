@@ -39,6 +39,8 @@ type unit struct {
 	scopes    map[*syntax.Statement]*scope // by the statement that opens it
 	typedefs  []*typedef                   // in any scope
 	groupings []*grouping                  // in any scope
+
+	includedNames map[string]bool // nil until needed
 }
 
 // link is an import or include statement with what it refers to.
@@ -190,11 +192,26 @@ func (c *compiler) linkIncludes(d *draft) {
 			if first == nil || revision != "" {
 				add(st)
 			}
+			d.lacksUnit = d.lacksUnit || revision == "" && c.includesUnknownRevision(st, d)
 			if submodule := linked[st.Arg]; submodule.hasRevision(revision) {
 				u.includes = append(u.includes, link[*unit]{st, submodule})
 			}
 		}
 	}
+}
+
+// includesUnknownRevision reports whether st, an include statement of d without
+// a revision, could mean another file than the one that is used, because of an
+// error that is reported: its revision-date is broken, or a file's revision is.
+func (c *compiler) includesUnknownRevision(st *syntax.Statement, d *draft) bool {
+	s := c.searchSubmodule(st.Arg, "", d)
+	if s.found == nil {
+		return false
+	}
+	return s.unreadable != nil && s.unreadable.reported ||
+		len(s.matches) > 1 && (st.MayLack("revision-date") || slices.ContainsFunc(s.matches, func(f *sourceFile) bool {
+			return f.reported && f.gaps.MayLack("revision")
+		}))
 }
 
 // hasRevision reports whether u is available and an include with the given
@@ -291,10 +308,12 @@ func (c *compiler) includedFile(st *syntax.Statement, d *draft, other *unit) *so
 			other.file.revision, st.Arg), other.file.root)
 	case !d.mayInclude(f):
 		if d.mayDefine("include", f.name) {
-			return nil // the include is broken
+			break // the include is broken
 		}
 		c.reportOrphan(f, fmt.Sprintf("module %q does not include its submodule %q", d.name, st.Arg), st)
-		return nil
+		if c.severity(CodeOrphanSubmodule) != SeverityError {
+			return nil // the module is compiled without it
+		}
 	default:
 		return f
 	}
@@ -410,6 +429,7 @@ func (c *compiler) linkImports(u *unit) {
 		st := parent.Sub("prefix")
 		if first := declared[st.Arg]; first != nil {
 			c.rejectLink(CodeSyntaxError, st, fmt.Sprintf("prefix %q is already in use", st.Arg), first)
+			u.prefixes[st.Arg] = nil // names with it can mean either module
 			return
 		}
 		declared[st.Arg] = st
@@ -475,6 +495,9 @@ func (c *compiler) linkImport(st *syntax.Statement, u *unit) *draft {
 		c.rejectLink(CodeSyntaxError, st, fmt.Sprintf("module %q cannot import itself", target.name))
 		return target
 	}
+	if revision == "" && c.importsUnknownRevision(st, u) {
+		return nil
+	}
 	if explicit && u.file.version == syntax.Version1 {
 		for _, other := range u.imports {
 			if other.target != target && other.target.name == target.name && other.statement.Sub("revision-date") != nil {
@@ -486,6 +509,24 @@ func (c *compiler) linkImport(st *syntax.Statement, u *unit) *draft {
 	}
 	u.imports = append(u.imports, link[*draft]{st, target})
 	return target
+}
+
+// importsUnknownRevision reports whether st, an import statement in u without a
+// revision, could mean another revision than the newest, because of an error that
+// is reported: a file, its revision or a revision-date of the import is broken.
+func (c *compiler) importsUnknownRevision(st *syntax.Statement, u *unit) bool {
+	available := c.byName[st.Arg]
+	if c.broken[st.Arg] {
+		return true
+	}
+	if len(available) < 2 {
+		return false
+	}
+	return slices.ContainsFunc(available, func(d *draft) bool { return d.units[0].file.gaps.MayLack("revision") }) ||
+		slices.ContainsFunc(u.file.root.Subs, func(other *syntax.Statement) bool {
+			return other.Keyword == "import" && other.Arg == st.Arg && other.MayLack("revision-date") &&
+				(other == st || u.file.version == syntax.Version1)
+		})
 }
 
 // importedRevision returns the first revision that an import of module in root

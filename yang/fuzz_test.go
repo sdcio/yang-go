@@ -12,40 +12,44 @@ import (
 	"github.com/sdcio/yang-go/yang"
 )
 
-// FuzzCompile compiles two arbitrary files as one Schema Set. The bits of
-// options select the policy and how the files are listed.
+// FuzzCompile compiles three arbitrary files as one Schema Set. The bits of
+// options select the policy and how the files are listed; the third never is.
 func FuzzCompile(f *testing.F) {
 	for _, name := range []string{"every-statement-10.yang", "every-statement-11.yang"} {
 		text, err := os.ReadFile(filepath.Join("testdata", name))
 		if err != nil {
 			f.Fatal(err)
 		}
-		f.Add(string(text), submodule("s", "1.1", `leaf a { type string }`), uint8(0))
+		f.Add(string(text), submodule("s", "1.1", `leaf a { type string }`), "", uint8(0))
 	}
 	for _, version := range bothVersions {
 		for options := range uint8(8) {
 			f.Add(
 				module("m", version, `import n { prefix x; } include s; leaf a { type x:t } list l { key "a b"; unique c/d; leaf a; uses g; }`),
-				submodule("s", version, `include s; typedef t { type string; } choice c { default a; case a { leaf d { type own:t; } } }`), options)
+				submodule("s", version, `include s; typedef t { type string; } choice c { default a; case a { leaf d { type own:t; } } }`), "", options)
 			f.Add(
 				module("m", version, `leaf a"b { units it's; pattern "\d" + 'x'; } container c { config maybe; }; { x } 1a b; augment /m:c;`),
-				module("m", version, `revision 2020-01-01; import m { prefix n; revision-date 2020-01-01; } // c`+"\r\n"), options)
+				module("m", version, `revision 2020-01-01; import m { prefix n; revision-date 2020-01-01; } // c`+"\r\n"), "", options)
+			f.Add(
+				module("m", version, `include s; typedef a { type b { range "1..max"; } } typedef b { type u { range 0..9; } default 1; } leaf l { type union { type a; type e { enum x; } type s:q; } } leaf-list m { type a x; }`),
+				submodule("s", version, `include u; typedef e { type enumeration { enum x { value 3; } enum y; enum z { value } } } leaf d { type decimal64 { fraction-digits 2; range "min..-1.5 | 2"; } }`),
+				submodule("u", version, `typedef u { type uint64 { range "0|1|2..max"; } units "k"; } typedef p { type q; } typedef q { type union { type p; type bits { bit a; bit b { position 7; } } } } leaf r { type string { length "1..5 } }`), options)
 			f.Add(
 				module("m", version, "leaf a { description \"open;\n type string;\n units \"u\"; } leaf b { units one two\"; type string { pattern 'a'  +\n 'b + 'c'; } }"),
-				module("s", version, `usse g; inclde m; yang-version "1.1" + x; list l { key "a b; leaf a x; }`), options)
+				module("s", version, `usse g; inclde m; yang-version "1.1" + x; list l { key "a b; leaf a x; }`), "", options)
 		}
 	}
 	for _, set := range codeFixtures {
-		texts := []string{"", ""}
+		texts := []string{"", "", ""}
 		for i, path := range slices.Sorted(maps.Keys(set.files)) {
 			texts[i] = string(set.files[path].Data)
 		}
-		f.Add(texts[0], texts[1], uint8(1))
+		f.Add(texts[0], texts[1], texts[2], uint8(1))
 	}
 
-	f.Fuzz(func(t *testing.T, first, second string, options uint8) {
+	f.Fuzz(func(t *testing.T, first, second, third string, options uint8) {
 		set := yang.SchemaSet{
-			FS:      fstest.MapFS{"m.yang": {Data: []byte(first)}, "s.yang": {Data: []byte(second)}},
+			FS:      fstest.MapFS{"m.yang": {Data: []byte(first)}, "s.yang": {Data: []byte(second)}, "u.yang": {Data: []byte(third)}},
 			Modules: []yang.ModuleInput{{Path: "m.yang"}},
 		}
 		if options&1 != 0 {
@@ -63,10 +67,7 @@ func FuzzCompile(f *testing.F) {
 		failed := false
 		for _, d := range diags {
 			failed = failed || d.Severity == yang.SeverityError
-			text := first
-			if d.Location.File == "s.yang" {
-				text = second
-			}
+			text := map[string]string{"m.yang": first, "s.yang": second, "u.yang": third}[d.Location.File]
 			if d.Message == "" || d.Location.Line < 1 || d.Location.Column < 1 ||
 				d.Location.ByteStart < 0 || d.Location.ByteStart > d.Location.ByteEnd || d.Location.ByteEnd > len(text) {
 				t.Errorf("incomplete diagnostic %+v", d)
@@ -79,10 +80,43 @@ func FuzzCompile(f *testing.F) {
 			t.Errorf("diagnostics differ between runs:\n%+v\n%+v", diags, again)
 		}
 		if schema != nil {
+			seen := map[*yang.Type]bool{}
 			for _, n := range descendants(schema) {
 				_, _ = schema.FindSchemaPath(n.SchemaPath())
 				_, _ = schema.FindDataPath(n.DataPath())
+				switch n := n.(type) {
+				case *yang.Leaf:
+					checkType(t, n.Type(), seen)
+					_, _ = n.Default()
+				case *yang.LeafList:
+					checkType(t, n.Type(), seen)
+					_ = slices.Collect(n.Defaults())
+				}
+			}
+			for m := range schema.Modules() {
+				for td := range m.Typedefs() {
+					checkType(t, td.Type(), seen)
+				}
 			}
 		}
 	})
+}
+
+// checkType fails if typ or a type that it depends on is incomplete. It adds the
+// types that it has visited to seen, because types can share others many times.
+func checkType(t *testing.T, typ *yang.Type, seen map[*yang.Type]bool) {
+	t.Helper()
+	if seen[typ] {
+		return
+	}
+	if typ == nil || typ.BuiltinKind() == 0 || typ.Effective() == nil {
+		t.Fatalf("incomplete type %+v", typ)
+	}
+	seen[typ] = true
+	for member := range typ.UnionMembers() {
+		checkType(t, member, seen)
+	}
+	if typ.DerivedFrom() != nil {
+		checkType(t, typ.DerivedFrom(), seen)
+	}
 }
