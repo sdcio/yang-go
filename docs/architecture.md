@@ -44,7 +44,7 @@ Compilation runs over the entire Schema Set in nine ordered passes:
 
 `Compile` does not have all passes yet. It runs eight phases, one file after another:
 
-- `load` parses the listed files (pass 1).
+- `load` parses the listed files (pass 1). Files are read one after another, because an `fs.FS` need not support concurrent use, and parsed in parallel; diagnostics are collected in schema set order.
 - `link` is pass 2, and parses submodule files when an `include` needs them.
 - `resolveIdentities` connects identities with their bases and detects cycles (part of pass 4). It runs before typedefs, whose `identityref` types refer to identities.
 - `resolveTypedefs` resolves typedef scopes and compiles typedefs, ranges, lengths, patterns, enums, bits and union members (part of pass 4).
@@ -111,9 +111,13 @@ Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node 
 Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, `Message`, `Location` with 1-based line/Unicode-code-point column and optional byte span, `Statement`, `Path`, `UsesChain`, `Related`).
 
 - **Recovery:** parse errors skip only the broken file/subtree; link/expand errors skip dependents only, and names that depend on a failed link are not reported again; contained subtree errors keep siblings.
+  - A statement that breaks a rule is left out, and the rest of its file is compiled. Each file records what was left out. A name that is not found is not reported if a statement left out could define it, such as a misspelled `typedef` or a `leaf` without a name.
+  - After a syntax error, parsing continues behind the statement concerned. A string without its closing quote is taken to end at the first line that ends a statement or opens a block.
+  - A file is left out as a whole, and imports of it are not reported, if its header is not usable (`namespace`, `prefix`, `belongs-to`), its YANG version is not known, or its braces do not match. Its own problems are reported all the same, but only the syntax errors if the braces do not match.
+  - An error can hide others in the same file: a missing semicolon those in the next statement, and a string or comment that never ends all but the first syntax error.
 - **`UsesChain`** holds the `uses` statements that led to a finding inside a grouping, innermost first. A fault of the grouping itself is reported once, for its first use. A fault that depends on where the grouping is used, such as a name that a sibling of the `uses` has, is reported for each such use. For a duplicate name, `Related` has the first node and then the `uses` statements that brought it there.
 - **Children keying:** children are keyed by `(namespace URI, local name)`. Same local name in different namespaces is valid and silent; duplicate `(namespace, local)` is `DuplicateChildName` (`Error` in both modes). `choice` and `case` do not open a new scope: a node inside a case must differ from the nodes in all other cases, from the siblings of the choice and from the choice itself. Only case names are separate, one scope per choice (RFC 7950 §6.2.1).
-- **`CompilePolicy`:** `Mode` (`Strict` default; `Tolerant` preset for `schema-server`) plus per-code `Overrides map[DiagnosticCode]RuleAction` (`Default`, `ForceError`, `ForceWarning`, `ForceInfo`). No per-vendor code paths.
+- **`CompilePolicy`:** `Mode` (`Strict` default; `Tolerant` preset for `schema-server`) plus per-code `Overrides map[DiagnosticCode]RuleAction` (`Default`, `ForceError`, `ForceWarning`, `ForceInfo`). An override can raise or lower every code of the `Tolerant` preset and every code that is always a `Warning` or `Info`. A lowered error is recovered from as in the preset table. A code that is always an `Error` has no such recovery, so an override of it has no effect. No per-vendor code paths.
 
 ### `Tolerant` Preset Rule Table (`Error` in `Strict`, `Warning` in `Tolerant`)
 

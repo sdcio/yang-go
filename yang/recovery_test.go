@@ -180,10 +180,70 @@ func TestUnbalancedText(t *testing.T) {
 		"extra closing brace":   {"container a { leaf b; } }\nleaf c;", []string{"syntax_error  3:1"}},
 		"missing opening brace": {"container a leaf b { type string; } }\nleaf c;", []string{"syntax_error container 2:13"}},
 		"syntax errors before":  {"leaf a { type string }\nleaf b { type string }\ncontainer c {", []string{"syntax_error type 2:22", "syntax_error type 3:22"}},
-		"missing closing quote": {"description \"open;\nleaf a { type string; description \"text\"; }\nleaf b { units \"u\"; config maybe; }", []string{"syntax_error description 3:36"}},
 		"open comment":          {"leaf a { type string }\n/* leaf b { type string }", []string{"syntax_error type 2:22"}},
 	} {
 		t.Run(name, func(t *testing.T) { checkRecovery(t, bothVersions, tt.body, tt.want...) })
+	}
+}
+
+// Without a quote, a string ends at the next one, and the text in between is
+// read the wrong way round.
+func TestMissingQuote(t *testing.T) {
+	const after = "\nleaf z { type string; config maybe; description \"z\"; }"
+	for name, tt := range map[string]struct {
+		body string
+		want []string
+	}{
+		"before the type": {
+			"leaf a {\n description \"open;\n type string;\n units \"u v\";\n}" + after,
+			[]string{"syntax_error description 5:9", "syntax_error config 7:30"},
+		},
+		"before the end of a block": {
+			"typedef t {\n type string;\n description \"open;\n}\ncontainer c {\n description \"one; two;\n three\";\n leaf b { type t; }\n}" + after,
+			[]string{"syntax_error description 7:15", "syntax_error config 11:30"},
+		},
+		"on one line": {
+			"leaf a { description \"open; type string; units \"u v\"; }" + after,
+			[]string{"syntax_error description 2:49", "syntax_error config 3:30"},
+		},
+		"of a statement with a block": {
+			"container \"c {\n leaf a { type string; units \"u\"; }\n leaf b { type string; }\n}" + after,
+			[]string{"syntax_error container 3:31", "syntax_error config 6:30"},
+		},
+		"of a key": {
+			"list l {\n key \"k;\n leaf a { type string; description \"d\"; }\n}" + after,
+			[]string{"syntax_error key 4:37", "syntax_error config 6:30"},
+		},
+		"at the end of a concatenation": {
+			"leaf a {\n description \"a\"\n  + \"open;\n type string;\n units \"u\";\n}" + after,
+			[]string{"syntax_error description 6:9", "syntax_error config 8:30"},
+		},
+		"inside a concatenation": {
+			"leaf a {\n type string {\n  pattern 'a{2}'  +\n   '|(b c)?  +\n   '|d{3}[ e]' +\n   'f';\n }\n}" + after,
+			[]string{"syntax_error pattern 6:5", "syntax_error config 10:30"},
+		},
+		"before a plus sign": {
+			"leaf a {\n type string {\n  pattern 'a{2}\n   + '|(b c)?'\n   + 'f';\n }\n}" + after,
+			[]string{"syntax_error pattern 5:7", "syntax_error config 9:30"},
+		},
+		"opening before a quoted word": {
+			"leaf a {\n when x(y,\n 'z') \";\n type string;\n units \"u\";\n}" + after,
+			[]string{"syntax_error when 4:2", "syntax_error config 8:30"},
+		},
+		"opening in a concatenation": {
+			"leaf a {\n type string {\n  pattern 'a{2}' +\n   b{2};|c' +\n   'f';\n }\n}" + after,
+			[]string{"syntax_error pattern 5:4", "syntax_error config 9:30"},
+		},
+		"opening": {
+			"leaf a {\n description One two; (it's three)\n four; five.\";\n type string;\n units \"u v\";\n}" + after,
+			[]string{"syntax_error description 3:18", "syntax_error config 8:30"},
+		},
+		"no quote missing": {
+			"description \"one;\n two\" three;\nleaf a { type string; units \"u\"; config maybe; }",
+			[]string{"syntax_error description 3:7", "syntax_error config 4:41"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) { checkRecovery(t, []string{"1"}, tt.body, tt.want...) })
 	}
 }
 

@@ -3,8 +3,10 @@ package syntax
 import (
 	"bytes"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // parser builds statements from scanned text. After an error it continues behind
@@ -13,6 +15,9 @@ type parser struct {
 	scanner
 	depth       int  // number of open statements
 	versionLost bool // the yang-version statement is in text that was skipped
+
+	nextQuote    int // position of the quote that skipToStrayQuote found last
+	quoteIsStray bool
 }
 
 // maxDepth bounds recursion here and in every later walk over the statements,
@@ -266,6 +271,12 @@ func (p *parser) recover(parent, st *Statement, err *Finding) (*Statement, *Find
 		return skipped, nil
 	}
 
+	if !noKeyword {
+		if isQuote(p.src[st.ArgPos.ByteStart]) {
+			p.returnToMissingQuote()
+		}
+		p.skipToStrayQuote()
+	}
 	words := p.skipStatement()
 	if p.openEnd {
 		return nil, nil
@@ -288,6 +299,78 @@ func (p *parser) recover(parent, st *Statement, err *Finding) (*Statement, *Find
 func (p *parser) behindLineComment(start int) bool {
 	comment, _, ok := bytes.Cut(p.src[start:p.pos], []byte{'\n'})
 	return ok && bytes.HasPrefix(comment, []byte("//")) && bytes.HasSuffix(bytes.TrimSpace(comment), []byte{';'})
+}
+
+// swallowed matches a string that lacks its closing quote and therefore ends at
+// the opening quote of a later statement.
+var swallowed = regexp.MustCompile(`[;{}]\s*[A-Za-z_][\w.:-]*\s+$`)
+
+// stringEnd matches the end of a statement or the start of its block, which
+// most often is the last character of a line.
+var stringEnd = regexp.MustCompile(`[;{][ \t\r]*\n`)
+
+// swallowedPlus is the same for a string inside a concatenation.
+var swallowedPlus = regexp.MustCompile(`\n\s*\+\s*$|\+\s*\n\s*$`)
+
+// returnToMissingQuote moves back to where the last quoted string was meant to
+// end, if it lacks its closing quote.
+func (p *parser) returnToMissingQuote() {
+	start := p.lastQuote
+	text := p.src[start.ByteStart+1:]
+	text = text[:max(bytes.IndexByte(text, p.src[start.ByteStart]), 0)]
+	var end int
+	switch {
+	case swallowedPlus.Match(text):
+		end = bytes.IndexByte(text, '\n')
+	case !swallowed.Match(text):
+		return
+	default:
+		end = bytes.IndexAny(text, ";{")
+		if loc := stringEnd.FindIndex(text); loc != nil {
+			end = loc[0]
+		}
+		if end < 0 {
+			return
+		}
+	}
+	p.pos, p.line, p.column = start.ByteStart, start.Line, start.Column
+	p.advanceTo(start.ByteStart + 1 + end)
+}
+
+// skipToStrayQuote moves behind the next quote that ends a string whose opening
+// quote is missing. It does nothing if a complete string comes first.
+func (p *parser) skipToStrayQuote() {
+	if p.nextQuote < p.pos {
+		p.nextQuote, p.quoteIsStray = p.findStrayQuote()
+	}
+	if p.quoteIsStray {
+		p.advanceTo(p.nextQuote + 1)
+	}
+}
+
+// findStrayQuote returns the position up to which its result holds. An
+// apostrophe inside a word is not a quote.
+func (p *parser) findStrayQuote() (pos int, stray bool) {
+	for pos = p.pos; ; pos++ {
+		quote := bytes.IndexAny(p.src[pos:], `"'`)
+		if quote < 0 {
+			return len(p.src), false
+		}
+		pos += quote
+		next := bytes.TrimLeft(p.src[pos+1:], " \t\r\n")
+		switch {
+		case pos == 0 || isSpace(p.src[pos-1]):
+			return pos, false
+		case len(next) > 0 && strings.IndexByte(";{+", next[0]) >= 0:
+			return pos, true
+		}
+	}
+}
+
+func (p *parser) advanceTo(pos int) {
+	for p.pos < pos {
+		p.advance()
+	}
 }
 
 // skipStatement moves behind the statement at the current position, or to the
@@ -314,8 +397,11 @@ func (p *parser) skipStatement() []string {
 				return words
 			}
 		case isQuote(c):
-			if word, _, err := p.quoted(""); err == nil {
-				words = append(words, word)
+			if text, _, err := p.quoted(""); err == nil {
+				words = append(words, text)
+				if strings.ContainsAny(text, ";{}") { // statements between two strings, possibly
+					words = append(words, strings.FieldsFunc(text, isDelimiter)...)
+				}
 			}
 		default:
 			if word, _, err := p.unquoted(""); err == nil {
@@ -325,6 +411,8 @@ func (p *parser) skipStatement() []string {
 	}
 	return words
 }
+
+func isDelimiter(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune(`;{}"'`, r) }
 
 // setVersion fails for an unknown version, because no rules for the rest of the
 // file are known.

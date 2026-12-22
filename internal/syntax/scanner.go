@@ -20,6 +20,8 @@ type scanner struct {
 	problems []problem
 	illegal  bool // an illegal character has been recorded
 	openEnd  bool // a string or comment does not end
+
+	lastQuote Position // where the last quoted string starts
 }
 
 // problem is a possible finding. The YANG version decides about some of them,
@@ -152,6 +154,7 @@ func (s *scanner) unquoted(keyword string) (string, Position, *Finding) {
 // breaks is trimmed before escape sequences are replaced.
 func (s *scanner) quoted(keyword string) (string, Position, *Finding) {
 	loc := s.mark()
+	s.lastQuote = loc
 	quote := s.peek()
 	s.advance()
 	var value []byte

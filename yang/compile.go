@@ -11,6 +11,11 @@ import (
 // Compile compiles set into a schema. The schema is nil if any diagnostic has
 // SeverityError; other diagnostics accompany a usable schema.
 //
+// One run reports the problems of all files. What cannot be read reliably is left
+// out, and so are findings that can be a consequence of an error already
+// reported. The order of the diagnostics depends only on set and opts. The file
+// system is used by one goroutine at a time.
+//
 // The grammar of every statement is checked, typedefs and identities are resolved
 // and groupings are expanded, but only data nodes, choices and cases become nodes.
 // Nothing is added by rpc, action, notification or an augment at the top level of

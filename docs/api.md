@@ -66,12 +66,17 @@ const (
 type RuleAction uint8
 
 const (
-	RuleDefault RuleAction = iota
+	RuleDefault RuleAction = iota // as the mode says
 	RuleForceError
 	RuleForceWarning
 	RuleForceInfo
 )
 
+// Overrides take precedence over Mode, and can raise or lower the severity of a
+// code. A lowered error is recovered from in the same way as under
+// PolicyTolerant. The codes listed as "Always Error" below cannot be lowered,
+// because the structure of the schema would have to be guessed; an override of
+// such a code has no effect and is not reported.
 type CompilePolicy struct {
 	Mode      PolicyMode
 	Overrides map[DiagnosticCode]RuleAction
@@ -84,6 +89,10 @@ type CompileOptions struct {
 
 // Compile compiles the SchemaSet into an immutable *Schema.
 // Returns (nil, diags) if any Error-severity diagnostic remains after policy.
+// One run reports the problems of all files. What cannot be read reliably is left
+// out, and so are findings that can be a consequence of an error already
+// reported. The order of diags depends only on the set and the policy.
+// The FS is used by one goroutine at a time.
 // The library never logs; callers inspect or log diags.
 func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic)
 ```
@@ -142,7 +151,7 @@ const (
 	CodeKeyLeafHasDefault
 	CodeXPathUnprefixedAtRoot
 
-	// Always Error (representative core codes)
+	// Always Error (representative core codes); overrides cannot lower these
 	CodeSyntaxError   // unreadable text, or a violation of a statement's rules without its own code, forbidden links included
 	CodeMissingImport // an imported module or included submodule that the set does not have
 	CodeUnknownType

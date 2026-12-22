@@ -291,8 +291,8 @@ func (c *checker) checkRevisionOrder(st *syntax.Statement) {
 	}
 }
 
-// checkSections reports the first of subs, the statements of a module, that belongs to an
-// earlier part of it, and whether there is none.
+// checkSections reports the first of subs, the statements of a module, that
+// belongs to an earlier part of it, and whether there is none.
 func (c *checker) checkSections(subs []*syntax.Statement, rules *statement) bool {
 	section := 0
 	var opening *syntax.Statement
