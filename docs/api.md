@@ -121,6 +121,7 @@ const (
 	CodeDuplicateImplementedRevision DiagnosticCode = iota + 1 // the newest stays implemented, the others become import-only
 	CodeUnresolvedLeafref  // a leafref path that leads to no leaf or leaf-list; the leaf has no target
 	CodeLeafrefDerefInPath // a leafref path that calls deref(); it is not followed
+	CodeLeafrefToStateData // a leafref in configuration that refers to state data; it keeps its target
 	CodeRequireInstanceOnDerivedType
 	CodePatternLenient   // a pattern that is corrected, read with ^ and $ as anchors or, if nothing helps, not applied
 	CodeUnappliedAugment // its nodes are left out
@@ -137,6 +138,7 @@ const (
 	CodeEmptyInputOutput             // an input or output without data nodes
 	CodeRefineWithoutBlock           // YANG 1.1 only: a refine without braces
 	CodeMisplacedDeviateSubstatement // a substatement of deviate that its kind of deviation does not take
+	CodeUnknownExtension             // an extension that its module does not define; it is kept without a definition
 
 	// Warning in Tolerant; never emitted in Strict
 	CodeDeviateNotSupportedRetained // a node that is not supported and kept; an override changes only its severity
@@ -146,6 +148,7 @@ const (
 	CodeYang10UnknownStringEscape // YANG 1.0 only; the backslash stands for itself
 	CodeRangePlusSign             // a range boundary such as +5, which means the same as 5
 	CodeByteOrderMark             // a file that starts with a byte order mark, which is skipped
+	CodeMinElementsAboveMax       // a list or leaf-list that no number of entries satisfies
 
 	// Always Info
 	CodeCanonicalStatementOrder // at most one per source file, with the number of statements concerned
@@ -277,6 +280,10 @@ func (m *Module) Identities() iter.Seq[*Identity]
 func (m *Module) Features() iter.Seq[*Feature]
 func (m *Module) ExtensionDefs() iter.Seq[*ExtensionDef]
 func (m *Module) Extensions() iter.Seq[*ExtensionInstance]
+
+// Statements has the source of the module and then that of each submodule, as
+// written. It is empty unless CompileOptions.RetainAST.
+func (m *Module) Statements() iter.Seq[*RawStatement]
 ```
 
 ---
@@ -330,10 +337,10 @@ type Node interface {
 	IfFeatures() iter.Seq[*IfFeatureExpr] // its own, then those of the uses and augment statements that added the node itself
 	When() iter.Seq[*WhenExpr] // its own, then those of the uses and augment statements that added the node itself, innermost first
 	Must() iter.Seq[*MustExpr] // its own, then those that a refine adds
-	Extensions() iter.Seq[*ExtensionInstance]
+	Extensions() iter.Seq[*ExtensionInstance] // its own, as deviations leave them, and those that a refine adds; see also Provenance
 	DeviatedNotSupported() bool // also for the nodes inside one that is not supported; always false under PolicyStrict
 	Provenance() Provenance
-	Statement() *RawStatement // nil unless CompileOptions.RetainAST
+	Statement() *RawStatement // as written, before refines and deviations; nil unless CompileOptions.RetainAST, and for a node that is not written, such as an implicit case
 }
 
 // Provenance records how a node entered the tree. Zero fields mean not applicable.
@@ -343,7 +350,22 @@ type Provenance struct {
 	UsesChain        []Location // uses sites, innermost first
 	AugmentingModule *Module    // module with the top-level augment that added the node or a node around it; always the node's own module
 	Deviations       []AppliedDeviation // of the node itself, in the order in which they were applied
+	Extensions       []ProvenanceExtension // of the grouping, uses and augment statements that added the node itself, innermost first
 }
+
+// ProvenanceExtension is an extension written in a statement that added a node.
+type ProvenanceExtension struct {
+	Source   ExtensionSource
+	Instance *ExtensionInstance
+}
+
+type ExtensionSource uint8
+
+const (
+	ExtensionFromGrouping ExtensionSource = iota + 1
+	ExtensionFromUses
+	ExtensionFromAugment
+)
 
 type AppliedDeviation struct {
 	Module   *Module
@@ -626,6 +648,7 @@ type MustExpr struct {
 	Expr         xpath.Expr
 	ErrorMessage string
 	ErrorAppTag  string
+	Extensions   []*ExtensionInstance
 }
 
 // IfFeatureExpr is shared by equal conditions, so its fields must not be changed.
@@ -667,7 +690,8 @@ type ExtensionDef struct {
 }
 
 type ExtensionInstance struct {
-	Def           *ExtensionDef // nil if unknown extension tolerated
+	Name          string        // as written, with its prefix
+	Def           *ExtensionDef // nil for a tolerated CodeUnknownExtension
 	Argument      string
 	HasArgument   bool
 	Substatements []RawStatement

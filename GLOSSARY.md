@@ -69,5 +69,5 @@ A configuration selecting `Strict` (RFC-compliant default) or `Tolerant` (vendor
 _Avoid_: Lenient flags, vendor mode
 
 **Extension Instance**:
-An immutable record of a YANG extension statement attached to a compiled node, module, type, identity, or feature, preserving its resolved extension definition, optional argument, raw substatements, and source location.
+An immutable record of a YANG extension statement attached to a compiled node, module, type, identity, feature, or `must` constraint, or to the `grouping`, `uses`, or `augment` that added a node, preserving its resolved extension definition, optional argument, raw substatements, and source location.
 _Avoid_: `Extra` map, annotation, plugin payload

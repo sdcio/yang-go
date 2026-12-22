@@ -110,6 +110,9 @@ Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node 
   - `InvalidDefault` (`Error` in both modes): the value is not valid for the kind, i.e. a number does not parse, an enum/bit name is not in the effective set, or an `identityref` value is not derived from all declared bases (§9.10.2; a base itself is not a valid value).
   - `DefaultViolatesRestriction` (`Error` in `Strict`, `Warning` in `Tolerant`): the value parses but violates `range`, `length` or `pattern`. Inactive patterns are skipped.
   - A union default is valid if any member type accepts it.
+  - In YANG 1.1 an enum or bit with an `if-feature` is not a valid default (`InvalidDefault`; RFC 7950 §7.6.4, §7.7.4), since a Feature View could lack it.
+  - A default written on a leaf is checked even if it has no effect, as on a key leaf. One that a leaf would only inherit from its typedef and that has no effect is not reported at the leaf. A typedef's default is always checked, also one that it inherits and makes invalid.
+- **Structure:** a configuration list without a key, a key leaf whose `config` differs from that of its list, a `default` with `mandatory true`, in YANG 1.1 a leaf-list `default` with `min-elements` above 0 and a `when` or `if-feature` on a key leaf, and in YANG 1.0 a key leaf of type `empty` are a `SyntaxError` under both policies. These hold for the nodes as they are after `uses`, augments and deviations. A key leaf can have both `default` and `mandatory true`, because both are ignored there (§7.8.2 in both RFCs), and only gets `KeyLeafHasDefault`.
 
 ### 4.4 `if-feature` and Feature Views
 - Nothing is pruned at compile time. A `uses` or `augment` passes its conditions to the nodes that it adds directly to their parent, for a shorthand node in a choice to its implicit case. A disabled parent hides its subtree, choices and cases included.
@@ -143,6 +146,11 @@ Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node 
 
 ### 4.6 Extensions and Ecosystem RFCs
 - Extension definitions are exposed on `*Module`. Extension instances on `Node`, `*Module`, `*Type`, `*Identity`, and `*Feature` are preserved as immutable `*ExtensionInstance` values (resolved `*ExtensionDef`, optional argument, raw parsed substatements, `Location`).
+- **Refine and deviate:** extensions in a `refine` are added after those of the node. Those in a `deviate` follow its kind: `add` appends, `replace` replaces all uses of the same extension, and `delete` removes those with the same extension and argument, without a diagnostic if there are none. SR OS relies on `delete`.
+- **`grouping`, `uses` and `augment`:** their extensions are in the `Provenance` of the nodes that they add directly (ADR 0004).
+- **`must`** has the extensions written in it, because SR Linux limits constraints that way. Those in other substatements are only in the retained source.
+- **Checks:** `UnknownExtension` is an extension that its module does not define. A missing or unexpected argument is a `SyntaxError`. Both are reported wherever the extension stands, also in unused groupings and import-only modules.
+- **Retained source** is as written, without the effect of `refine` and deviations.
 - No compile-time extension plugin hooks in v1.
 - RFC 8791 `sx:structure`, RFC 8040 `rc:yang-data`, and RFC 7952 `md:annotation` stay generic `*ExtensionInstance`s in v1.
 - RFC 7951 §4 module-qualified names are both resolved (`FindDataPath` / `FindSchemaPath`) and produced (`QualifiedName()`, `DataPath()`, `SchemaPath()`) with minimal qualification (module prefix at root and on module transitions).
@@ -176,6 +184,7 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 | `DuplicateImplementedRevision` | RFC 8525 §4; RFC 7950 §5.6.5 | Keep newest revision implemented; older ones become import-only |
 | `UnresolvedLeafref` | RFC 7950 §9.9.3; errata 9005 | Keep leaf; target unresolved |
 | `LeafrefDerefInPath` | errata 5617 | Store path text; no static resolve for `deref()` |
+| `LeafrefToStateData` | RFC 6020 §9.9; RFC 7950 §9.9 (only if `require-instance` is true) | Keep the target |
 | `RequireInstanceOnDerivedType` | errata 6031 | Accept on typedef-derived leafref/instance-identifier |
 | `PatternLenient` | RFC 7950 §9.4.6 | Strip `^`/`$`, also from a valid pattern; if it is invalid, also unescape `\/` and retry, else mark inactive |
 | `UnappliedAugment` | RFC 7950 §7.17 | Omit augmented nodes; keep augment record |
@@ -192,6 +201,7 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 | `EmptyInputOutput` | `input-stmt` and `output-stmt` in RFC 6020 §12; RFC 7950 §14 | Accept the `input` or `output`; it has no children |
 | `RefineWithoutBlock` | `refine-stmt` in RFC 7950 §14 | YANG 1.1 only: accept `refine x;` as a refine that changes nothing |
 | `MisplacedDeviateSubstatement` | `deviate-*-stmt` in RFC 6020 §12, RFC 7950 §14; RFC 6020 §7.18.3.2, RFC 7950 §7.20.3.2 | Apply the substatement as written: `add` sets, `replace` replaces, `delete` removes; no effect in `not-supported` |
+| `UnknownExtension` | RFC 6020 §6.3.1; RFC 7950 §6.3.1 | Keep the extension without a definition |
 
 - **`SubmoduleCircularInclude`** applies to YANG 1.0 only. RFC 6020 §5.1 forbids circular chains of imports and includes; RFC 7950 §5.1 forbids only those of imports. A submodule that includes itself is a circle of one. RFC 7950 speaks of including "other" submodules, but has no rule against this, so YANG 1.1 gets no diagnostic for it either.
 - **`UnappliedAugment`** is an `augment` whose target does not exist: for one inside a `uses` in the grouping, for one at the top level in the implemented modules. A target in an import-only module thus does not exist either (RFC 7950 §5.6.5). A target that exists but cannot take the nodes, such as a leaf or an `rpc`, is a `SyntaxError`; so is a `case` for a node that is not a choice, a `uses` for a choice, or an `action` or `notification` for a node that is not a container or list (RFC 7950 §7.17).
@@ -205,7 +215,7 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 - **`MisplacedDeviateSubstatement`:** both RFCs have one substatement table for all kinds of deviation, but an ABNF rule for each kind that permits less: `type` only in `replace`; `config`, `mandatory`, `min-elements` and `max-elements` only in `add` and `replace`; `must` and `unique` only in `add` and `delete`; nothing in `not-supported`; and in YANG 1.1 one `default` in `replace`, where the table has `0..n`. Each substatement beyond the ABNF is reported and, under `Tolerant`, applied as written, because vendor models rely on it: a `delete` of a `type` followed by an `add` of another replaces the type, and several defaults in `replace` all count. What the table does not permit either, such as a second `type`, is a `SyntaxError`.
 
 - **`Tolerant` only, `Warning`:** `DeviateNotSupportedRetained` (RFC 7950 §7.20.3) keeps nodes annotated `DeviatedNotSupported`. `Strict` removes them and emits no diagnostic, because `deviate not-supported` is valid YANG. It is reported for each `deviate not-supported`. The mode alone decides whether the nodes stay: an override changes only the severity of the warning and has no effect under `Strict`.
-- **Always `Warning`:** `XPathFunctionRequiresYang11`, `Yang10UnknownStringEscape`, `RangePlusSign`, `ByteOrderMark`.
+- **Always `Warning`:** `XPathFunctionRequiresYang11`, `Yang10UnknownStringEscape`, `RangePlusSign`, `ByteOrderMark`, `MinElementsAboveMax`.
 - **`Yang10UnknownStringEscape`** is a backslash in a double-quoted string that starts no known sequence. In YANG 1.0 its meaning is undefined (RFC 6020 §6.1.3, erratum 4911); the backslash is kept as written. In YANG 1.1 it is a `SyntaxError` (RFC 7950 §6.1.3).
 - **`RangePlusSign`** is a `range` with a boundary such as `+5`, reported once per `range`. The ABNF of `range-boundary` has no plus sign, but a boundary must match the type (§9.2.4 in both RFCs), and integers and decimal64 values may start with one (§9.2.1, §9.3.1). The boundary means the same as without the sign. `length` has no such text: its values are non-negative integers (§9.4.4), so a sign there is a `SyntaxError`.
 - **`ByteOrderMark`** is U+FEFF at the very start of a file. YANG files are UTF-8 (§6 in both RFCs), where the mark has no function and the ABNF has no place for it (RFC 3629 §6). It is skipped; it counts in byte offsets but not as a column. Anywhere else it is an ordinary character.

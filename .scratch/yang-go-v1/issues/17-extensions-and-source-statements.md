@@ -14,3 +14,16 @@
 - [ ] `sx:structure`, `rc:yang-data` and `md:annotation` are kept as plain extensions and add no nodes
 - [ ] Extensions inside a grouping appear on its expanded nodes
 - [ ] With retention on, each node returns its source statement; by default it returns nothing
+- [ ] A `must` exposes the extensions written in it
+- [ ] Extensions in a `refine` are added after those of the node
+- [ ] Extensions in a `deviate` follow its kind: `add` appends, `replace` replaces all uses of the same extension, `delete` removes those with the same extension and argument
+- [ ] Extensions of a `grouping`, `uses` or `augment` are in the `Provenance` of the nodes that it adds directly, not among those of the node
+- [ ] With retention on, a module returns its own source statement and those of its submodules
+
+**Decided:**
+
+- An extension that its module does not define is `UnknownExtension`: an error under `Strict`; `Tolerant` keeps the use without a definition. A missing or unexpected argument and a prefix that is not declared are `SyntaxError`. All are checked wherever they stand, also in unused groupings and import-only modules. A module that is missing is only reported as `MissingImport`.
+- A `delete` that matches nothing gives no diagnostic, because only the definition of the extension says what is valid.
+- Extensions in other substatements, such as `range` or `pattern`, are only in the retained source for now.
+- Source statements are as written, without the effect of `refine` or deviations, and nil where nothing is written, as for an implicit case.
+- Why `Provenance`: [ADR 0004](../../../docs/adr/0004-extensions-of-grouping-uses-and-augment-in-provenance.md).
