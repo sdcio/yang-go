@@ -181,6 +181,12 @@ func inventory(diags []yang.Diagnostic) string {
 	return out.String()
 }
 
+// operation is what RPCs and actions have in common.
+type operation interface {
+	Input() *yang.Input
+	Output() *yang.Output
+}
+
 // nodes returns the given nodes and all below them.
 func nodes(top iter.Seq[yang.Node]) iter.Seq[yang.Node] {
 	return func(yield func(yang.Node) bool) {
@@ -190,8 +196,17 @@ func nodes(top iter.Seq[yang.Node]) iter.Seq[yang.Node] {
 				if !yield(n) {
 					return false
 				}
-				if branch, ok := n.(yang.BranchNode); ok && !walk(branch.SchemaChildren()) {
-					return false
+				inside := []yang.Node{n}
+				if op, ok := n.(operation); ok { // an RPC or action is not a BranchNode
+					inside = []yang.Node{op.Input(), op.Output()}
+					if !yield(inside[0]) || !yield(inside[1]) {
+						return false
+					}
+				}
+				for _, parent := range inside {
+					if branch, ok := parent.(yang.BranchNode); ok && !walk(branch.SchemaChildren()) {
+						return false
+					}
 				}
 			}
 			return true
