@@ -18,34 +18,173 @@ type typeName struct {
 // if the type, or one that it depends on, has errors. All are reported by then,
 // so callers just leave out what needs the type.
 func (c *compiler) buildType(typ *syntax.Statement, s *scope) *Type {
-	name := typeName{kind: builtinTypes[typ.Arg]}
-	if name.kind == 0 {
-		td := c.findTypedef(typ, s)
-		if td == nil {
-			return nil
-		}
-		name.typedef = c.compileTypedef(td, typ)
-		if name.typedef == nil {
-			return nil
-		}
-		name.kind = name.typedef.typ.kind
+	return c.resolveType(nil, typ, s)
+}
+
+// typeFrame is one type statement on the explicit work stack of resolveType.
+// If owner is non-nil, the frame compiles owner's type statement.
+type typeFrame struct {
+	owner    *typedef
+	typ      *syntax.Statement
+	scope    *scope
+	pending  *typedef // typedef waited on before building typ
+	result   *Type    // union type whose members are being built
+	subIndex int      // next substatement index of a union type
+	ok       bool
+}
+
+// resolveType compiles typ (and, if owner is non-nil, finishes owner) using an
+// explicit stack so long typedef or union chains cannot exhaust the call stack.
+func (c *compiler) resolveType(owner *typedef, typ *syntax.Statement, s *scope) *Type {
+	if owner != nil {
+		owner.state = typedefInProgress
+		c.derivation = append(c.derivation, typedefStep{owner, nil})
 	}
-	if t := c.plainTypes[name]; t != nil && len(typ.Subs) == 0 {
-		return t
+	stack := []typeFrame{{owner: owner, typ: typ, scope: s}}
+	var final *Type
+
+	finish := func(res *Type) {
+		f := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if f.owner != nil {
+			if res != nil {
+				f.owner.compiled = newTypedef(f.owner.statement, res, f.owner.scope.unit.draft.Module)
+			}
+			f.owner.state = typedefDone
+			c.derivation = c.derivation[:len(c.derivation)-1]
+			if len(stack) == 0 {
+				final = res
+			}
+			return
+		}
+		if len(stack) == 0 {
+			final = res
+			return
+		}
+		parent := &stack[len(stack)-1]
+		if res != nil && parent.scope.unit.file.version == syntax.Version1 && (res.kind == BuiltinEmpty || res.kind == BuiltinLeafRef) {
+			c.rejectYang10UnionMember(f.typ, parent.scope.unit.file.version)
+			parent.ok = false
+			return
+		}
+		parent.result.members = append(parent.result.members, res)
+		parent.ok = parent.ok && res != nil
 	}
 
-	t := &Type{kind: name.kind, typedef: name.typedef}
-	if t.typedef != nil {
-		t.derivedFrom = t.typedef.typ
+	for len(stack) > 0 {
+		f := &stack[len(stack)-1]
+		if f.result != nil {
+			if c.pushNextUnionMember(&stack) {
+				continue
+			}
+			var res *Type
+			if f.ok {
+				f.result.merge()
+				res = f.result
+			}
+			finish(res)
+			continue
+		}
+
+		if f.typ == nil {
+			finish(nil)
+			continue
+		}
+
+		name, resolved, pushed := c.resolveTypeName(&stack)
+		if pushed {
+			continue
+		}
+		if !resolved {
+			finish(nil)
+			continue
+		}
+		if t := c.plainTypes[name]; t != nil && len(f.typ.Subs) == 0 {
+			finish(t)
+			continue
+		}
+
+		t := &Type{kind: name.kind, typedef: name.typedef}
+		if t.typedef != nil {
+			t.derivedFrom = t.typedef.typ
+		}
+		if t.kind == BuiltinUnion && t.typedef == nil {
+			if !c.checkTypeRules(t, f.typ, f.scope.unit.file.version) {
+				finish(nil)
+				continue
+			}
+			f.result, f.ok = t, true
+			continue
+		}
+
+		var res *Type
+		if c.restrict(t, f.typ, f.scope) {
+			t.merge()
+			if len(f.typ.Subs) == 0 {
+				c.plainTypes[name] = t
+			}
+			res = t
+		}
+		finish(res)
 	}
-	if !c.restrict(t, typ, s) {
-		return nil
+	return final
+}
+
+func (c *compiler) resolveTypeName(stack *[]typeFrame) (name typeName, resolved, pushed bool) {
+	f := &(*stack)[len(*stack)-1]
+	if td := f.pending; td != nil {
+		f.pending = nil
+		if td.compiled == nil {
+			return typeName{}, false, false
+		}
+		return typeName{kind: td.compiled.typ.kind, typedef: td.compiled}, true, false
 	}
-	t.merge()
-	if len(typ.Subs) == 0 {
-		c.plainTypes[name] = t
+	if kind := builtinTypes[f.typ.Arg]; kind != 0 {
+		return typeName{kind: kind}, true, false
 	}
-	return t
+	td := c.findTypedef(f.typ, f.scope)
+	if td == nil {
+		return typeName{}, false, false
+	}
+	switch td.state {
+	case typedefDone:
+		if td.compiled == nil {
+			return typeName{}, false, false
+		}
+		return typeName{kind: td.compiled.typ.kind, typedef: td.compiled}, true, false
+	case typedefInProgress:
+		c.rejectTypedefCycle(td, f.typ)
+		return typeName{}, false, false
+	}
+	f.pending = td
+	td.state = typedefInProgress
+	c.derivation = append(c.derivation, typedefStep{td, f.typ})
+	*stack = append(*stack, typeFrame{owner: td, typ: td.statement.Sub("type"), scope: td.scope})
+	return typeName{}, false, true
+}
+
+func (c *compiler) pushNextUnionMember(stack *[]typeFrame) bool {
+	f := &(*stack)[len(*stack)-1]
+	version := f.scope.unit.file.version
+	for f.subIndex < len(f.typ.Subs) {
+		sub := f.typ.Subs[f.subIndex]
+		f.subIndex++
+		if sub.Keyword != "type" {
+			continue
+		}
+		if version == syntax.Version1 && (sub.Arg == "empty" || sub.Arg == "leafref") {
+			c.rejectYang10UnionMember(sub, version)
+			f.ok = false
+			continue
+		}
+		*stack = append(*stack, typeFrame{typ: sub, scope: f.scope})
+		return true
+	}
+	return false
+}
+
+func (c *compiler) rejectYang10UnionMember(sub *syntax.Statement, version syntax.Version) {
+	c.rejectArgument(sub, fmt.Sprintf("a union cannot have a member of type %q in YANG %s", sub.Arg, version))
 }
 
 // typeRule states which types a substatement of type can be used with.
@@ -144,15 +283,6 @@ func (c *compiler) restrict(t *Type, typ *syntax.Statement, s *scope) bool {
 			ok = ok && t.lengths != nil
 		case "require-instance":
 			t.requireInstance = sub.Arg == "true" && t.refersToInstance()
-		case "type":
-			if version := s.unit.file.version; version == syntax.Version1 && (sub.Arg == "empty" || sub.Arg == "leafref") {
-				c.rejectArgument(sub, fmt.Sprintf("a union cannot have a member of type %q in YANG %s", sub.Arg, version))
-				ok = false
-				continue
-			}
-			member := c.buildType(sub, s)
-			t.members = append(t.members, member)
-			ok = ok && member != nil
 		}
 	}
 	return ok

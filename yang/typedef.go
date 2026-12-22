@@ -56,7 +56,7 @@ func (c *compiler) resolveTypedefs() {
 	}
 	for i, d := range c.drafts {
 		for _, td := range all[i] {
-			compiled := c.compileTypedef(td, nil)
+			compiled := c.compileTypedef(td)
 			if td.scope.parent == nil && compiled != nil {
 				d.Module.typedefs = append(d.Module.typedefs, compiled)
 			}
@@ -124,23 +124,12 @@ func (c *compiler) checkTypedefName(td *typedef) {
 }
 
 // compileTypedef returns nil if td has errors or is part of a circle, after
-// reporting that once. reference is the type statement that names td, or nil.
-func (c *compiler) compileTypedef(td *typedef, reference *syntax.Statement) *Typedef {
-	switch td.state {
-	case typedefDone:
+// reporting that once.
+func (c *compiler) compileTypedef(td *typedef) *Typedef {
+	if td.state == typedefDone {
 		return td.compiled
-	case typedefInProgress:
-		c.rejectTypedefCycle(td, reference)
-		return nil
 	}
-	td.state = typedefInProgress
-	c.derivation = append(c.derivation, typedefStep{td, reference})
-	st := td.statement
-	if typ := c.buildType(st.Sub("type"), td.scope); typ != nil {
-		td.compiled = newTypedef(st, typ, td.scope.unit.draft.Module)
-	}
-	c.derivation = c.derivation[:len(c.derivation)-1]
-	td.state = typedefDone
+	c.resolveType(td, td.statement.Sub("type"), td.scope)
 	return td.compiled
 }
 

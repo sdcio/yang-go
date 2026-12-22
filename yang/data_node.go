@@ -80,10 +80,10 @@ func (l *Leaf) Type() *Type { return l.typ }
 // whatever it declares.
 func (l *Leaf) Mandatory() bool { return l.mandatory }
 
-// Default returns the leaf's own default or else, unless the leaf is mandatory,
-// the one of its typedef.
+// Default returns the leaf's own default or else, unless the leaf is mandatory
+// or a list key, the one of its typedef.
 func (l *Leaf) Default() (value string, ok bool) {
-	if td := l.typ.typedef; !l.hasDefault && !l.mandatory && td != nil {
+	if td := l.typ.typedef; !l.hasDefault && !l.mandatory && !l.key && td != nil {
 		return td.Default()
 	}
 	return l.defaultValue, l.hasDefault
@@ -121,7 +121,7 @@ func (ll *LeafList) Type() *Type { return ll.typ }
 // in YANG 1.0, where a leaf-list has no defaults.
 func (ll *LeafList) Defaults() iter.Seq[string] {
 	if td := ll.typ.typedef; len(ll.defaults) == 0 && ll.min == 0 && ll.inheritsDefault && td != nil && td.hasDefault {
-		return slices.Values([]string{td.defaultValue})
+		return func(yield func(string) bool) { yield(td.defaultValue) }
 	}
 	return slices.Values(ll.defaults)
 }

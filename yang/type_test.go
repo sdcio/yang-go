@@ -311,12 +311,21 @@ typedef limit { type union { type percent { range "1..max"; } type enumeration {
 	}
 }
 
-// YANG 1.0 forbids two builtin types as members.
+// YANG 1.0 forbids empty and leafref as union members, directly or through a
+// typedef.
 func TestUnionMembersOfYang10(t *testing.T) {
-	const body = `leaf a { type union { type string; type empty; type leafref { path "/m:b"; } } } leaf b { type string; }`
+	const body = `typedef e { type empty; }
+typedef r { type leafref { path "/m:b"; } }
+leaf a { type union { type string; type empty; type leafref { path "/m:b"; } type e; type r; } }
+leaf b { type string; }`
 	mustCompile(t, yang.PolicyStrict, moduleText("1.1", body))
 	newSet().implement("m.yang", module("m", "1", body)).
-		checkErrors(t, "m.yang syntax_error type 2:41", "m.yang syntax_error type 2:53")
+		checkErrors(t,
+			"m.yang syntax_error type 4:41",
+			"m.yang syntax_error type 4:53",
+			"m.yang syntax_error type 4:83",
+			"m.yang syntax_error type 4:91",
+		)
 }
 
 func TestSubstatementsOfTypes(t *testing.T) {
@@ -401,10 +410,12 @@ typedef on { type leafref { path "/m:b"; } }
 typedef off { type leafref { path "/m:b"; require-instance false; } }
 typedef id { type instance-identifier { require-instance false; } }`
 	for typ, want := range map[string]bool{
-		`on;`:                  true,
-		`off;`:                 false,
-		`id;`:                  false,
-		`instance-identifier;`: true,
+		`on;`:                            true,
+		`on { require-instance false; }`: false,
+		`off;`:                           false,
+		`off { require-instance true; }`: true,
+		`id;`:                            false,
+		`instance-identifier;`:           true,
 		`instance-identifier { require-instance true; }`: true,
 		`string;`: false,
 	} {

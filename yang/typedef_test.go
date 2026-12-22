@@ -1,6 +1,7 @@
 package yang_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -367,6 +368,7 @@ leaf nothing { type bare; }
 leaf union { type either; }
 leaf needed { type mine; mandatory true; }
 leaf optional { type mine; mandatory false; }
+list l { key k; leaf k { type mine; } }
 leaf-list many { type mine; }
 leaf-list many-own { type mine; units hours; default 1; default 2; }
 leaf-list zero-or-more { type mine; min-elements 0; }
@@ -383,6 +385,7 @@ leaf-list many-bare { type bare; }`)).
 		"/m:union":        {"", "none"},
 		"/m:needed":       {"seconds", "none"},
 		"/m:optional":     {"seconds", "5"},
+		"/m:l/k":          {"seconds", "none"},
 		"/m:empty-units":  {"", ""},
 		"/m:many":         {"seconds", "5"},
 		"/m:many-own":     {"hours", "1 2"},
@@ -426,4 +429,104 @@ func TestLeafListOfYang10HasNoDefault(t *testing.T) {
 	if value, ok := mustFindSchema[*yang.Leaf](t, schema, "/m:b").Default(); value != "5" || !ok {
 		t.Errorf("leaf has default %q, %v; want 5", value, ok)
 	}
+}
+
+func TestDeepTypedefsAndUnions(t *testing.T) {
+	const depth = 10000
+
+	t.Run("long typedef chain", func(t *testing.T) {
+		var b strings.Builder
+		b.WriteString("leaf a { type t0; }\n")
+		for i := range depth {
+			fmt.Fprintf(&b, "typedef t%d { type t%d; }\n", i, i+1)
+		}
+		fmt.Fprintf(&b, "typedef t%d { type uint32 { range \"1..100\"; } units ms; default 42; }\n", depth)
+
+		schema := mustCompile(t, yang.PolicyStrict, moduleText("1.1", b.String()))
+		leaf := mustFindSchema[*yang.Leaf](t, schema, "/m:a")
+		if leaf.Type().BuiltinKind() != yang.BuiltinUint32 {
+			t.Fatalf("BuiltinKind() = %v, want BuiltinUint32", leaf.Type().BuiltinKind())
+		}
+		if got := intervals(leaf.Type().Effective().Ranges()); got != "1..100" {
+			t.Errorf("Effective().Ranges() = %q, want 1..100", got)
+		}
+		if value, ok := leaf.Default(); value != "42" || !ok || leaf.Units() != "ms" {
+			t.Errorf("Default() = %q, %v and Units() = %q; want 42, true and ms", value, ok, leaf.Units())
+		}
+		count := 0
+		for level := leaf.Type(); level != nil; level = level.DerivedFrom() {
+			count++
+		}
+		if want := depth + 2; count != want {
+			t.Errorf("derivation depth = %d, want %d", count, want)
+		}
+	})
+
+	t.Run("long union typedef chain", func(t *testing.T) {
+		var b strings.Builder
+		b.WriteString("leaf a { type u0; }\n")
+		for i := range depth {
+			fmt.Fprintf(&b, "typedef u%d { type union { type u%d; } }\n", i, i+1)
+		}
+		fmt.Fprintf(&b, "typedef u%d { type int8; }\n", depth)
+
+		schema := mustCompile(t, yang.PolicyStrict, moduleText("1.1", b.String()))
+		typ := leafType(t, schema, "/m:a")
+		if typ.BuiltinKind() != yang.BuiltinUnion {
+			t.Fatalf("BuiltinKind() = %v, want BuiltinUnion", typ.BuiltinKind())
+		}
+		cur := typ
+		for range depth {
+			members := slices.Collect(cur.Effective().UnionMembers())
+			if len(members) != 1 {
+				t.Fatalf("expected 1 union member, got %d", len(members))
+			}
+			cur = members[0]
+		}
+		if cur.BuiltinKind() != yang.BuiltinInt8 {
+			t.Errorf("innermost member kind = %v, want BuiltinInt8", cur.BuiltinKind())
+		}
+	})
+
+	t.Run("long circular typedef chain", func(t *testing.T) {
+		var b strings.Builder
+		for i := range depth {
+			fmt.Fprintf(&b, "typedef c%d { type c%d; }\n", i, (i+1)%depth)
+		}
+		schema, diags := compileText(t, yang.PolicyStrict, moduleText("1.1", b.String()))
+		if schema != nil {
+			t.Fatal("expected compilation error for circular typedef chain")
+		}
+		if len(diags) != 1 || diags[0].Code != yang.CodeSyntaxError {
+			t.Errorf("diagnostics = %+v, want one syntax_error", diags)
+		}
+	})
+
+	t.Run("deeply nested inline union", func(t *testing.T) {
+		nested := func(levels int) string {
+			var b strings.Builder
+			b.WriteString("leaf a { ")
+			for range levels {
+				b.WriteString("type union { ")
+			}
+			b.WriteString("type int8;")
+			for range levels {
+				b.WriteString(" }")
+			}
+			b.WriteString(" }")
+			return moduleText("1.1", b.String())
+		}
+
+		// Within the 1000-level statement nesting limit (module + leaf + 990 unions + inner type = 993).
+		schema := mustCompile(t, yang.PolicyStrict, nested(990))
+		if got := leafType(t, schema, "/m:a").BuiltinKind(); got != yang.BuiltinUnion {
+			t.Errorf("BuiltinKind() = %v, want BuiltinUnion", got)
+		}
+
+		// Beyond the 1000-level statement nesting limit.
+		schema, diags := compileText(t, yang.PolicyStrict, nested(1005))
+		if schema != nil || len(diags) != 1 || diags[0].Code != yang.CodeSyntaxError {
+			t.Errorf("beyond nesting limit: schema = %v, diags = %+v; want nil schema and one syntax_error", schema, diags)
+		}
+	})
 }
