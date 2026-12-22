@@ -15,10 +15,8 @@ func tree(schema *yang.Schema) string {
 	var visit func(yang.Node)
 	visit = func(n yang.Node) {
 		paths = append(paths, n.SchemaPath())
-		if parent, ok := n.(yang.BranchNode); ok {
-			for child := range parent.SchemaChildren() {
-				visit(child)
-			}
+		for _, child := range childrenOf(n) {
+			visit(child)
 		}
 	}
 	for n := range schema.SchemaChildren() {
@@ -708,13 +706,6 @@ container c;`)).
 	checkFindings(t, `rpc r { input { uses g; } } grouping g { leaf a { type none; } }`, "unknown_type type 56")
 	// Whoever uses a grouping can complete it.
 	checkFindings(t, `grouping a { list l { key k; leaf x { type string; } } } grouping b { uses a { augment l { leaf k { type string; } } } }`)
-}
-
-// The nodes of actions and notifications are not compiled yet, but a refine or
-// augment may name them.
-func TestRefineInsideOperation(t *testing.T) {
-	checkFindings(t, `grouping g { container c { action a { input { leaf b { type string; } } } } notification n { leaf d { type string; } } }
-container u { uses g { refine c/a/input/b { mandatory true; } augment n { leaf e { type string; } } } }`)
 }
 
 // The using module has other definitions with the same names.

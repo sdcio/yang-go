@@ -16,10 +16,8 @@ import (
 // reported. The order of the diagnostics depends only on set and opts. The file
 // system is used by one goroutine at a time.
 //
-// The grammar of every statement is checked, typedefs and identities are resolved
-// and groupings are expanded, but only data nodes, choices and cases become nodes.
-// Nothing is added by rpc, action or notification or by an augment of them, and
-// deviations are not applied.
+// The grammar of every statement is checked, typedefs and identities are resolved,
+// groupings are expanded and augments are applied, but deviations are not.
 func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c := compiler{
 		set:        set,
@@ -98,7 +96,7 @@ type nodeRecords struct {
 	refined    map[nodeName]origin // properties that a refine replaces, by keyword
 	added      map[Node][]origin   // the must and if-feature statements that refines add
 	incomplete map[place]bool      // places that lack any number of children because of errors
-	absent     map[childName]bool  // children that have errors, and RPCs, actions and notifications, which do not become nodes yet
+	absent     map[childName]bool  // children that have errors
 }
 
 // nodeName is the name of a property of a node.

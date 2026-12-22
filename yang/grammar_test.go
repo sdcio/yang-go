@@ -97,7 +97,7 @@ func TestSubstatementRules(t *testing.T) {
 		{"typedef without type", `typedef t;`, "typedef 2:1", "typedef 2:1"},
 		{"leaf-list without type", `leaf-list a { units "a"; }`, "leaf-list 2:1", "leaf-list 2:1"},
 		{"input with an unknown node", `rpc r { input { leef a; } }`, "leef 2:17", "leef 2:17"},
-		{"two inputs", `rpc r { input { uses g; } input { uses g; } }`, "input 2:27", "input 2:27"},
+		{"two inputs", `grouping g; rpc r { input { uses g; } input { uses g; } }`, "input 2:39", "input 2:39"},
 		{"mixed type restrictions", `leaf a { type string { length 1; range 1; } }`, "range 2:34", "range 2:34"},
 		{"pattern with enum", `leaf a { type string { enum a; pattern a; } }`, "pattern 2:32", "pattern 2:32"},
 		{"import after a definition", `container c; import o { prefix o; }`, "import 2:14", "import 2:14"},
@@ -347,7 +347,7 @@ func TestVerifiedErrata(t *testing.T) {
 		"5489 properties inside deviate delete": `deviation "/m:c/m:l" { deviate delete { units "s"; must "a"; unique "b"; default "c"; } }`,
 		// when is valid on each of these.
 		"4794 when in augment":        `rpc r; augment "/m:r/m:input" { when "a"; leaf a { type string; } }`,
-		"5807 when in uses":           `rpc r { input { uses g { when "a"; } } }`,
+		"5807 when in uses":           `grouping g; rpc r { input { uses g { when "a"; } } }`,
 		"5807 when in choice or case": `notification n { choice c { when "a"; case d { when "b"; } } }`,
 	} {
 		for modeName, mode := range policyModes {

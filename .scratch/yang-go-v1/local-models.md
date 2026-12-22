@@ -22,7 +22,7 @@ Where the model sets are on this machine (checked 2026-12-22). Treat them all as
 
 ## Known model faults
 
-Faults in the models themselves, found by an earlier throwaway scan of the Juniper, Arista EOS, SR OS and SR Linux files above. yang-go reports the missing key leaves. It does not report the others yet, because it does not compile RPC content. Once it does, they are errors under both policies.
+Faults in the models themselves, found by an earlier throwaway scan of the Juniper, Arista EOS, SR OS and SR Linux files above. yang-go reports all of them as errors under both policies.
 
 | Fault | Count | Example | Code |
 |---|---|---|---|
@@ -33,6 +33,7 @@ Faults in the models themselves, found by an earlier throwaway scan of the Junip
 
 - The four examples were confirmed in the source files. The counts were not recounted from the models: they are tallies of the scan's saved output.
 - The scan looked at one file at a time and expanded only groupings defined in that file, so faults that need several files are not included.
+- Compiling `junos-es` of 17.3R1 gives 8 of these errors: 4 RPCs with a name in use (`clear.yang` 2, `request.yang`, `show-security.yang`), 2 choices with a node of the same name (`clear.yang`, `show-r2cp.yang`) and 2 nodes in different cases (`show-security.yang`). `junos` of 24.2R1.17 has none.
 - No module in those three EOS releases uses the groupings with the missing key leaves, so these errors appear only because yang-go also checks unused groupings. It reports all 6.
 
 ### Reported by yang-go
@@ -47,6 +48,7 @@ Found by compiling one release of each vendor as a full set, plus Arista 4.21.0F
 
 - Arista 4.31.1F also does not ship `iana-if-type`, `ietf-inet-types`, `ietf-interfaces`, `ietf-netconf`, `ietf-yang-metadata` and `ietf-yang-types`, which its modules import. A Schema Set has to add them from the standard tree as Import-Only Modules.
 - Faults that only `Tolerant` accepts: 92 lists without data nodes in Juniper 24.2R1.17 (`junos`, without the `*-with-extensions` copies), 8 augments without nodes in Arista 4.31.1F, and substatements that the grammar does not allow in their kind of `deviate` (`MisplacedDeviateSubstatement`). Of these, 24 are a `type` in `deviate add` or `deviate delete` in 6 Arista releases (4.22.0F to 4.23.1F, 4 in each), such as `EOS-4.22.0F/release/openconfig/models/bgp/arista-bgp-deviations.yang:564`. The other 7, 4 `type` and 3 `mandatory`, are in the `sdcio-deviations` files bundled with Arista 4.33.0F.
+- `arista-rpc-netconf` of Arista 4.31.1F augments `edit-config` and `get-config` of `ietf-netconf`. Both augments are `UnappliedAugment` if `ietf-netconf` is an Import-Only Module, so a Schema Set should implement it.
 - Patterns: 446 different ones in SR Linux, SR OS 23.10, Arista (all EOS releases in the clone, and 4.33.0F), Juniper and the standard tree. All are valid XSD, so `PatternLenient` is not reported for any. 53 of them, in 948 statements of OpenConfig, SR Linux and SR OS modules, start with `^` or end with `$`, which XSD takes literally. Where the author meant anchors, as in most of them, the pattern rejects the intended values under both policies.
 - Warnings under both policies: 10 patterns with the undefined escape `\*` in the same Juniper 24.2R1.17 set.
 - SR OS 25.7.R1 without `nokia-combined` compiles without errors under both policies when only the newest revision of each module is implemented. Its submodules include each other in circles (251 includes in 95 files close one), which YANG 1.1 allows.

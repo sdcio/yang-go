@@ -17,6 +17,11 @@ const (
 	KindCase
 	KindAnyData
 	KindAnyXML
+	KindRPC
+	KindAction
+	KindInput
+	KindOutput
+	KindNotification
 )
 
 // Status is the life cycle state that a definition declares for itself.
@@ -38,21 +43,23 @@ type Node interface {
 	Namespace() string
 	Module() *Module
 	Parent() Node          // schema parent; nil at top level
-	DataParent() Node      // nearest ancestor in the Data View; nil if there is none
+	DataParent() Node      // nearest ancestor that is a data node; nil if there is none
 	QualifiedName() string // RFC 7951 "<module>:<name>"
-	DataPath() string      // path for FindDataPath; empty for a choice or case
+	DataPath() string      // path for FindDataPath; empty for a node that it does not find
 	SchemaPath() string    // path for FindSchemaPath
 	Description() string   // empty if there is none
 	Reference() string     // empty if there is none
 	Status() Status        // as declared by the node itself, not its ancestors
-	Config() bool          // false for state data
+	Config() bool          // false for state data, and for RPCs, actions, notifications and all nodes in them
 	Location() Location
 	Provenance() Provenance
 }
 
 // BranchNode is a Node that can have children. The Schema View has every
-// child, including choices and cases. The Data View has data nodes only: it
-// replaces each choice, at any depth, by the data nodes inside its cases.
+// child, including choices, cases, RPCs, actions and notifications. The Data View
+// has data nodes only: it replaces each choice, at any depth, by the data nodes
+// inside its cases. An Input, Output or Notification has a Data View of its own
+// nodes, which are not part of that of the schema.
 //
 // Children are in declaration order, followed by those that augments add; their
 // order does not depend on that of the schema set. Lookup by namespace and name is exact and
@@ -111,6 +118,11 @@ func (n *node) DataPath() string {
 	if !n.inDataView() {
 		return ""
 	}
+	for at := n.parent; at != nil; at = at.Parent() {
+		if at.sealedNode().startsOperation() {
+			return ""
+		}
+	}
 	return n.pathBelow(n.DataParent(), Node.DataPath)
 }
 
@@ -128,8 +140,24 @@ func (n *node) pathBelow(parent Node, path func(Node) string) string {
 	}
 }
 
-// inDataView is false for nodes that never occur in instance data.
-func (n *node) inDataView() bool { return n.kind != KindChoice && n.kind != KindCase }
+// inDataView is false for nodes that the Data View leaves out by their kind.
+func (n *node) inDataView() bool {
+	switch n.kind {
+	case KindChoice, KindCase, KindRPC, KindAction, KindInput, KindOutput, KindNotification:
+		return false
+	}
+	return true
+}
+
+// inParentScope reports whether the names of the nodes inside n must differ from
+// those around it. Then n does not occur in instance data, but those nodes do.
+func (n *node) inParentScope() bool { return n.kind == KindChoice || n.kind == KindCase }
+
+// startsOperation reports whether n and the nodes in it are apart from the data
+// that a server holds.
+func (n *node) startsOperation() bool {
+	return n.kind == KindRPC || n.kind == KindAction || n.kind == KindNotification
+}
 
 // branch holds the children of a node, or the top level of a schema, in both
 // views.
@@ -139,6 +167,31 @@ type branch struct {
 }
 
 func (b *branch) sealedBranch() *branch { return b }
+
+// branchOf returns what holds the children of n, for an RPC or action its input
+// and output. It is nil if n cannot have children.
+func branchOf(n Node) *branch {
+	switch n := n.(type) {
+	case BranchNode:
+		return n.sealedBranch()
+	case *RPC:
+		return &n.parts
+	case *Action:
+		return &n.parts
+	}
+	return nil
+}
+
+// ofType returns those of nodes that have the type N.
+func ofType[N Node](nodes []Node) iter.Seq[N] {
+	return func(yield func(N) bool) {
+		for _, n := range nodes {
+			if typed, ok := n.(N); ok && !yield(typed) {
+				return
+			}
+		}
+	}
+}
 
 func (b *branch) DataChildren() iter.Seq[Node]             { return slices.Values(b.data.nodes) }
 func (b *branch) DataChild(namespace, local string) Node   { return b.data.get(namespace, local) }

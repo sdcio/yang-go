@@ -3,6 +3,7 @@ package yang
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/sdcio/yang-go/internal/syntax"
 )
@@ -48,8 +49,8 @@ func (c *compiler) refine(st *syntax.Statement, nodes []Node, parent Node) {
 		}
 		if kinds != nil && !slices.Contains(kinds, target.Kind()) ||
 			target.Kind() == KindLeafList && sub.Keyword == "default" && c.unit.file.version == syntax.Version1 {
-			c.rejectStatement(sub, fmt.Sprintf("statement %q cannot refine %q, which is a %s in YANG %s",
-				sub.Keyword, target.Name(), keywordOf(target), c.unit.file.version))
+			c.rejectStatement(sub, fmt.Sprintf("statement %q cannot refine %q, which is %s in YANG %s",
+				sub.Keyword, target.Name(), kindOf(target), c.unit.file.version))
 			continue
 		}
 		c.refineProperty(sub, target, !first[sub.Keyword])
@@ -128,14 +129,24 @@ func entriesOf(n Node) *entries {
 	return &n.(*LeafList).entries
 }
 
-// keywordOf returns the statement that defines nodes such as n.
-func keywordOf(n Node) string {
-	for keyword, kind := range nodeKinds {
-		if kind == n.Kind() {
-			return keyword
-		}
+// kindOf returns the kind of n for a message, such as "a container".
+func kindOf(n Node) string {
+	switch n.Kind() {
+	case KindInput:
+		return "an input"
+	case KindOutput:
+		return "an output"
 	}
-	return "node" // not reached: every node that is built has a keyword
+	for keyword, kind := range nodeKinds {
+		if kind != n.Kind() {
+			continue
+		}
+		if strings.HasPrefix(keyword, "a") || keyword == "rpc" {
+			return "an " + keyword
+		}
+		return "a " + keyword
+	}
+	return "a node" // not reached: every node that is built has a keyword
 }
 
 // augmentUses applies the augments of a uses statement to the nodes that it
@@ -166,15 +177,15 @@ func (c *compiler) augment(st *syntax.Statement, target, base Node) (nodes []Nod
 		}) {
 			return nil, false // reported as empty; it has no effect
 		}
-		c.rejectArgument(st, fmt.Sprintf("%q cannot have child nodes, because it is a %s", target.Name(), keywordOf(target)))
+		c.rejectArgument(st, fmt.Sprintf("%q cannot have child nodes, because it is %s", target.Name(), kindOf(target)))
 		c.incomplete[placeOf(target, nil)] = true
 		return nil, false
 	}
 	choice, isChoice := target.(*Choice)
 	for _, sub := range st.Subs {
-		if !c.canAdd(sub.Keyword, isChoice) {
-			c.rejectStatement(sub, fmt.Sprintf("statement %q cannot be added to %q, which is a %s in YANG %s",
-				sub.Keyword, target.Name(), keywordOf(target), c.unit.file.version))
+		if !c.canAdd(sub.Keyword, target.Kind()) {
+			c.rejectStatement(sub, fmt.Sprintf("statement %q cannot be added to %q, which is %s in YANG %s",
+				sub.Keyword, target.Name(), kindOf(target), c.unit.file.version))
 			c.incomplete[placeOf(target, nil)] = true
 			return nil, false
 		}
@@ -197,13 +208,17 @@ func (c *compiler) augment(st *syntax.Statement, target, base Node) (nodes []Nod
 
 // canAdd reports whether an augment with the given substatement suits its target.
 // A choice takes cases and what stands for one (RFC 6020 §7.9.2, RFC 7950
-// §7.9.2); other nodes take anything else.
-func (c *compiler) canAdd(keyword string, toChoice bool) bool {
+// §7.9.2); other nodes take anything else, but only a container or list takes an
+// action or notification (RFC 7950 §7.17).
+func (c *compiler) canAdd(keyword string, target NodeKind) bool {
+	toChoice := target == KindChoice
 	switch keyword {
 	case "case":
 		return toChoice
-	case "uses", "action", "notification":
+	case "uses":
 		return !toChoice
+	case "action", "notification":
+		return target == KindContainer || target == KindList
 	case "choice":
 		return !toChoice || c.unit.file.version != syntax.Version1
 	}

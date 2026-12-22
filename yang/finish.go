@@ -15,12 +15,12 @@ func (c *compiler) finish() {
 	for _, d := range c.drafts {
 		if d.conformance == ConformanceImportOnly {
 			c.checkNames(d.top.schema.nodes, names{})
-			c.finishBranch(&d.top, true, nil)
+			c.finishBranch(&d.top, configuration)
 			d.top = branch{} // checked, but not part of the schema
 			continue
 		}
 		c.checkNames(d.top.schema.nodes, topNames)
-		c.finishBranch(&d.top, true, nil)
+		c.finishBranch(&d.top, configuration)
 		top = append(top, d.top.schema.nodes...)
 	}
 	c.schema.schema = newChildren(top)
@@ -54,8 +54,9 @@ func (c *compiler) indexModules() (modules []*Module, byName, byNamespace map[st
 	return modules, byName, byNamespace
 }
 
-// dataView replaces the choices and cases in schema, whose own Data View is
-// complete, by their data nodes.
+// dataView returns the data nodes in schema. It replaces each choice and case,
+// whose own Data View is complete, by the nodes inside, and leaves out RPCs,
+// actions and notifications.
 func dataView(schema children) children {
 	flat := true
 	var nodes []Node
@@ -65,7 +66,9 @@ func dataView(schema children) children {
 			continue
 		}
 		flat = false
-		nodes = append(nodes, n.(BranchNode).sealedBranch().data.nodes...)
+		if n.sealedNode().inParentScope() {
+			nodes = append(nodes, branchOf(n).data.nodes...)
+		}
 	}
 	if flat {
 		return schema
@@ -73,30 +76,46 @@ func dataView(schema children) children {
 	return newChildren(nodes)
 }
 
-// finishBranch completes the nodes below b. They inherit config. state is the
-// expansion with the statement that makes config false, if it is.
-func (c *compiler) finishBranch(b *branch, config bool, state *expansion) {
+// inheritedConfig is what nodes inherit for their config property.
+type inheritedConfig struct {
+	config  bool
+	state   *expansion // with the statement that makes config false, if one does
+	ignored bool       // config statements have no meaning here
+}
+
+var (
+	configuration = inheritedConfig{config: true}
+	// inOperation holds for RPCs, actions, notifications and all nodes in them,
+	// which are never part of a datastore. A config statement there is ignored
+	// (RFC 6020 §7.13.2, §7.13.3, §7.14; RFC 7950 §7.14.2, §7.14.3, §7.16).
+	inOperation = inheritedConfig{ignored: true}
+)
+
+// finishBranch completes the nodes below b.
+func (c *compiler) finishBranch(b *branch, inherited inheritedConfig) {
 	b.schema = newChildren(b.schema.nodes)
 	for _, child := range b.schema.nodes {
 		n := child.sealedNode()
-		n.config = config
-		below := state
-		if property := c.property(child, "config"); property.statement != nil {
-			n.config = property.statement.Arg == "true"
-			if n.config && !config {
+		below := inherited
+		if n.startsOperation() {
+			below = inOperation
+		} else if property := c.property(child, "config"); property.statement != nil && !inherited.ignored {
+			below.config = property.statement.Arg == "true"
+			if below.config && !inherited.config {
 				c.expansion = property.expansion
 				c.reportWithin(diagnosticAt(CodeSyntaxError, Location(property.statement.ArgPos), "config",
-					"a node below state data cannot be configuration"), commonExpansion(property.expansion, state))
+					"a node below state data cannot be configuration"), commonExpansion(property.expansion, inherited.state))
 			}
-			if !n.config && config {
-				below = property.expansion
+			if !below.config && inherited.config {
+				below.state = property.expansion
 			}
 		}
-		if parent, ok := child.(BranchNode); ok {
-			if n.inDataView() {
-				c.checkNames(parent.sealedBranch().schema.nodes, names{})
+		n.config = below.config
+		if inside := branchOf(child); inside != nil {
+			if !n.inParentScope() {
+				c.checkNames(inside.schema.nodes, names{})
 			}
-			c.finishBranch(parent.sealedBranch(), n.config, below)
+			c.finishBranch(inside, below)
 		}
 		switch n := child.(type) {
 		case *List:
@@ -246,8 +265,7 @@ func (c *compiler) rejectArgument(st *syntax.Statement, message string) {
 // findDescendant follows path, a descendant schema node identifier in the
 // argument of at, from the nodes in children, which are below parent and part of
 // module; parent is nil at the top level. The node is nil if the path does not
-// lead to one. known is false if the reason can be another error, or a node that
-// is not compiled yet. A prefix that is not declared is reported here.
+// lead to one. known is false if the reason can be another error. A prefix that is not declared is reported here.
 //
 // The prefix of the file's own module stands for module, because that is where
 // the nodes of a grouping belong once it is expanded.
@@ -265,11 +283,11 @@ func (c *compiler) findDescendant(at origin, module *Module, parent Node, below 
 			}
 		}
 		if n != nil {
-			branch, ok := n.(BranchNode)
-			if !ok {
+			inside := branchOf(n)
+			if inside == nil {
 				return nil, !c.incomplete[placeOf(n, nil)]
 			}
-			parent, below = n, &branch.sealedBranch().schema
+			parent, below = n, &inside.schema
 			below.addIndex()
 		}
 		if n = below.get(owner.namespace, name); n == nil {
@@ -280,7 +298,7 @@ func (c *compiler) findDescendant(at origin, module *Module, parent Node, below 
 }
 
 // mayLack reports whether the reason that p has no child with the given name can
-// be an error, or that the child is not compiled yet.
+// be an error.
 func (c *compiler) mayLack(p place, name string) bool {
 	return c.incomplete[p] || c.absent[childName{p, name}]
 }
