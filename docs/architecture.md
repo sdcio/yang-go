@@ -104,7 +104,7 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 - **`Tolerant` only, `Warning`:** `DeviateNotSupportedRetained` (RFC 7950 §7.20.3) keeps nodes annotated `DeviatedNotSupported`. `Strict` removes them and emits no diagnostic, because `deviate not-supported` is valid YANG.
 - **Always `Warning`:** `XPathFunctionRequiresYang11`.
 - **Always `Info`:** `CanonicalStatementOrder`, `RevisionStatementOrder`, `KeyLeafHasDefault`, `XPathUnprefixedAtRoot`.
-- **Always `Error`:** fatal parse errors, missing imported module, unknown type/identity, `DuplicateChildName`, `InvalidDefault`, identity/leafref cycles, and any failure whose structure would have to be guessed.
+- **Always `Error`:** unreadable module files, fatal parse errors, missing imported module, unknown type/identity, `DuplicateChildName`, `InvalidDefault`, identity/leafref cycles, and any failure whose structure would have to be guessed.
 
 ## 6. Performance Budgets and Memory Layout
 

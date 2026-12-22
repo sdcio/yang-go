@@ -8,9 +8,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] A module with a container and a leaf compiles, and the leaf is found by its RFC 7951 path
-- [ ] Found nodes report their name, namespace, module, parent, qualified name and location
-- [ ] A syntax error returns a nil schema and a `SyntaxError` diagnostic with file, 1-based line and column; columns count Unicode code points
-- [ ] Both policy modes are accepted; `Strict` is the zero value
-- [ ] Tests use only the compilation seam and the public API
-- [ ] The Go module requires Go 1.23 or newer, uses no CGO, and the library writes no logs
+- [x] A module with a container and a leaf compiles, and the leaf is found by its RFC 7951 path
+- [x] Found nodes report their name, namespace, module, parent, qualified name and location
+- [x] A syntax error returns a nil schema and a `SyntaxError` diagnostic with file, 1-based line and column; columns count Unicode code points
+- [x] Both policy modes are accepted; `Strict` is the zero value
+- [x] Tests use only the compilation seam and the public API
+- [x] The Go module requires Go 1.23 or newer, uses no CGO, and the library writes no logs

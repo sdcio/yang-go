@@ -133,6 +133,7 @@ const (
 	CodeLeafrefCycle
 	CodeInvalidDefault
 	CodeInvalidRequireInstance
+	CodeUnreadableFile // a listed module file cannot be read
 )
 
 type Location struct {
