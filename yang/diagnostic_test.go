@@ -148,6 +148,7 @@ func TestDiagnosticCodeStrings(t *testing.T) {
 		yang.CodeSubmoduleCircularInclude:     "submodule_circular_include",
 		yang.CodeOrphanSubmodule:              "orphan_submodule",
 		yang.CodeDuplicateModuleNamespace:     "duplicate_module_namespace",
+		yang.CodePatternLenient:               "pattern_lenient",
 		yang.CodeTypedefInUnincludedSubmodule: "typedef_in_unincluded_submodule",
 		yang.CodeMissingImport:                "missing_import",
 		yang.CodeYang10UnknownStringEscape:    "yang10_unknown_string_escape",

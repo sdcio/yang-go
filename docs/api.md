@@ -111,7 +111,7 @@ const (
 	CodeUnresolvedLeafref
 	CodeLeafrefDerefInPath
 	CodeRequireInstanceOnDerivedType
-	CodePatternLenient
+	CodePatternLenient // a pattern that is corrected or, if that does not help, not applied
 	CodeUnappliedAugment
 	CodeAugmentMandatoryCrossModule
 	CodeXPathNonStandardFunction
@@ -476,7 +476,7 @@ func (t *Type) DerivedFrom() *Type    // next level up; nil at builtin root
 func (t *Type) Effective() *Type      // precomputed merged restrictions (and leafref-resolved)
 func (t *Type) Ranges() iter.Seq[Range]  // empty if unrestricted
 func (t *Type) Lengths() iter.Seq[Range] // empty if unrestricted
-func (t *Type) Patterns() iter.Seq[*Pattern]
+func (t *Type) Patterns() iter.Seq[*Pattern] // in an Effective Type those of all levels
 func (t *Type) Enums() iter.Seq[*EnumValue]
 func (t *Type) Bits() iter.Seq[*BitValue]
 func (t *Type) FractionDigits() uint8
@@ -580,15 +580,16 @@ type LeafrefPredicate struct {
 }
 
 type Pattern struct {
-	Raw          string
-	RE2          string
-	Regexp       *regexp.Regexp
+	Raw          string         // as written
+	RE2          string         // anchored translation; empty if not Active
+	Regexp       *regexp.Regexp // RE2 compiled; nil if not Active
 	InvertMatch  bool
-	Active       bool
+	Active       bool // false if Raw cannot be used (CodePatternLenient)
 	ErrorMessage string
 	ErrorAppTag  string
 }
 
+// MatchString honours InvertMatch. It returns true if the pattern is not Active.
 func (p *Pattern) MatchString(s string) bool
 
 type WhenExpr struct {

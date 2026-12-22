@@ -25,6 +25,7 @@ const (
 	CodeSubmoduleCircularInclude                               // YANG 1.0 only; each submodule is still compiled once
 	CodeOrphanSubmodule                                        // a submodule that its module does not include; it is skipped
 	CodeTypedefInUnincludedSubmodule                           // YANG 1.0 only; the typedef is used
+	CodePatternLenient                                         // a pattern that is corrected or, if that does not help, not applied
 	CodeDuplicateModuleNamespace                               // all modules are compiled
 	CodeEmptyList                                              // a list without data nodes
 	CodeEmptyAugment                                           // an augment that adds no nodes
@@ -60,6 +61,8 @@ func (c DiagnosticCode) String() string {
 		return "orphan_submodule"
 	case CodeTypedefInUnincludedSubmodule:
 		return "typedef_in_unincluded_submodule"
+	case CodePatternLenient:
+		return "pattern_lenient"
 	case CodeDuplicateModuleNamespace:
 		return "duplicate_module_namespace"
 	case CodeMissingImport:
@@ -101,7 +104,7 @@ func (c DiagnosticCode) String() string {
 func (c DiagnosticCode) severity(mode PolicyMode) Severity {
 	switch c {
 	case CodeDuplicateImplementedRevision, CodeSubmoduleCircularInclude, CodeOrphanSubmodule,
-		CodeTypedefInUnincludedSubmodule, CodeDuplicateModuleNamespace, CodeEmptyList, CodeEmptyAugment, CodeEmptyInputOutput,
+		CodeTypedefInUnincludedSubmodule, CodePatternLenient, CodeDuplicateModuleNamespace, CodeEmptyList, CodeEmptyAugment, CodeEmptyInputOutput,
 		CodeRefineWithoutBlock, CodeMisplacedDeviateSubstatement:
 		if mode == PolicyTolerant {
 			return SeverityWarning
