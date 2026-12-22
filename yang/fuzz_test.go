@@ -52,6 +52,12 @@ func FuzzCompile(f *testing.F) {
 				module("s", version, `usse g; inclde m; yang-version "1.1" + x; list l { key "a b; leaf a x; }`), "", options)
 		}
 	}
+	for i, e := range []string{
+		`(a | s:b)[1]/c[position() = last()]//@*`, `current()/../a and not(deref(.)/x:b) or -1.5 * * div 2`, `$v[processing-instruction('p')] | /`, `child::a[text( )`,
+	} {
+		f.Add(module("m", "1.1", `import s { prefix s; } choice c { when "`+e+`"; case d { when '`+e+`'; } } uses s:g { when "a" + "`+e+`"; refine a { must "`+e+`"; } }`),
+			module("s", "1.1", `grouping g { leaf a { type string; when "`+e+`"; must "a\n `+e+`"; } } rpc r { input { must "`+e+`"; } }`), "", uint8(i<<1|1))
+	}
 	for _, set := range codeFixtures {
 		texts := []string{"", "", ""}
 		for i, path := range slices.Sorted(maps.Keys(set.files)) {
@@ -97,6 +103,12 @@ func FuzzCompile(f *testing.F) {
 			for _, n := range descendants(schema) {
 				_, _ = schema.FindSchemaPath(n.SchemaPath())
 				_, _ = schema.FindDataPath(n.DataPath())
+				for when := range n.When() {
+					_ = show(when.Expr)
+				}
+				for must := range n.Must() {
+					_ = show(must.Expr)
+				}
 				switch n := n.(type) {
 				case *yang.Leaf:
 					checkType(t, n.Type(), seen)

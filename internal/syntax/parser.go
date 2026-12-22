@@ -184,6 +184,7 @@ func (p *parser) parseStatement(parent *Statement) (st *Statement, unbalanced *F
 			return p.recover(parent, st, err)
 		}
 		st.HasArg = true
+		st.setVerbatim(p.src[st.ArgPos.ByteStart:st.ArgPos.ByteEnd])
 		if p.atComment() {
 			cut = p.failAt(p.span(2), st.Keyword, commentInString)
 		}

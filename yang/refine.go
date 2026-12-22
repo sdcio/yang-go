@@ -168,6 +168,7 @@ func (c *compiler) augment(st *syntax.Statement, target, base Node) (nodes []Nod
 		if !slices.ContainsFunc(st.Subs, func(sub *syntax.Statement) bool {
 			return sub.Keyword == "uses" || slices.Contains(childKeywords, sub.Keyword)
 		}) {
+			c.checkConditions(st)
 			return nil, false // reported as empty; it has no effect
 		}
 		c.rejectArgument(st, fmt.Sprintf("%q cannot have child nodes, because it is %s", target.Name(), kindOf(target)))
@@ -194,6 +195,9 @@ func (c *compiler) augment(st *syntax.Statement, target, base Node) (nodes []Nod
 		nodes = c.buildNodes(st, target)
 	}
 	c.addConditions(st, nodes)
+	if len(nodes) == 0 {
+		c.checkConditions(st)
+	}
 	parent.sealedBranch().schema.add(nodes)
 	return nodes, true
 }

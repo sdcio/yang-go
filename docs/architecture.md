@@ -52,11 +52,11 @@ Compilation runs over the entire Schema Set in nine ordered passes:
 - `build` turns the data definitions, RPCs, actions and notifications of modules and submodules into nodes, compiling their types, and expands each `uses` on the way (pass 5). Every expansion makes new nodes from the statements of the grouping; only their types are shared.
 - `applyAugments` adds the nodes of the top-level augments of implemented modules (pass 6), before anything looks up or inherits from a finished tree.
 - `applyDeviations` applies the deviations of implemented modules (pass 7), so `finish` sees only what they leave.
-- `finish` checks names, inherits `config`, resolves keys, `unique` and default cases, and builds the views and module indexes (part of passes 8 and 9).
+- `finish` checks names, inherits `config`, resolves keys, `unique` and default cases, compiles the `when` and `must` expressions of the finished nodes (`compileExpressions`), and builds the views and module indexes (part of passes 8 and 9).
 - `checkAugments` reports the augments that add mandatory nodes to other modules, once `config` is known (part of pass 8).
 - `checkUnusedGroupings` compiles the groupings that no node came from, only to report what is wrong with them.
 
-Pass 3 (`if-feature`), the conditions on an `augment` or `uses`, and the remaining post-checks in pass 8 (`leafref`, `when`/`must`, `default`, `require-instance`) are missing.
+Pass 3 (`if-feature`), the `if-feature` conditions on an `augment` or `uses`, and the remaining post-checks in pass 8 (`leafref`, `default`, `require-instance`) are missing.
 
 Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node (§4.5). 5517 and 6570 concern XPath evaluation and module revision comparison, which the compiler does not do.
 
@@ -72,7 +72,7 @@ Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node 
 - **Groupings:** names are found like those of typedefs. A YANG 1.0 file sees only its own groupings and those of the submodules that it includes itself (RFC 6020 §5.1, §7.2.2). A grouping that repeats the name of one in the same or a higher scope is a `SyntaxError` (§5.5, §6.2.1 in both RFCs).
 - **Expanded nodes** belong to the module with the outermost `uses`, and so do the nodes that an `augment` inside a `uses` adds (RFC 7950 §7.13). In the names of nodes, such as in `key`, `unique`, `refine` and `augment`, the prefix of the file's own module therefore stands for that module.
 - **Inside a `uses`,** all `refine` statements are applied first, in order, and then the `augment` statements, in any order that lets one add to the nodes of another. A `refine` thus cannot name a node that an `augment` of the same `uses` adds, because that is not a node of the grouping (RFC 7950 §7.13.2).
-- **Refined `must` and `if-feature`** are checked against the kind of node and recorded during compilation. Nodes do not expose them yet, because no `must` or `if-feature` is compiled.
+- **Refined `must` and `if-feature`** are checked against the kind of node and add to those of the target. Nodes do not expose `if-feature` yet.
 - **Provenance** names the innermost grouping that defines a node and the `uses` statements that led there. A node written in an `augment` inside a `uses` belongs to what is around that `uses`.
 - **Top-level augments** are applied in the order of the lengths of their paths, because a target that another augment adds is always deeper than the target of that augment. Those of equal length follow the order of module names, then that of the statements in the module and its submodules. Added children therefore come after those of the target itself, in an order that does not depend on the Schema Set. A path finds the nodes of the implemented revision of a module, even if the import means another one.
 - **Augmented nodes** belong to the augmenting module, which `Provenance` names for them and all nodes below, also if a module augments itself. An `augment` inside a `uses` is not named there. Shorthand nodes for a choice get an implicit case of the augmenting module, whose YANG version decides what the augment can contain.
@@ -108,7 +108,17 @@ Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node 
 
 ### 4.5 Expressions and Patterns
 - `when` and `must` parse into an immutable XPath 1.0 AST (`xpath` subpackage) with QNames bound to `(namespace, prefix, local)` and function names validated against XPath 1.0 + YANG 1.1 functions. Location steps are not statically validated; expressions are never evaluated.
-- Unprefixed XPath names inherit the context node's namespace (RFC 7950 §6.4.1 / §7.21.5, errata 4794 and 5807). When the context node is the document root (undefined by RFC), fallback uses the defining/target module plus `Info` diagnostic `XPathUnprefixedAtRoot`.
+- **Prefixed names** in an expression have the module that the prefix stands for in the file of the statement. This includes the file's own prefix, also inside a grouping that another module uses; it differs from `key`, `refine` and `augment` (§4.1). A prefix that is not declared is a `SyntaxError`.
+- **Unprefixed names** have the namespace of the context node (RFC 7950 §6.4.1), also inside predicates. `*` has none. The context node (RFC 7950 §7.5.3, §7.21.5 with errata 4794 and 5807) is:
+  - for `must`, and for `when` on a data node, the node itself;
+  - for `when` on a `choice`, `case`, `uses` or `augment`, the closest data node, RPC, action or notification around the nodes concerned, which can be the target of the augment itself;
+  - in an `input` or `output`, the RPC or action, because the parameters are the children of the node that stands for the operation (§6.4.1). This holds for a `must` directly in the `input`, too.
+- **At the root,** which has no namespace, unprefixed names take that of the outermost `choice` around the statement, or else of the module with the `uses`. `XPathUnprefixedAtRoot` reports this at the first such name, once for each place where the statement is used. Unused groupings do not get it, since they can be meant for another place.
+- **`When()`** has the condition of the node itself, then those of the `uses` and `augment` statements that added it directly, the innermost first. The conditions of nodes around it are not repeated.
+- **Functions** are those of XPath 1.0 §4, `current()` and the YANG 1.1 functions of RFC 7950 §10. The version of the file with the expression decides whether the latter are reported. Each fault is reported at the first call of a function in a statement.
+- **Variables** are parsed. YANG binds none (§6.4.1), so an evaluation always fails there, but the compiler does not report it.
+- **Faults in an expression** are reported once per statement, also if it holds for many nodes or for none. The position is that of the token concerned if it is in the first string of the argument and before any escape sequence and any line whose indentation is trimmed. Otherwise it is that of the argument, and the message has the number of the character.
+- **Limits:** parentheses, predicates and calls can be nested 500 levels deep, and an expression can have 10,000 operators. More is a `SyntaxError`.
 - `pattern` statements translate eagerly to RE2 via `internal/xsd2re2`. Each compiled `*Pattern` exposes `Raw`, `RE2`, `Regexp`, `InvertMatch`, `Active`, `ErrorMessage`, `ErrorAppTag`, and `MatchString`.
 - An Effective Type has the patterns of all levels, the builtin type's first. A valid string satisfies every one of them (RFC 7950 §9.4.5).
 - The translation follows XSD 1.0 Second Edition, appendix F: the whole string has to match, `^` and `$` are ordinary characters, and `\d`, `\w` and the categories cover all of Unicode, in the version of the Go toolchain. `\i` and `\c` are the name characters of XML 1.0 Second Edition. The blocks are the 84 in the table of appendix F.1.1. Where its grammar and its text disagree, the text counts: `{` and `}` have to be escaped.
@@ -153,7 +163,7 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 | `PatternLenient` | RFC 7950 §9.4.6 | Strip `^`/`$`, also from a valid pattern; if it is invalid, also unescape `\/` and retry, else mark inactive |
 | `UnappliedAugment` | RFC 7950 §7.17 | Omit augmented nodes; keep augment record |
 | `AugmentMandatoryCrossModule` | RFC 6020 §7.15; RFC 7950 §7.17 | Keep nodes |
-| `XPathNonStandardFunction` | RFC 7950 §10 | Keep text; syntax checked only |
+| `XPathNonStandardFunction` | RFC 7950 §10 | Keep text and AST |
 | `XPathFunctionArity` | RFC 7950 §10 | Keep text and AST |
 | `SubmoduleCircularInclude` | RFC 6020 §5.1 | YANG 1.0 only: break cycle; process each submodule once |
 | `OrphanSubmodule` | RFC 7950 §5.1, §7.2.2 | Skip submodule |
@@ -199,7 +209,7 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 
 ## 6. Performance Budgets and Memory Layout
 
-- **SR Linux baseline target** (~380–470 `.yang` files, ~5 MB source): `< 1s` compile time on a modern multi-core CPU and `< 100 MB` live retained heap after `Compile()` + GC. The first measurement of SR Linux v24.3.1, 136 to 145 ms and 12.5 MB with the passes that exist so far, is in [ticket 18](../.scratch/yang-go-v1/issues/18-first-sr-linux-run.md#comments).
+- **SR Linux baseline target** (~380–470 `.yang` files, ~5 MB source): `< 1s` compile time on a modern multi-core CPU and `< 100 MB` live retained heap after `Compile()` + GC. The first measurement of SR Linux v24.3.1, 136 to 145 ms and 12.5 MB with the passes that existed then, is in [ticket 18](../.scratch/yang-go-v1/issues/18-first-sr-linux-run.md#comments).
 - **Interning & sharing:** namespace URIs, `*Type` chains, compiled `*Pattern` (`*regexp.Regexp`), and `if-feature` conditions are interned per `*Schema`. Expanded `Node`s remain distinct while sharing immutable metadata pointers.
 - **Post-freeze GC:** in default mode (AST retention off), Pass 9 drops all references to the Statement AST, temporary symbol tables, and unexpanded grouping trees.
 - **Branch child index:** deterministic slice for zero-alloc `iter.Seq[Node]` iteration; linear scan for small branches (`<= 16` children), read-only lookup map built at freeze for larger branches.

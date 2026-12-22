@@ -17,7 +17,8 @@ import (
 // system is used by one goroutine at a time.
 //
 // The grammar of every statement is checked, typedefs and identities are resolved,
-// groupings are expanded, and augments and deviations are applied.
+// groupings are expanded, augments and deviations are applied, and when and must
+// expressions are parsed.
 func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c := compiler{
 		set:        set,
@@ -35,6 +36,8 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 
 		numbers:      map[*Type]map[string]int64{},
 		joinedRanges: map[*Range][]Range{},
+
+		expressions: newExpressionCache(),
 	}
 	c.forgetNodes()
 	c.load()
@@ -78,6 +81,8 @@ type compiler struct {
 	groupings []*grouping                     // of all modules, those with a uses before what they use
 	uses      map[*syntax.Statement]*grouping // what a uses statement refers to; nil if that is not usable
 	reported  map[string]bool                 // findings inside groupings; see reportWithin
+
+	expressions expressionCache
 
 	augments []*augmentation // of all implemented modules, shallow targets first
 

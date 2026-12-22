@@ -296,6 +296,10 @@ func (c *compiler) expandUses(st *syntax.Statement, parent Node) []Node {
 		outer:    c.expansion,
 		depth:    c.expansion.level() + 1,
 	})
+	c.addConditions(st, nodes)
+	if len(nodes) == 0 {
+		c.checkConditions(st)
+	}
 	for _, sub := range st.Dropped("refine") {
 		c.refineBroken(sub, nodes, parent)
 	}
@@ -313,7 +317,6 @@ func (c *compiler) expandUses(st *syntax.Statement, parent Node) []Node {
 	if lacksAugment {
 		c.markIncomplete(nodes)
 	}
-	c.addConditions(st, nodes)
 	return nodes
 }
 
@@ -352,6 +355,7 @@ func (c *compiler) checkUnusedGroupings() {
 		top.schema.nodes = c.buildGrouping(g, nil, nil)
 		c.checkNames(top.schema.nodes, names{})
 		c.finishBranch(&top, configuration)
+		c.compileExpressions(top.schema.nodes)
 	}
 	c.expansion = nil
 }

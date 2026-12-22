@@ -16,11 +16,13 @@ func (c *compiler) finish() {
 		if d.conformance == ConformanceImportOnly {
 			c.checkNames(d.top.schema.nodes, names{})
 			c.finishBranch(&d.top, configuration)
+			c.compileExpressions(d.top.schema.nodes)
 			d.top = branch{} // checked, but not part of the schema
 			continue
 		}
 		c.checkNames(d.top.schema.nodes, topNames)
 		c.finishBranch(&d.top, configuration)
+		c.compileExpressions(d.top.schema.nodes)
 		top = append(top, d.top.schema.nodes...)
 	}
 	c.schema.schema = newChildren(top)
