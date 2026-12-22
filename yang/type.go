@@ -60,7 +60,13 @@ type Type struct {
 	typedef     *Typedef
 	derivedFrom *Type
 	effective   *Type
-	members     []*Type
+
+	ranges          []Range
+	lengths         []Range
+	names           []*assignedName // of an enumeration or bits type
+	members         []*Type
+	fractionDigits  uint8
+	requireInstance bool
 }
 
 // BuiltinKind returns the builtin type at the end of the derivation, whatever
@@ -77,6 +83,45 @@ func (t *Type) DerivedFrom() *Type { return t.derivedFrom }
 // Effective returns the builtin type with the restrictions of all levels merged.
 // The result has no typedef and is its own Effective Type.
 func (t *Type) Effective() *Type { return t.effective }
+
+// Ranges returns the intervals that a number must be in, in ascending order. It
+// is empty at a level without a range statement, and in an Effective Type if no
+// level has one: all values of the builtin type are then valid.
+func (t *Type) Ranges() iter.Seq[Range] { return slices.Values(t.ranges) }
+
+// Lengths is Ranges for the length of a string or binary value.
+func (t *Type) Lengths() iter.Seq[Range] { return slices.Values(t.lengths) }
+
+// FractionDigits returns zero except for a decimal64 type, at the level that
+// names the builtin type and in the Effective Type.
+func (t *Type) FractionDigits() uint8 { return t.fractionDigits }
+
+// Enums returns the enums written at this level, in that order. In an Effective
+// Type they are the valid ones.
+func (t *Type) Enums() iter.Seq[*EnumValue] {
+	return func(yield func(*EnumValue) bool) {
+		for _, name := range t.names {
+			if t.kind != BuiltinEnumeration || !yield((*EnumValue)(name)) {
+				return
+			}
+		}
+	}
+}
+
+// Bits is Enums for a bits type.
+func (t *Type) Bits() iter.Seq[*BitValue] {
+	return func(yield func(*BitValue) bool) {
+		for _, name := range t.names {
+			if t.kind != BuiltinBits || !yield((*BitValue)(name)) {
+				return
+			}
+		}
+	}
+}
+
+// RequireInstance reports whether the instance that a leafref or
+// instance-identifier value refers to must exist. It is false for other types.
+func (t *Type) RequireInstance() bool { return t.requireInstance }
 
 // UnionMembers returns the member types in the order of the union, each with its
 // own levels. Members that are unions themselves are not expanded.

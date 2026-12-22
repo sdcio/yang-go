@@ -227,7 +227,7 @@ func TestArgumentSyntax(t *testing.T) {
 		{`leaf a { type decimal64 { fraction-digits %s; } }`, `18`, both},
 		{`leaf a { type decimal64 { fraction-digits %s; } }`, `19`, none},
 		{`leaf a { type int8 { range %s; } }`, `"min..-1 | 1 .. 5|7|max"`, both},
-		{`leaf a { type int8 { range %s; } }`, `"-1.50..2.0"`, both},
+		{`leaf a { type decimal64 { fraction-digits 2; range %s; } }`, `"-1.50..2.0"`, both},
 		{`leaf a { type int8 { range %s; } }`, `"1...2"`, none},
 		{`leaf a { type int8 { range %s; } }`, `"1..2|"`, none},
 		{`leaf a { type int8 { range %s; } }`, `"+ 1"`, none},
