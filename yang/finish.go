@@ -17,6 +17,7 @@ func (c *compiler) finish() {
 			c.checkNames(d.top.schema.nodes, names{})
 			c.finishBranch(&d.top, configuration)
 			c.compileExpressions(d.top.schema.nodes)
+			c.checkNodes(d.top.schema.nodes)
 			d.top = branch{} // checked, but not part of the schema
 			continue
 		}

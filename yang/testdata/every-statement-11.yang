@@ -60,17 +60,17 @@ module every-statement {
         description "d";
         reference "r";
       }
-      pattern "[a-z]*" {
+      pattern "[d-z]*" {
         modifier invert-match;
         error-message "m";
         error-app-tag "t";
         description "d";
         reference "r";
       }
-      pattern "a";
+      pattern "[ac]";
     }
     units "u";
-    default "abc";
+    default "a";
     status current;
     description "d";
     reference "r";
@@ -141,11 +141,12 @@ module every-statement {
           reference "r";
         }
         enum two;
+        enum three;
       }
       units "u";
       must "b";
-      default one;
       default two;
+      default three;
       config true;
       min-elements 0;
       max-elements 5;
@@ -252,12 +253,12 @@ module every-statement {
         reference "r";
       }
       refine used-leaf {
-        default "xyz";
+        default "a";
         mandatory false;
       }
       refine used-values {
-        default "x";
-        default "y";
+        default "a";
+        default "c";
         min-elements 0;
         max-elements 2;
       }

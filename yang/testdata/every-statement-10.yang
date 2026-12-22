@@ -63,7 +63,7 @@ module every-statement {
       pattern "a";
     }
     units "u";
-    default "abc";
+    default "a";
     status current;
     description "d";
     reference "r";
@@ -223,7 +223,7 @@ module every-statement {
         reference "r";
       }
       refine used-leaf {
-        default "xyz";
+        default "a";
         mandatory false;
       }
       refine used-values {

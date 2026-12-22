@@ -18,7 +18,8 @@ import (
 //
 // The grammar of every statement is checked, typedefs, identities and features are
 // resolved, groupings are expanded, augments and deviations are applied, leafrefs are
-// resolved, and when and must expressions are parsed. No if-feature condition hides anything; see
+// resolved, defaults and the structure of the finished tree are checked, and when
+// and must expressions are parsed. No if-feature condition hides anything; see
 // Schema.View.
 func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c := compiler{
@@ -45,6 +46,10 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 		expressions: newExpressionCache(),
 		paths:       map[*LeafrefPath]origin{},
 		badPaths:    map[badPath]bool{},
+
+		typedefDefaults: map[*Typedef]placed{},
+		badDefaults:     map[badDefault]bool{},
+		ofUses:          map[*syntax.Statement]bool{},
 	}
 	c.forgetNodes()
 	c.load()
@@ -58,6 +63,8 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c.applyDeviations()
 	c.finish()
 	c.resolveLeafrefs()
+	c.checkTypedefDefaults()
+	c.checkModules()
 	c.checkAugments()
 	c.checkUnusedGroupings()
 	for _, d := range c.diags {
@@ -98,6 +105,10 @@ type compiler struct {
 	paths          map[*LeafrefPath]origin   // the path statements of leafrefs
 	badPaths       map[badPath]bool          // findings about absolute paths
 
+	typedefDefaults map[*Typedef]placed        // the default statement that holds for each, its own or inherited; none if it is not known
+	badDefaults     map[badDefault]bool        // findings about defaults of types with leafrefs
+	ofUses          map[*syntax.Statement]bool // whether a condition is that of a uses statement, not of an augment
+
 	augments []*augmentation // of all implemented modules, shallow targets first
 
 	deviating    map[*syntax.Statement]bool // the properties that deviations state
@@ -124,6 +135,9 @@ type nodeRecords struct {
 	// Without a statement the property is deleted, or not known because of an error
 	// if there is no unit either.
 	refined map[nodeName]origin
+	// defaults has the default statements of each leaf-list where a refine or
+	// deviation changes them.
+	defaults map[Node][]origin
 	// removed has the must and unique statements that deviations delete.
 	removed map[Node]map[*syntax.Statement]bool
 
@@ -164,6 +178,7 @@ func (c *compiler) forgetNodes() {
 		added:      map[Node][]origin{},
 		conditions: map[Node][]origin{},
 		refined:    map[nodeName]origin{},
+		defaults:   map[Node][]origin{},
 		removed:    map[Node]map[*syntax.Statement]bool{},
 		incomplete: map[place]bool{},
 		absent:     map[childName]bool{},

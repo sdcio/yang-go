@@ -308,6 +308,7 @@ grouping g {
   list list { key k; min-elements 1; max-elements 5; leaf k { type string; } leaf v { type string; } }
   choice choice { default a; leaf a { type string; } case b { leaf in-b { type string; } } }
   anyxml anyxml;
+  choice other { case c { leaf in-c { type string; } } }
 }
 `
 
@@ -334,7 +335,11 @@ func describe(n yang.Node) string {
 	case *yang.List:
 		limits(n)
 	case *yang.Choice:
-		text += fmt.Sprintf("|%s|%v", n.DefaultCase().Name(), n.Mandatory())
+		name := ""
+		if n.DefaultCase() != nil {
+			name = n.DefaultCase().Name()
+		}
+		text += fmt.Sprintf("|%s|%v", name, n.Mandatory())
 	case *yang.AnyXML:
 		text += fmt.Sprintf("|%v", n.Mandatory())
 	}
@@ -360,7 +365,7 @@ func TestRefineProperties(t *testing.T) {
 		{"list", `config false; min-elements 2; max-elements 9;`, "||true|1..5 true", "||false|2..9 true", bothVersions},
 		{"list", `must "k"; max-elements 3;`, "||true|1..5 true", "||true|1..3 true", bothVersions},
 		{"choice", `default b;`, "||true|a|false", "||true|b|false", bothVersions},
-		{"choice", `mandatory true; description "new";`, "||true|a|false", "new||true|a|true", bothVersions},
+		{"other", `mandatory true; description "new";`, "||true||false", "new||true||true", bothVersions},
 		{"choice/a/a", `reference "new";`, "||true| false|false", "|new|true| false|false", bothVersions},
 		{"choice/b/in-b", `if-feature f; description "new";`, "||true| false|false", "new||true| false|false", []string{"1.1"}},
 		{"choice/b", `description "new";`, "||true", "new||true", bothVersions},

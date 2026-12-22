@@ -44,9 +44,9 @@ func TestErrorDiagnostics(t *testing.T) {
 		{"unknown type", header + " leaf a { type strin; }\n}\n", yang.CodeUnknownType, 4, 16},
 		{"unknown grouping", header + " uses gg;\n}\n", yang.CodeUnknownGrouping, 4, 7},
 		{"unknown refine target", header + " grouping g;\n uses g {\n  refine a { config true; }\n }\n}\n", yang.CodeUnknownChildName, 6, 10},
-		{"unknown type in a leaf-list", header + " list a { leaf-list b { type strin; } }\n}\n", yang.CodeUnknownType, 4, 30},
+		{"unknown type in a leaf-list", header + " list a { config false; leaf-list b { type strin; } }\n}\n", yang.CodeUnknownType, 4, 44},
 		{"unknown key leaf", header + " list l {\n  key \"a b\";\n  leaf a { type string; }\n }\n}\n", yang.CodeUnknownChildName, 5, 7},
-		{"unknown unique leaf", header + " list l {\n  unique \"a c/b\";\n  leaf a { type string; }\n  container c;\n }\n}\n", yang.CodeUnknownChildName, 5, 10},
+		{"unknown unique leaf", header + " list l {\n  unique \"a c/b\";\n  config false;\n  leaf a { type string; }\n  container c;\n }\n}\n", yang.CodeUnknownChildName, 5, 10},
 		{"unknown default case", header + " choice c {\n  default b;\n  case a;\n }\n}\n", yang.CodeUnknownChildName, 5, 11},
 		{"duplicate child", header + " container a;\n leaf a { type string; }\n}\n", yang.CodeDuplicateChildName, 5, 2},
 	}

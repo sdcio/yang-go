@@ -424,7 +424,11 @@ typedef id { type instance-identifier { require-instance false; } }`
 		`instance-identifier { require-instance true; }`: true,
 		`string;`: false,
 	} {
-		a := typeOf(t, "1.1", typ, definitions)
+		schema, diags := compileText(t, yang.PolicyTolerant, moduleText("1.1", definitions+"\nleaf a { type "+typ+" }"))
+		if derived := strings.HasPrefix(typ, "o") && strings.Contains(typ, "{"); schema == nil || (len(diags) != 0) != derived {
+			t.Fatalf("%s: diagnostics = %+v", typ, diags)
+		}
+		a := leafType(t, schema, "/m:a")
 		effective := want && a.BuiltinKind() == yang.BuiltinInstanceIdentifier
 		if a.RequireInstance() != want || a.Effective().RequireInstance() != effective {
 			t.Errorf("%s: RequireInstance() = %v and %v, want %v", typ, a.RequireInstance(), a.Effective().RequireInstance(), want)

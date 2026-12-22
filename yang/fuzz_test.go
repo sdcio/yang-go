@@ -54,6 +54,9 @@ func FuzzCompile(f *testing.F) {
 				module("m", version, `import s { prefix s; } typedef r { type leafref { path "../a"; } } grouping g { leaf b { type r; } container c { leaf d { type leafref { path "../../s:l[s:k = current()/../b]/s:v"; } } } } container t { uses g; leaf a { type union { type r; type leafref { path "/t/c/d"; } } } } uses g; choice h { leaf a { type string; } }`),
 				module("s", version, `list l { key k; leaf k { type string; } leaf v { type leafref { path "../k"; } } } rpc q { input { leaf a { type leafref { path "/q/b"; } } leaf b { type leafref { path "../../l/v"; } } } }`), "", options)
 			f.Add(
+				module("m", version, `import s { prefix s; } typedef t { type s:u { range "1..2"; } default 0x9; } list l { key "a b"; leaf a { type empty; default ""; } uses s:g { when "c"; refine b { default s:i; mandatory true; } } } leaf-list n { type t; min-elements 3; max-elements 2; } leaf r { type leafref { path "/s:c/s:d"; } default 1.5; }`),
+				module("s", version, `typedef u { type int8; default 5; } identity j; identity i { base j; } grouping g { leaf b { type identityref { base j; } } } container c { config false; leaf d { type decimal64 { fraction-digits 1; } default 1.25; } list e { leaf f { type union { type u; type bits { bit a; } type instance-identifier; } default "a a"; } } } deviation /s:c { deviate replace { config true; } }`), "", options)
+			f.Add(
 				module("m", version, "leaf a { description \"open;\n type string;\n units \"u\"; } leaf b { units one two\"; type string { pattern 'a'  +\n 'b + 'c'; } }"),
 				module("s", version, `usse g; inclde m; yang-version "1.1" + x; list l { key "a b; leaf a x; }`), "", options)
 		}

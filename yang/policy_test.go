@@ -34,7 +34,7 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 		implement("b.yang", module("b", "1.1", `container c;`)).
 		implement("m.yang", module("m", "1.1", `import b { prefix b; } augment "/b:c" { leaf a { type string; mandatory true; } }`)),
 	yang.CodePatternLenient:               oneModule("1.1", `leaf a { type string { pattern "["; } }`),
-	yang.CodeEmptyList:                    oneModule("1.1", `list l;`),
+	yang.CodeEmptyList:                    oneModule("1.1", `list l { config false; }`),
 	yang.CodeEmptyAugment:                 oneModule("1.1", `container c; augment "/m:c";`),
 	yang.CodeEmptyInputOutput:             oneModule("1.1", `rpc r { input; }`),
 	yang.CodeRefineWithoutBlock:           oneModule("1.1", `grouping g { container a; } uses g { refine a; }`),
@@ -45,25 +45,32 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 	yang.CodeXPathFunctionRequiresYang11:  oneModule("1", `container c { must "deref(.)"; }`),
 	yang.CodeXPathUnprefixedAtRoot:        oneModule("1.1", `choice c { when "a"; }`),
 	yang.CodeUnresolvedLeafref:            oneModule("1.1", `leaf a { type leafref { path "../b"; } }`),
+	yang.CodeLeafrefToStateData:           oneModule("1.1", `leaf a { type string; config false; } leaf b { type leafref { path "../a"; } }`),
+	yang.CodeRequireInstanceOnDerivedType: oneModule("1.1", `typedef t { type instance-identifier; } leaf a { type t { require-instance false; } }`),
+	yang.CodeDefaultViolatesRestriction:   oneModule("1.1", `leaf a { type int8 { range "1..2"; } default 3; }`),
 	yang.CodeLeafrefDerefInPath:           oneModule("1.1", `leaf a { type leafref { path "deref(../b)/../c"; } }`),
 	yang.CodeYang10UnknownStringEscape:    oneModule("1", `description "\d";`),
 	yang.CodeRangePlusSign:                oneModule("1.1", `leaf a { type int8 { range "+1"; } }`),
 	yang.CodeByteOrderMark:                newSet().implement("m.yang", byteOrderMark+module("m", "1.1", ``)),
 	yang.CodeCanonicalStatementOrder:      oneModule("1.1", `container c { description "d"; config true; }`),
+	yang.CodeMinElementsAboveMax:          oneModule("1.1", `leaf-list a { type string; min-elements 2; max-elements 1; }`),
+	yang.CodeKeyLeafHasDefault:            oneModule("1.1", `list l { key a; leaf a { type string; default x; } }`),
 	yang.CodeRevisionStatementOrder:       oneModule("1.1", `revision 2020-01-01; revision 2021-01-01;`),
 
-	yang.CodeSyntaxError:        oneModule("1.1", `leaf a;`),
-	yang.CodeMissingImport:      oneModule("1.1", `import absent { prefix x; }`),
-	yang.CodeUnreadableFile:     {files: fstest.MapFS{}, inputs: []yang.ModuleInput{{Path: "m.yang"}}},
-	yang.CodeUnknownType:        oneModule("1.1", `leaf a { type t; }`),
-	yang.CodeDuplicateChildName: oneModule("1.1", `container a; container a;`),
-	yang.CodeUnknownChildName:   oneModule("1.1", `choice c { default a; case b; }`),
-	yang.CodeUnknownGrouping:    oneModule("1.1", `uses g;`),
-	yang.CodeUnknownIdentity:    oneModule("1.1", `identity a { base b; }`),
-	yang.CodeIdentityCycle:      oneModule("1.1", `identity a { base a; }`),
-	yang.CodeUnknownFeature:     oneModule("1.1", `leaf a { if-feature f; type string; }`),
-	yang.CodeFeatureCycle:       oneModule("1.1", `feature f { if-feature f; }`),
-	yang.CodeLeafrefCycle:       oneModule("1.1", `leaf a { type leafref { path "../a"; } }`),
+	yang.CodeSyntaxError:            oneModule("1.1", `leaf a;`),
+	yang.CodeMissingImport:          oneModule("1.1", `import absent { prefix x; }`),
+	yang.CodeUnreadableFile:         {files: fstest.MapFS{}, inputs: []yang.ModuleInput{{Path: "m.yang"}}},
+	yang.CodeUnknownType:            oneModule("1.1", `leaf a { type t; }`),
+	yang.CodeDuplicateChildName:     oneModule("1.1", `container a; container a;`),
+	yang.CodeUnknownChildName:       oneModule("1.1", `choice c { default a; case b; }`),
+	yang.CodeUnknownGrouping:        oneModule("1.1", `uses g;`),
+	yang.CodeUnknownIdentity:        oneModule("1.1", `identity a { base b; }`),
+	yang.CodeIdentityCycle:          oneModule("1.1", `identity a { base a; }`),
+	yang.CodeUnknownFeature:         oneModule("1.1", `leaf a { if-feature f; type string; }`),
+	yang.CodeFeatureCycle:           oneModule("1.1", `feature f { if-feature f; }`),
+	yang.CodeLeafrefCycle:           oneModule("1.1", `leaf a { type leafref { path "../a"; } }`),
+	yang.CodeInvalidDefault:         oneModule("1.1", `leaf a { type int8; default x; }`),
+	yang.CodeInvalidRequireInstance: oneModule("1.1", `leaf a { type string { require-instance true; } }`),
 }
 
 // fixedCodes are the codes whose errors leave no schema that is not a guess.
@@ -72,7 +79,7 @@ var fixedCodes = []yang.DiagnosticCode{
 	yang.CodeUnknownType, yang.CodeDuplicateChildName, yang.CodeUnknownChildName,
 	yang.CodeUnknownGrouping, yang.CodeUnknownIdentity, yang.CodeIdentityCycle,
 	yang.CodeUnknownFeature, yang.CodeFeatureCycle,
-	yang.CodeLeafrefCycle,
+	yang.CodeLeafrefCycle, yang.CodeInvalidDefault, yang.CodeInvalidRequireInstance,
 }
 
 var ruleActions = map[yang.RuleAction]yang.Severity{
@@ -123,7 +130,7 @@ func TestOverrideOfDeviateNotSupportedRetained(t *testing.T) {
 }
 
 func TestOverrideConcernsOneCode(t *testing.T) {
-	set := oneModule("1.1", `list l; rpc r { input; } container c { description "d"; config true; }`)
+	set := oneModule("1.1", `list l { config false; } rpc r { input; } container c { description "d"; config true; }`)
 	severities := func(policy yang.CompilePolicy) map[yang.DiagnosticCode]yang.Severity {
 		_, diags := set.compileWith(policy)
 		got := map[yang.DiagnosticCode]yang.Severity{}

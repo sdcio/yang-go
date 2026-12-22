@@ -38,6 +38,9 @@ const (
 	CodeXPathFunctionArity                                     // a function with the wrong number of arguments
 	CodeUnresolvedLeafref                                      // a leafref path that leads to no leaf or leaf-list; the leaf has no target
 	CodeLeafrefDerefInPath                                     // a leafref path that calls deref(); it is not followed
+	CodeLeafrefToStateData                                     // a leafref in configuration that refers to state data; it keeps its target
+	CodeRequireInstanceOnDerivedType                           // a require-instance that restricts a typedef; it is applied
+	CodeDefaultViolatesRestriction                             // a default outside the range, length or pattern of its type; it is kept
 
 	// Always warnings.
 	CodeDeviateNotSupportedRetained // PolicyTolerant only: a node that is not supported and kept
@@ -45,10 +48,12 @@ const (
 	CodeYang10UnknownStringEscape   // YANG 1.0 only; the backslash stands for itself
 	CodeRangePlusSign               // a range boundary such as +5, which means the same as 5
 	CodeByteOrderMark               // a file that starts with a byte order mark, which is skipped
+	CodeMinElementsAboveMax         // a list or leaf-list that no number of entries satisfies
 
 	// Always informational.
 	CodeCanonicalStatementOrder
 	CodeRevisionStatementOrder
+	CodeKeyLeafHasDefault     // a default written for a list key, where it has no effect
 	CodeXPathUnprefixedAtRoot // a name without a prefix where the context node is the root, which has no namespace
 
 	// Always errors.
@@ -59,11 +64,13 @@ const (
 	CodeUnknownGrouping
 	CodeUnknownIdentity // a base that does not exist or that a YANG 1.0 file cannot use
 	CodeDuplicateChildName
-	CodeUnknownChildName // a key, unique path, default case, refine or deviation that names a node that does not exist
-	CodeIdentityCycle    // an identity that is derived from itself
-	CodeUnknownFeature   // an if-feature that names a feature that does not exist or that a YANG 1.0 file cannot use
-	CodeFeatureCycle     // a feature that depends on itself
-	CodeLeafrefCycle     // a leafref that refers to itself, directly or through others
+	CodeUnknownChildName       // a key, unique path, default case, refine or deviation that names a node that does not exist
+	CodeIdentityCycle          // an identity that is derived from itself
+	CodeUnknownFeature         // an if-feature that names a feature that does not exist or that a YANG 1.0 file cannot use
+	CodeFeatureCycle           // a feature that depends on itself
+	CodeLeafrefCycle           // a leafref that refers to itself, directly or through others
+	CodeInvalidDefault         // a default that is no value of its type, whatever the restrictions
+	CodeInvalidRequireInstance // a require-instance in a type that refers to no instance
 )
 
 func (c DiagnosticCode) String() string {
@@ -142,6 +149,20 @@ func (c DiagnosticCode) String() string {
 		return "leafref_deref_in_path"
 	case CodeLeafrefCycle:
 		return "leafref_cycle"
+	case CodeLeafrefToStateData:
+		return "leafref_to_state_data"
+	case CodeRequireInstanceOnDerivedType:
+		return "require_instance_on_derived_type"
+	case CodeDefaultViolatesRestriction:
+		return "default_violates_restriction"
+	case CodeMinElementsAboveMax:
+		return "min_elements_above_max"
+	case CodeKeyLeafHasDefault:
+		return "key_leaf_has_default"
+	case CodeInvalidDefault:
+		return "invalid_default"
+	case CodeInvalidRequireInstance:
+		return "invalid_require_instance"
 	}
 	return "unknown_code_" + strconv.Itoa(int(c))
 }
@@ -151,13 +172,14 @@ func (c DiagnosticCode) severity(mode PolicyMode) Severity {
 	case CodeDuplicateImplementedRevision, CodeSubmoduleCircularInclude, CodeUnappliedAugment, CodeAugmentMandatoryCrossModule, CodeOrphanSubmodule,
 		CodeTypedefInUnincludedSubmodule, CodePatternLenient, CodeDuplicateModuleNamespace, CodeEmptyList, CodeEmptyAugment, CodeEmptyInputOutput,
 		CodeRefineWithoutBlock, CodeMisplacedDeviateSubstatement, CodeXPathNonStandardFunction, CodeXPathFunctionArity,
-		CodeUnresolvedLeafref, CodeLeafrefDerefInPath:
+		CodeUnresolvedLeafref, CodeLeafrefDerefInPath, CodeLeafrefToStateData, CodeRequireInstanceOnDerivedType, CodeDefaultViolatesRestriction:
 		if mode == PolicyTolerant {
 			return SeverityWarning
 		}
-	case CodeDeviateNotSupportedRetained, CodeXPathFunctionRequiresYang11, CodeYang10UnknownStringEscape, CodeRangePlusSign, CodeByteOrderMark:
+	case CodeDeviateNotSupportedRetained, CodeXPathFunctionRequiresYang11, CodeYang10UnknownStringEscape, CodeRangePlusSign, CodeByteOrderMark,
+		CodeMinElementsAboveMax:
 		return SeverityWarning
-	case CodeCanonicalStatementOrder, CodeRevisionStatementOrder, CodeXPathUnprefixedAtRoot:
+	case CodeCanonicalStatementOrder, CodeRevisionStatementOrder, CodeKeyLeafHasDefault, CodeXPathUnprefixedAtRoot:
 		return SeverityInfo
 	}
 	return SeverityError

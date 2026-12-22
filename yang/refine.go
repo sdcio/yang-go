@@ -110,6 +110,7 @@ func (c *compiler) refineProperty(st *syntax.Statement, target Node, first bool)
 				n.defaults = nil
 			}
 			n.defaults = append(n.defaults, st.Arg)
+			c.addDefault(n, stated, first)
 		}
 	}
 }
