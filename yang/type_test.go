@@ -369,7 +369,8 @@ func TestSubstatementsOfTypes(t *testing.T) {
 	}
 }
 
-// Every builtin type can be used directly and through a typedef.
+// Every builtin type can be used directly and through a typedef. The Effective
+// Type of a leafref is that of its target.
 func TestBuiltinTypes(t *testing.T) {
 	for typ, want := range map[string]yang.BuiltinKind{
 		`binary;`:                          yang.BuiltinBinary,
@@ -395,7 +396,11 @@ func TestBuiltinTypes(t *testing.T) {
 		for _, version := range bothVersions {
 			definitions := "identity i; leaf b { type string; } typedef t { type " + typ + " }"
 			for _, a := range []*yang.Type{typeOf(t, version, typ, definitions), typeOf(t, version, "t;", definitions)} {
-				if a.BuiltinKind() != want || a.Effective().BuiltinKind() != want {
+				effective := want
+				if want == yang.BuiltinLeafRef {
+					effective = yang.BuiltinString
+				}
+				if a.BuiltinKind() != want || a.Effective().BuiltinKind() != effective {
 					t.Errorf("%s: BuiltinKind() = %v and %v, want %v", typ, a.BuiltinKind(), a.Effective().BuiltinKind(), want)
 				}
 			}
@@ -420,7 +425,8 @@ typedef id { type instance-identifier { require-instance false; } }`
 		`string;`: false,
 	} {
 		a := typeOf(t, "1.1", typ, definitions)
-		if a.RequireInstance() != want || a.Effective().RequireInstance() != want {
+		effective := want && a.BuiltinKind() == yang.BuiltinInstanceIdentifier
+		if a.RequireInstance() != want || a.Effective().RequireInstance() != effective {
 			t.Errorf("%s: RequireInstance() = %v and %v, want %v", typ, a.RequireInstance(), a.Effective().RequireInstance(), want)
 		}
 	}

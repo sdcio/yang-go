@@ -88,6 +88,7 @@ type Leaf struct {
 	hasDefault   bool
 	mandatory    bool
 	key          bool
+	referencedBy []Node
 }
 
 func (l *Leaf) Type() *Type { return l.typ }
@@ -118,6 +119,11 @@ func unitsOf(own string, hasOwn bool, typ *Type) string {
 // IsKey reports whether the leaf is a key of its parent list.
 func (l *Leaf) IsKey() bool { return l.key }
 
+// ReferencedBy returns the leaves and leaf-lists with a leafref whose target is
+// this leaf, also if the leafref is a member of a union. They are in the order of
+// the schema, and each occurs once.
+func (l *Leaf) ReferencedBy() iter.Seq[Node] { return slices.Values(l.referencedBy) }
+
 // LeafList is a node with any number of values.
 type LeafList struct {
 	node
@@ -128,6 +134,7 @@ type LeafList struct {
 	defaults []string
 
 	inheritsDefault bool // false in YANG 1.0
+	referencedBy    []Node
 }
 
 func (ll *LeafList) Type() *Type { return ll.typ }
@@ -144,6 +151,9 @@ func (ll *LeafList) Defaults() iter.Seq[string] {
 
 // Units returns the leaf-list's own units, or else those of its typedef.
 func (ll *LeafList) Units() string { return unitsOf(ll.units, ll.hasUnits, ll.typ) }
+
+// ReferencedBy is like that of a Leaf.
+func (ll *LeafList) ReferencedBy() iter.Seq[Node] { return slices.Values(ll.referencedBy) }
 
 // Choice is a set of alternative cases, of which at most one has data.
 type Choice struct {

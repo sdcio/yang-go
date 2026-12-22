@@ -45,6 +45,9 @@ func FuzzCompile(f *testing.F) {
 				module("m", version, `include s; rpc r { typedef t { type string; } input { uses g; leaf a { type t; config true; } } inptu; } notification n { uses g; list l { key a; } } uses h; choice c { case d { uses h; } } augment /m:r/m:output { uses h; } augment "/m:c/m:d/m:e/m:input" { leaf f { type t; } }`),
 				submodule("s", version, `grouping g { container b { uses h; } } grouping h { action e { output { leaf a; } output; } notification f; list k { action i; } }`), "", options)
 			f.Add(
+				module("m", version, `import s { prefix s; } typedef r { type leafref { path "../a"; } } grouping g { leaf b { type r; } container c { leaf d { type leafref { path "../../s:l[s:k = current()/../b]/s:v"; } } } } container t { uses g; leaf a { type union { type r; type leafref { path "/t/c/d"; } } } } uses g; choice h { leaf a { type string; } }`),
+				module("s", version, `list l { key k; leaf k { type string; } leaf v { type leafref { path "../k"; } } } rpc q { input { leaf a { type leafref { path "/q/b"; } } leaf b { type leafref { path "../../l/v"; } } } }`), "", options)
+			f.Add(
 				module("m", version, "leaf a { description \"open;\n type string;\n units \"u\"; } leaf b { units one two\"; type string { pattern 'a'  +\n 'b + 'c'; } }"),
 				module("s", version, `usse g; inclde m; yang-version "1.1" + x; list l { key "a b; leaf a x; }`), "", options)
 		}
@@ -90,10 +93,18 @@ func FuzzCompile(f *testing.F) {
 			t.Errorf("diagnostics differ between runs:\n%+v\n%+v", diags, again)
 		}
 		if schema != nil {
+			known := !slices.ContainsFunc(diags, func(d yang.Diagnostic) bool {
+				return d.Code == yang.CodeUnresolvedLeafref || d.Code == yang.CodeLeafrefDerefInPath
+			})
 			seen := map[*yang.Type]bool{}
 			for _, n := range descendants(schema) {
 				_, _ = schema.FindSchemaPath(n.SchemaPath())
 				_, _ = schema.FindDataPath(n.DataPath())
+				if typed, ok := n.(interface{ Type() *yang.Type }); ok && known {
+					if path := typed.Type().LeafrefPath(); path != nil && path.Target == nil {
+						t.Errorf("leafref %q of %s has no target, which is not reported", path.Raw, n.SchemaPath())
+					}
+				}
 				switch n := n.(type) {
 				case *yang.Leaf:
 					checkType(t, n.Type(), seen)

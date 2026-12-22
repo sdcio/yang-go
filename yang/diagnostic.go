@@ -34,6 +34,8 @@ const (
 	CodeEmptyInputOutput                                       // an input or output without data nodes
 	CodeRefineWithoutBlock                                     // YANG 1.1 only: a refine without braces
 	CodeMisplacedDeviateSubstatement                           // a substatement of deviate that its kind of deviation does not take
+	CodeUnresolvedLeafref                                      // a leafref path that leads to no leaf or leaf-list; the leaf has no target
+	CodeLeafrefDerefInPath                                     // a leafref path that calls deref(); it is not followed
 
 	// Always warnings.
 	CodeYang10UnknownStringEscape // YANG 1.0 only; the backslash stands for itself
@@ -54,6 +56,7 @@ const (
 	CodeDuplicateChildName
 	CodeUnknownChildName // a key, unique path, default case or refine that names a node that does not exist
 	CodeIdentityCycle    // an identity that is derived from itself
+	CodeLeafrefCycle     // a leafref that refers to itself, directly or through others
 )
 
 func (c DiagnosticCode) String() string {
@@ -112,6 +115,12 @@ func (c DiagnosticCode) String() string {
 		return "unknown_child_name"
 	case CodeIdentityCycle:
 		return "identity_cycle"
+	case CodeUnresolvedLeafref:
+		return "unresolved_leafref"
+	case CodeLeafrefDerefInPath:
+		return "leafref_deref_in_path"
+	case CodeLeafrefCycle:
+		return "leafref_cycle"
 	}
 	return "unknown_code_" + strconv.Itoa(int(c))
 }
@@ -120,7 +129,7 @@ func (c DiagnosticCode) severity(mode PolicyMode) Severity {
 	switch c {
 	case CodeDuplicateImplementedRevision, CodeSubmoduleCircularInclude, CodeUnappliedAugment, CodeAugmentMandatoryCrossModule, CodeOrphanSubmodule,
 		CodeTypedefInUnincludedSubmodule, CodePatternLenient, CodeDuplicateModuleNamespace, CodeEmptyList, CodeEmptyAugment, CodeEmptyInputOutput,
-		CodeRefineWithoutBlock, CodeMisplacedDeviateSubstatement:
+		CodeRefineWithoutBlock, CodeMisplacedDeviateSubstatement, CodeUnresolvedLeafref, CodeLeafrefDerefInPath:
 		if mode == PolicyTolerant {
 			return SeverityWarning
 		}

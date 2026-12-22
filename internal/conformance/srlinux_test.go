@@ -86,14 +86,14 @@ func TestSRLinux(t *testing.T) {
 }
 
 // TestSRLinuxTree compiles the usable modules, which must give a schema, and
-// checks that every node is found by its own paths.
+// checks that every node is found by its own paths and every leafref has a target.
 func TestSRLinuxTree(t *testing.T) {
 	set := usable(srlinux(t))
 	for _, policy := range policies {
 		t.Run(policy.name, func(t *testing.T) {
 			schema := mustCompile(t, set, policy.mode)
 			kinds := map[yang.NodeKind]int{}
-			total := 0
+			total, leafrefs := 0, 0
 			for n := range nodes(schema.SchemaChildren()) {
 				kinds[n.Kind()]++
 				total++
@@ -105,10 +105,25 @@ func TestSRLinuxTree(t *testing.T) {
 						t.Errorf("data path %s finds %v, %v", path, found, err)
 					}
 				}
+				if path := leafrefPath(n); path != nil {
+					leafrefs++
+					target, ok := path.Target.(interface{ ReferencedBy() iter.Seq[yang.Node] })
+					if !ok || !slices.Contains(slices.Collect(target.ReferencedBy()), n) {
+						t.Errorf("%s: leafref %q leads to %v, which does not refer back", n.SchemaPath(), path.Raw, path.Target)
+					}
+				}
 			}
-			t.Logf("%d modules, %d nodes, by kind %v", len(set.Modules), total, kinds)
+			t.Logf("%d modules, %d nodes, %d leafrefs, by kind %v", len(set.Modules), total, leafrefs, kinds)
 		})
 	}
+}
+
+// leafrefPath returns nil if n does not have a leafref type.
+func leafrefPath(n yang.Node) *yang.LeafrefPath {
+	if typed, ok := n.(interface{ Type() *yang.Type }); ok {
+		return typed.Type().LeafrefPath()
+	}
+	return nil
 }
 
 // BenchmarkSRLinux measures the compilation of the usable modules, reading the

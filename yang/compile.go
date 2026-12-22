@@ -17,7 +17,8 @@ import (
 // system is used by one goroutine at a time.
 //
 // The grammar of every statement is checked, typedefs and identities are resolved,
-// groupings are expanded and augments are applied, but deviations are not.
+// groupings are expanded, augments are applied and leafrefs are resolved, but
+// deviations are not applied.
 func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c := compiler{
 		set:        set,
@@ -34,6 +35,9 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 
 		numbers:      map[*Type]map[string]int64{},
 		joinedRanges: map[*Range][]Range{},
+
+		paths:    map[*LeafrefPath]origin{},
+		badPaths: map[badPath]bool{},
 	}
 	c.forgetNodes()
 	c.load()
@@ -44,6 +48,7 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c.build()
 	c.applyAugments()
 	c.finish()
+	c.resolveLeafrefs()
 	c.checkAugments()
 	c.checkUnusedGroupings()
 	for _, d := range c.diags {
@@ -76,6 +81,9 @@ type compiler struct {
 	groupings []*grouping                     // of all modules, those with a uses before what they use
 	uses      map[*syntax.Statement]*grouping // what a uses statement refers to; nil if that is not usable
 	reported  map[string]bool                 // findings inside groupings; see reportWithin
+
+	paths    map[*LeafrefPath]origin // the path statements of leafrefs
+	badPaths map[badPath]bool        // findings about absolute paths
 
 	augments []*augmentation // of all implemented modules, shallow targets first
 
