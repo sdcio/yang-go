@@ -7,7 +7,7 @@ import "github.com/sdcio/yang-go/internal/syntax"
 // Compile compiles set into a schema. The schema is nil if any diagnostic has
 // SeverityError; other diagnostics accompany a usable schema.
 //
-// The grammar of every statement is checked and typedefs are resolved, but only
+// The grammar of every statement is checked, and typedefs and identities are resolved, but only
 // the data nodes, choices and cases written directly in a module or its
 // submodules become nodes. Nothing is added by uses, augment, rpc, action or
 // notification, and deviations are not applied. In a module with uses or
@@ -27,6 +27,7 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	}
 	c.load()
 	c.link()
+	c.resolveIdentities()
 	c.resolveTypedefs()
 	c.build()
 	c.finish()

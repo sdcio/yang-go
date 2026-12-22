@@ -6,10 +6,10 @@
 
 **Blocked by:** 06 (Types and typedefs)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Single bases in YANG 1.0 and multiple bases in 1.1 are resolved across modules and submodules
-- [ ] `IsDerivedFrom` is transitive and excludes self; `IsDerivedFromOrSelf` includes it
-- [ ] An identityref exposes all its bases
-- [ ] Identities in Import-Only Modules can be used as bases
-- [ ] Fixtures cover `UnknownIdentity` and `IdentityCycle`
+- [x] Single bases in YANG 1.0 and multiple bases in 1.1 are resolved across modules and submodules
+- [x] `IsDerivedFrom` is transitive and excludes self; `IsDerivedFromOrSelf` includes it
+- [x] An identityref exposes all its bases
+- [x] Identities in Import-Only Modules can be used as bases
+- [x] Fixtures cover `UnknownIdentity` and `IdentityCycle`

@@ -47,8 +47,10 @@ const (
 	CodeMissingImport // an imported module or included submodule that the set does not have
 	CodeUnreadableFile
 	CodeUnknownType
+	CodeUnknownIdentity // a base that does not exist or that a YANG 1.0 file cannot use
 	CodeDuplicateChildName
 	CodeUnknownChildName // a key, unique path or default case that names a node that does not exist
+	CodeIdentityCycle    // an identity that is derived from itself
 )
 
 func (c DiagnosticCode) String() string {
@@ -93,10 +95,14 @@ func (c DiagnosticCode) String() string {
 		return "unreadable_file"
 	case CodeUnknownType:
 		return "unknown_type"
+	case CodeUnknownIdentity:
+		return "unknown_identity"
 	case CodeDuplicateChildName:
 		return "duplicate_child_name"
 	case CodeUnknownChildName:
 		return "unknown_child_name"
+	case CodeIdentityCycle:
+		return "identity_cycle"
 	}
 	return "unknown_code_" + strconv.Itoa(int(c))
 }

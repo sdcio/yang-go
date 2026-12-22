@@ -146,10 +146,10 @@ const (
 	CodeSyntaxError   // unreadable text, or a violation of a statement's rules without its own code, forbidden links included
 	CodeMissingImport // an imported module or included submodule that the set does not have
 	CodeUnknownType
-	CodeUnknownIdentity
+	CodeUnknownIdentity // a base that does not exist or that a YANG 1.0 file cannot use
 	CodeDuplicateChildName
 	CodeUnknownChildName // a key, unique path or default case that names a node that does not exist
-	CodeIdentityCycle
+	CodeIdentityCycle // an identity that is derived from itself
 	CodeLeafrefCycle
 	CodeInvalidDefault
 	CodeInvalidRequireInstance
@@ -481,7 +481,7 @@ func (t *Type) Enums() iter.Seq[*EnumValue]
 func (t *Type) Bits() iter.Seq[*BitValue]
 func (t *Type) FractionDigits() uint8
 func (t *Type) UnionMembers() iter.Seq[*Type]
-func (t *Type) IdentityBases() iter.Seq[*Identity]
+func (t *Type) IdentityBases() iter.Seq[*Identity] // at the level that names identityref and in Effective
 func (t *Type) LeafrefPath() *LeafrefPath
 func (t *Type) RequireInstance() bool
 func (t *Type) Extensions() iter.Seq[*ExtensionInstance]

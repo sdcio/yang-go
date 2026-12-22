@@ -71,8 +71,8 @@ func TestSubstatementRules(t *testing.T) {
 		{"if-feature in refine", `uses g { refine a { if-feature f; } }`, "if-feature 2:21", ok},
 
 		// Cardinalities that differ.
-		{"two identity bases", `identity i { base a; base b; }`, "base 2:22", ok},
-		{"two identityref bases", `leaf a { type identityref { base a; base b; } }`, "base 2:37", ok},
+		{"two identity bases", `identity i { base a; base b; } identity a; identity b;`, "base 2:22", ok},
+		{"two identityref bases", `leaf a { type identityref { base a; base b; } } identity a; identity b;`, "base 2:37", ok},
 		{"two refined defaults", `uses g { refine a { default a; default b; } }`, "default 2:32", ok},
 		{"two added defaults", `deviation "/m:a" { deviate add { default a; default b; } }`, "default 2:45", ok},
 		{"two deleted defaults", `deviation "/m:a" { deviate delete { default a; default b; } }`, "default 2:48", ok},
@@ -558,7 +558,7 @@ func TestLeafTypes(t *testing.T) {
 		`t;`:                                yang.BuiltinString,
 		`m:t;`:                              yang.BuiltinString,
 	} {
-		schema := mustCompile(t, yang.PolicyStrict, moduleText("1.1", "typedef t { type string; } leaf a { type "+typ+" }"))
+		schema := mustCompile(t, yang.PolicyStrict, moduleText("1.1", "identity i; typedef t { type string; } leaf a { type "+typ+" }"))
 		if got := mustFind(t, schema, "/a").(*yang.Leaf).Type().BuiltinKind(); got != want {
 			t.Errorf("type %s: BuiltinKind() = %v, want %v", typ, got, want)
 		}

@@ -66,6 +66,7 @@ type Type struct {
 	patterns        []*Pattern
 	names           []*assignedName // of an enumeration or bits type
 	members         []*Type
+	bases           []*Identity
 	fractionDigits  uint8
 	requireInstance bool
 }
@@ -128,6 +129,11 @@ func (t *Type) Bits() iter.Seq[*BitValue] {
 // RequireInstance reports whether the instance that a leafref or
 // instance-identifier value refers to must exist. It is false for other types.
 func (t *Type) RequireInstance() bool { return t.requireInstance }
+
+// IdentityBases returns the bases of an identityref type, in the order written, at
+// the level that names the builtin type and in the Effective Type. A valid value
+// is derived from all of them; a base itself is not valid.
+func (t *Type) IdentityBases() iter.Seq[*Identity] { return slices.Values(t.bases) }
 
 // UnionMembers returns the member types in the order of the union, each with its
 // own levels. Members that are unions themselves are not expanded.

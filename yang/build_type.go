@@ -283,6 +283,13 @@ func (c *compiler) restrict(t *Type, typ *syntax.Statement, s *scope) bool {
 			ok = ok && t.lengths != nil
 		case "pattern":
 			t.patterns = append(t.patterns, c.buildPattern(sub))
+		case "base":
+			base := c.findIdentity(sub, s.unit)
+			if base == nil {
+				ok = false
+				continue
+			}
+			t.bases = append(t.bases, base.compiled)
 		case "require-instance":
 			t.requireInstance = sub.Arg == "true" && t.refersToInstance()
 		}

@@ -37,6 +37,7 @@ module every-statement {
     description "d";
     reference "r";
   }
+  identity j;
   identity i {
     base j;
     status obsolete;

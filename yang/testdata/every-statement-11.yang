@@ -41,6 +41,7 @@ module every-statement {
     description "d";
     reference "r";
   }
+  identity j;
   identity i {
     if-feature f;
     base j;
