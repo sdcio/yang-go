@@ -106,9 +106,10 @@ func (p *parser) returnToMissingQuote() bool {
 	}
 	p.pos, p.line, p.column = start.ByteStart, start.Line, start.Column
 	p.advanceTo(start.ByteStart + 1 + end)
-	p.problems = slices.DeleteFunc(p.problems, func(found problem) bool {
+	before := min(p.problemsBeforeLast, len(p.problems))
+	p.problems = append(p.problems[:before], slices.DeleteFunc(p.problems[before:], func(found problem) bool {
 		return found.finding.Rule == RuleEscape && found.finding.Pos.ByteStart >= p.pos
-	})
+	})...)
 	return true
 }
 
@@ -130,10 +131,13 @@ var statementEnd = regexp.MustCompile(`[;{}][ \t\r]*(\n|//|/\*)`)
 // findStrayQuote returns the position up to which its result holds. An
 // apostrophe inside a word is not a quote.
 func (p *parser) findStrayQuote() (pos int, stray bool) {
-	limit := len(p.src)
-	if loc := statementEnd.FindIndex(p.src[p.pos:]); loc != nil {
-		limit = p.pos + loc[0]
+	if p.pos < p.endSearched || p.pos > p.nextEnd || p.nextEnd == 0 {
+		p.endSearched, p.nextEnd = p.pos, len(p.src)
+		if loc := statementEnd.FindIndex(p.src[p.pos:]); loc != nil {
+			p.nextEnd = p.pos + loc[0]
+		}
 	}
+	limit := p.nextEnd
 	for pos = p.pos; ; pos++ {
 		quote := bytes.IndexAny(p.src[pos:limit], `"'`)
 		if quote < 0 {

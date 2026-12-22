@@ -15,6 +15,9 @@ type parser struct {
 	// What findStrayQuote found last, which holds up to position quoteChecked.
 	quoteChecked int
 	quoteIsStray bool
+
+	// The first match of statementEnd behind endSearched is at nextEnd.
+	endSearched, nextEnd int
 }
 
 // maxDepth bounds recursion here and in every later walk over the statements,
