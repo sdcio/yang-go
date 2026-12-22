@@ -73,9 +73,9 @@ func (c *compiler) resolveTypedefs() {
 }
 
 // collectDefinitions records the scopes of u, and its typedefs and groupings in
-// the order of the file. Extension statements are not searched. Broken typedefs
-// are part of their scope, so that types that name them are not blamed, but not
-// recorded in u.
+// the order of the file. Extension statements are not searched. Broken
+// definitions are part of their scope, so that statements that name them are not
+// blamed, but not recorded in u.
 func (u *unit) collectDefinitions() {
 	u.scopes = map[*syntax.Statement]*scope{}
 	enter := func(td *typedef, defs map[string]*typedef) {
@@ -89,8 +89,8 @@ func (u *unit) collectDefinitions() {
 	var visit func(st *syntax.Statement, outer *scope, within *grouping)
 	visit = func(st *syntax.Statement, outer *scope, within *grouping) {
 		inner := outer
-		broken := st.Dropped("typedef")
-		if outer == nil || st.Sub("typedef") != nil || st.Sub("grouping") != nil || len(broken) > 0 {
+		broken, brokenGroupings := st.Dropped("typedef"), st.Dropped("grouping")
+		if outer == nil || st.Sub("typedef") != nil || st.Sub("grouping") != nil || len(broken)+len(brokenGroupings) > 0 {
 			inner = &scope{unit: u, parent: outer, typedefs: map[string]*typedef{}, groupings: map[string]*grouping{}}
 			u.scopes[st] = inner
 		}
@@ -123,6 +123,11 @@ func (u *unit) collectDefinitions() {
 			enter(td, inner.typedefs)
 			if outer == nil {
 				enter(td, u.draft.typedefs)
+			}
+		}
+		for _, sub := range brokenGroupings {
+			if !sub.BadArg {
+				u.enterGrouping(&grouping{definition: definition{statement: sub, scope: inner, broken: true}})
 			}
 		}
 	}
@@ -282,6 +287,13 @@ func (u *unit) included() map[string]bool {
 	return u.includedNames
 }
 
+// mayLackView reports whether an error in u can be the reason why it does not see
+// a definition with the given keyword and name in owner, another file of its
+// module.
+func (u *unit) mayLackView(owner *sourceFile, keyword, name string) bool {
+	return u.file.gaps.MayDefine("include", owner.name) || u.file.gaps.MayDefine(keyword, name)
+}
+
 // checkVisible reports whether u can use td, which stands at the top level of
 // another file of its module. In YANG 1.1 all files of a module see each other.
 // In YANG 1.0 a file sees the submodules that it includes itself, and never the
@@ -290,9 +302,9 @@ func (u *unit) included() map[string]bool {
 func (c *compiler) checkVisible(typ *syntax.Statement, td *typedef, u *unit) bool {
 	owner := td.scope.unit.file
 	switch {
-	case u.file.version != syntax.Version1 || u.included()[owner.name]:
+	case u.sees(td.scope.unit):
 		return true
-	case u.file.gaps.MayDefine("include", owner.name) || u.file.gaps.MayDefine("typedef", td.statement.Arg):
+	case u.mayLackView(owner, "typedef", td.statement.Arg):
 		return false
 	case !owner.isSubmodule():
 		c.rejectLink(CodeUnknownType, typ, fmt.Sprintf(

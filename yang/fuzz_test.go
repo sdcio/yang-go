@@ -35,6 +35,10 @@ func FuzzCompile(f *testing.F) {
 				submodule("s", version, `include u; typedef e { type enumeration { enum x { value 3; } enum y; enum z { value } } } leaf d { type decimal64 { fraction-digits 2; range "min..-1.5 | 2"; } }`),
 				submodule("u", version, `typedef u { type uint64 { range "0|1|2..max"; } units "k"; } typedef p { type q; } typedef q { type union { type p; type bits { bit a; bit b { position 7; } } } } leaf r { type string { length "1..5 } }`), options)
 			f.Add(
+				module("m", version, `include s; list l { key a; uses g { refine c { config false; default x y; } augment c/d { leaf e { type t; } } augment c { container d; } } } identity i { base j; } leaf p { type identityref { base i; } }`),
+				submodule("s", version, `include u; grouping g { leaf a { type string { pattern "[a-z]{2,3}" { modifier x; } } } container c { uses h; } } identity j { base k x; }`),
+				submodule("u", version, `grouping h { grouping n { uses o; } leaf-list f { type string { pattern 'a+'; } } uses n; } grouping o { choice q { case r; } action s; } identity k { base i; }`), options)
+			f.Add(
 				module("m", version, "leaf a { description \"open;\n type string;\n units \"u\"; } leaf b { units one two\"; type string { pattern 'a'  +\n 'b + 'c'; } }"),
 				module("s", version, `usse g; inclde m; yang-version "1.1" + x; list l { key "a b; leaf a x; }`), "", options)
 		}

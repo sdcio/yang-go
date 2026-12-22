@@ -394,25 +394,26 @@ func (c *compiler) checkImportCycles() {
 }
 
 // findCycles follows links depth first. It calls report for each link that
-// closes a circle, with the statements of the other links in the circle.
+// closes a circle, with the statements of the other links in the circle, at most
+// maxCycleSteps.
 func findCycles[T comparable](starts []T, linksOf func(T) []link[T], report func(closing *syntax.Statement, others []*syntax.Statement)) {
-	var path []T
-	var statements []*syntax.Statement // statements[i] leads from path[i] to path[i+1]
+	var statements []*syntax.Statement // that lead to the current place
 	visited := map[T]bool{}
+	onPath := map[T]int{} // the number of statements that lead there from the start
 	var visit func(T)
 	visit = func(from T) {
 		visited[from] = true
-		path = append(path, from)
+		onPath[from] = len(statements)
 		for _, l := range linksOf(from) {
-			if start := slices.Index(path, l.target); start >= 0 {
-				report(l.statement, statements[start:])
+			if start, found := onPath[l.target]; found {
+				report(l.statement, statements[start:min(len(statements), start+maxCycleSteps)])
 			} else if !visited[l.target] {
 				statements = append(statements, l.statement)
 				visit(l.target)
 				statements = statements[:len(statements)-1]
 			}
 		}
-		path = path[:len(path)-1]
+		delete(onPath, from)
 	}
 	for _, start := range starts {
 		if !visited[start] {

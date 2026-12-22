@@ -29,6 +29,8 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 	yang.CodeDuplicateModuleNamespace: newSet().
 		implement("m.yang", `module m { namespace "urn:same"; prefix m; }`).
 		implement("n.yang", `module n { namespace "urn:same"; prefix n; }`),
+	yang.CodeUnappliedAugment:             oneModule("1.1", `grouping g { container a; } uses g { augment b { leaf c { type string; } } }`),
+	yang.CodePatternLenient:               oneModule("1.1", `leaf a { type string { pattern "["; } }`),
 	yang.CodeEmptyList:                    oneModule("1.1", `list l;`),
 	yang.CodeEmptyAugment:                 oneModule("1.1", `container c; augment "/m:c";`),
 	yang.CodeEmptyInputOutput:             oneModule("1.1", `rpc r { input; }`),
@@ -46,12 +48,16 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 	yang.CodeUnknownType:        oneModule("1.1", `leaf a { type t; }`),
 	yang.CodeDuplicateChildName: oneModule("1.1", `container a; container a;`),
 	yang.CodeUnknownChildName:   oneModule("1.1", `choice c { default a; case b; }`),
+	yang.CodeUnknownGrouping:    oneModule("1.1", `uses g;`),
+	yang.CodeUnknownIdentity:    oneModule("1.1", `identity a { base b; }`),
+	yang.CodeIdentityCycle:      oneModule("1.1", `identity a { base a; }`),
 }
 
 // fixedCodes are the codes whose errors leave no schema that is not a guess.
 var fixedCodes = []yang.DiagnosticCode{
 	yang.CodeSyntaxError, yang.CodeMissingImport, yang.CodeUnreadableFile,
 	yang.CodeUnknownType, yang.CodeDuplicateChildName, yang.CodeUnknownChildName,
+	yang.CodeUnknownGrouping, yang.CodeUnknownIdentity, yang.CodeIdentityCycle,
 }
 
 var ruleActions = map[yang.RuleAction]yang.Severity{

@@ -7,14 +7,12 @@ import "slices"
 type gap struct {
 	dropped []*Statement
 	words   []string // of text that could not be divided into statements
-	names   *names   // of dropped and words, nil until needed
 }
 
 // Drop records that sub, a substatement of s, is not usable. The caller keeps
 // it out of s.Subs.
 func (s *Statement) Drop(sub *Statement) {
 	s.gap.dropped = append(s.gap.dropped, sub)
-	s.gap.names = nil
 }
 
 // Dropped returns the substatements of s with the given keyword that are not
@@ -34,7 +32,6 @@ func (s *Statement) Incomplete() bool { return len(s.gap.dropped) > 0 || len(s.g
 
 func (s *Statement) lose(words []string) {
 	s.gap.words = append(s.gap.words, words...)
-	s.gap.names = nil
 }
 
 // MayLack reports whether what was left out directly below s can include a
@@ -45,21 +42,21 @@ func (s *Statement) MayLack(keyword string) bool {
 	})
 }
 
-// MayDefine reports whether what was left out directly below s can include a
-// statement with one of the given keywords and the argument name.
-func (s *Statement) MayDefine(name string, keywords ...string) bool {
-	if s.gap.names == nil {
-		s.gap.names = newNames()
-		for _, word := range s.gap.words {
-			s.gap.names.addWord(word)
-		}
-		for _, sub := range s.gap.dropped {
-			s.gap.names.add(sub)
+// Missing returns the arguments that statements with one of the given keywords
+// have in what was left out directly below s. unnamed reports whether there can
+// be more of them, with arguments that are not known.
+func (s *Statement) Missing(keywords ...string) (names []string, unnamed bool) {
+	names = append(names, s.gap.words...)
+	for _, sub := range s.gap.dropped {
+		switch {
+		case !sub.Unknown && !slices.Contains(keywords, sub.Keyword):
+		case sub.BadArg:
+			unnamed = true
+		default:
+			names = append(names, sub.Arg)
 		}
 	}
-	return s.gap.names.include("", name) || slices.ContainsFunc(keywords, func(keyword string) bool {
-		return s.gap.names.include(keyword, name)
-	})
+	return names, unnamed
 }
 
 // names has the keywords and arguments of statements that were left out. The

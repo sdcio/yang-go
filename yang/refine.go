@@ -35,6 +35,11 @@ func (c *compiler) refine(st *syntax.Statement, nodes []Node, parent Node) {
 		}
 		return
 	}
+	for _, keyword := range []string{"config", "default"} {
+		if st.MayLack(keyword) {
+			c.forgetProperty(target, keyword)
+		}
+	}
 	first := map[string]bool{}
 	for _, sub := range st.Subs {
 		kinds, ok := refinable[sub.Keyword]
@@ -51,6 +56,20 @@ func (c *compiler) refine(st *syntax.Statement, nodes []Node, parent Node) {
 		first[sub.Keyword] = true
 	}
 }
+
+// refineBroken is refine for a statement that was left out because of an error.
+func (c *compiler) refineBroken(st *syntax.Statement, nodes []Node, parent Node) {
+	if st.BadArg {
+		return
+	}
+	if target, _ := c.findDescendant(origin{st, c.unit, c.expansion}, c.module, parent, &children{nodes: nodes}, st.Arg); target != nil {
+		c.forgetProperty(target, "config")
+		c.forgetProperty(target, "default")
+	}
+}
+
+// forgetProperty leaves open which statement with the given keyword holds for n.
+func (c *compiler) forgetProperty(n Node, keyword string) { c.refined[nodeName{n, keyword}] = origin{} }
 
 // refineProperty replaces the property of target that st states, or adds to it.
 // first is false for a statement that follows another with the same keyword.
@@ -120,8 +139,10 @@ func keywordOf(n Node) string {
 }
 
 // augmentUses applies the augments of a uses statement to the nodes that it
-// added below parent. One can add to the nodes of another, in any order.
-func (c *compiler) augmentUses(augments []*syntax.Statement, nodes []Node, parent Node) {
+// added below parent. One can add to the nodes of another, in any order. If
+// incomplete, another one has an error, and targets that are not found are not
+// reported.
+func (c *compiler) augmentUses(augments []*syntax.Statement, nodes []Node, parent Node, incomplete bool) {
 	for len(augments) > 0 {
 		var waiting []*syntax.Statement
 		for _, st := range augments {
@@ -133,6 +154,9 @@ func (c *compiler) augmentUses(augments []*syntax.Statement, nodes []Node, paren
 			}
 		}
 		if len(waiting) == len(augments) {
+			if incomplete {
+				return
+			}
 			for _, st := range waiting {
 				c.rejectLink(CodeUnappliedAugment, st, fmt.Sprintf("the grouping has no node %q", st.Arg))
 			}

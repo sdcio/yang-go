@@ -95,8 +95,8 @@ type nodeRecords struct {
 	origins    map[Node]origin     // of written nodes
 	refined    map[nodeName]origin // properties that a refine replaces, by keyword
 	added      map[Node][]origin   // the must and if-feature statements that refines add
-	incomplete map[Node]bool       // nodes without those of a uses statement that has errors
-	operations map[nodeName]bool   // actions and notifications, which do not become nodes yet
+	incomplete map[Node]bool       // nodes that lack any number of children because of errors
+	absent     map[nodeName]bool   // children that have errors, and actions and notifications, which do not become nodes yet
 }
 
 // nodeName is the name of a property or child of a node. The node is nil at the

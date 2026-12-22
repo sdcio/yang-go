@@ -2,7 +2,6 @@ package yang
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/sdcio/yang-go/internal/syntax"
 )
@@ -15,6 +14,7 @@ type identity struct {
 	ambiguous bool // its name is defined twice in the module
 	state     identityState
 	compiled  *Identity
+	step      int // index in the path that is searched, while in progress
 }
 
 // identityState is the progress of the search for circles.
@@ -91,7 +91,7 @@ func (c *compiler) findIdentity(st *syntax.Statement, u *unit) *identity {
 	id := d.identities[name]
 	switch {
 	case id == nil:
-		if !d.lacksUnit {
+		if !d.lacksUnit && !d.mayDefine("identity", name) {
 			c.rejectLink(CodeUnknownIdentity, st, fmt.Sprintf("identity %q is not defined", st.Arg))
 		}
 		return nil
@@ -99,10 +99,13 @@ func (c *compiler) findIdentity(st *syntax.Statement, u *unit) *identity {
 		return nil
 	case d == u.draft && !u.sees(id.unit):
 		owner := id.unit.file
-		message := fmt.Sprintf("identity %q is defined in submodule %q, which %s %q does not include",
+		if u.mayLackView(owner, "identity", name) {
+			return nil
+		}
+		message := fmt.Sprintf("identity %q is defined in submodule %.100q, which %s %.100q does not include",
 			st.Arg, owner.name, u.file.root.Keyword, u.file.name)
 		if !owner.isSubmodule() {
-			message = fmt.Sprintf("identity %q is defined in module %q, whose definitions a YANG 1 submodule cannot use",
+			message = fmt.Sprintf("identity %q is defined in module %.100q, whose definitions a YANG 1 submodule cannot use",
 				st.Arg, owner.name)
 		}
 		c.rejectLink(CodeUnknownIdentity, st, message, id.statement)
@@ -136,14 +139,14 @@ func (c *compiler) checkIdentityCycles(start *identity) {
 		current.next++
 		switch base.target.state {
 		case identityPending:
-			base.target.state = identityInProgress
+			base.target.state, base.target.step = identityInProgress, len(path)
 			path = append(path, step{identity: base.target, reference: base.statement})
 		case identityInProgress:
 			var others []*syntax.Statement
-			for i := len(path) - 1; path[i].identity != base.target; i-- {
-				others = append(others, path[i].reference)
+			steps := path[base.target.step+1:]
+			for _, step := range steps[:min(len(steps), maxCycleSteps)] {
+				others = append(others, step.reference)
 			}
-			slices.Reverse(others)
 			c.rejectLink(CodeIdentityCycle, base.statement,
 				fmt.Sprintf("identity %q is derived from itself, directly or through others", base.target.statement.Arg), others...)
 		}

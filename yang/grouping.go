@@ -3,6 +3,7 @@ package yang
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/sdcio/yang-go/internal/syntax"
 )
@@ -25,13 +26,25 @@ type usesSite struct {
 func (u *unit) addGrouping(st *syntax.Statement, s *scope, outer *grouping) *grouping {
 	g := &grouping{definition: definition{statement: st, scope: s}, outer: outer}
 	u.groupings = append(u.groupings, g)
-	if s.groupings[st.Arg] == nil {
-		s.groupings[st.Arg] = g
-	}
-	if s.parent == nil && u.draft.groupings[st.Arg] == nil {
-		u.draft.groupings[st.Arg] = g
-	}
+	u.enterGrouping(g)
 	return g
+}
+
+// enterGrouping makes g known in its scope. A broken one takes the place of none,
+// but leaves open which of the two its name means.
+func (u *unit) enterGrouping(g *grouping) {
+	enter := func(defs map[string]*grouping) {
+		first := defs[g.statement.Arg]
+		if first == nil {
+			defs[g.statement.Arg] = g
+		} else if g.broken {
+			first.ambiguous = true
+		}
+	}
+	enter(g.scope.groupings)
+	if g.scope.parent == nil {
+		enter(u.draft.groupings)
+	}
 }
 
 // addUses records a uses statement inside g and the groupings around it. g is nil
@@ -120,7 +133,10 @@ func (c *compiler) findGrouping(st *syntax.Statement, s *scope) (g *grouping, pr
 		return nil, &d
 	}
 	d, name, declared := s.unit.resolve(st.Arg)
+	prefix, _, _ := strings.Cut(st.Arg, ":")
 	switch {
+	case !declared && s.unit.file.gaps.MayDefine("prefix", prefix):
+		return nil, nil
 	case !declared:
 		return reject(CodeSyntaxError, fmt.Sprintf("the prefix of %q is not declared in this file", st.Arg))
 	case d == nil:
@@ -135,14 +151,17 @@ func (c *compiler) findGrouping(st *syntax.Statement, s *scope) (g *grouping, pr
 		g = d.groupings[name]
 	}
 	switch {
-	case g == nil && d.lacksUnit:
+	case g == nil && (d.lacksUnit || d.mayDefine("grouping", name)):
 		return nil, nil
 	case g == nil:
 		return reject(CodeUnknownGrouping, fmt.Sprintf("grouping %q is not defined", st.Arg))
-	case g.ambiguous:
+	case g.ambiguous || g.broken:
 		return nil, nil
 	case d == s.unit.draft && !s.unit.sees(g.scope.unit):
-		return reject(CodeUnknownGrouping, fmt.Sprintf("grouping %q is defined in %s %q, whose definitions a YANG 1 %s can use only if it includes it",
+		if s.unit.mayLackView(g.scope.unit.file, "grouping", name) {
+			return nil, nil
+		}
+		return reject(CodeUnknownGrouping, fmt.Sprintf("grouping %q is defined in %s %.100q, whose definitions a YANG 1 %s can use only if it includes it",
 			st.Arg, g.scope.unit.file.root.Keyword, g.scope.unit.file.name, s.unit.file.root.Keyword), Location(g.statement.Pos))
 	}
 	return g, nil
@@ -153,7 +172,7 @@ func (c *compiler) findGrouping(st *syntax.Statement, s *scope) (g *grouping, pr
 // the submodules that it includes itself, and never the module it belongs to.
 func (u *unit) sees(other *unit) bool {
 	return u == other || u.file.version != syntax.Version1 ||
-		other.file.isSubmodule() && includes(u.file.root, other.file.name)
+		other.file.isSubmodule() && u.included()[other.file.name]
 }
 
 // groupingOf returns the grouping that the uses statement st in the current scope
@@ -258,6 +277,9 @@ func (c *compiler) expandUses(st *syntax.Statement, parent Node) []Node {
 		outer:    c.expansion,
 		depth:    c.expansion.level() + 1,
 	})
+	for _, sub := range st.Dropped("refine") {
+		c.refineBroken(sub, nodes, parent)
+	}
 	var augments []*syntax.Statement
 	for _, sub := range st.Subs {
 		switch sub.Keyword {
@@ -267,8 +289,22 @@ func (c *compiler) expandUses(st *syntax.Statement, parent Node) []Node {
 			augments = append(augments, sub)
 		}
 	}
-	c.augmentUses(augments, nodes, parent)
+	lacksAugment := c.unit.mayLack(st, "augment")
+	c.augmentUses(augments, nodes, parent, lacksAugment)
+	if lacksAugment {
+		c.markIncomplete(nodes)
+	}
 	return nodes
+}
+
+// markIncomplete records that any of nodes and those below can lack children.
+func (c *compiler) markIncomplete(nodes []Node) {
+	for _, n := range nodes {
+		if branch, ok := n.(BranchNode); ok {
+			c.incomplete[n] = true
+			c.markIncomplete(branch.sealedBranch().schema.nodes)
+		}
+	}
 }
 
 // buildGrouping builds the nodes of g below parent. Names in g have the meaning
