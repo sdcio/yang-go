@@ -6,46 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+
+	"github.com/sdcio/yang-go/internal/grammar"
+	"github.com/sdcio/yang-go/internal/syntax"
 )
-
-// Conformance states whether a module contributes nodes to the schema.
-type Conformance uint8
-
-const (
-	ConformanceImplemented Conformance = iota
-	ConformanceImportOnly              // supplies definitions but no nodes
-)
-
-// ModuleInput selects one module file of a SchemaSet.
-type ModuleInput struct {
-	Path        string // path within SchemaSet.FS
-	Conformance Conformance
-}
-
-// SchemaSet is the complete input of one compilation. Only the listed modules
-// are compiled; other files in FS are ignored.
-type SchemaSet struct {
-	FS      fs.FS
-	Modules []ModuleInput
-}
-
-// PolicyMode selects how deviations from the YANG RFCs are treated.
-type PolicyMode uint8
-
-const (
-	PolicyStrict   PolicyMode = iota // follow the RFCs
-	PolicyTolerant                   // accept known vendor quirks with a warning
-)
-
-// CompilePolicy governs which findings prevent a schema.
-type CompilePolicy struct {
-	Mode PolicyMode
-}
-
-// CompileOptions configures Compile. The zero value is strict.
-type CompileOptions struct {
-	Policy CompilePolicy
-}
 
 // Compile compiles set into a schema. The schema is nil if any diagnostic has
 // SeverityError; other diagnostics accompany a usable schema. Every code
@@ -79,28 +43,30 @@ func (c *compiler) compileModule(fsys fs.FS, input ModuleInput) {
 		c.report(errorAt(CodeUnreadableFile, loc, "", err.Error()))
 		return
 	}
-	root, syntaxErr := parseFile(input.Path, src)
+	root, syntaxErr := syntax.Parse(input.Path, src)
 	if syntaxErr != nil {
-		c.report(*syntaxErr)
+		c.report(syntaxDiagnostic(*syntaxErr))
 		return
 	}
-	if root.keyword != "module" {
-		c.report(errorAt(CodeSyntaxError, root.loc, root.keyword,
-			fmt.Sprintf("expected a module statement, found %q", root.keyword)))
+	if root.Keyword != "module" {
+		c.report(errorAt(CodeSyntaxError, Location(root.Pos), root.Keyword,
+			fmt.Sprintf("expected a module statement, found %q", root.Keyword)))
 		return
 	}
-	if diags := checkGrammar(root); len(diags) > 0 {
-		c.diags = append(c.diags, diags...)
+	if errs := grammar.Check(root); len(errs) > 0 {
+		for _, err := range errs {
+			c.report(syntaxDiagnostic(err))
+		}
 		return
 	}
 
-	module := &Module{name: root.arg}
-	for _, st := range root.subs {
-		switch st.keyword {
+	module := &Module{name: root.Arg}
+	for _, st := range root.Subs {
+		switch st.Keyword {
 		case "namespace":
-			module.namespace = st.arg
+			module.namespace = st.Arg
 		case "prefix":
-			module.prefix = st.arg
+			module.prefix = st.Arg
 		}
 	}
 	c.schema.modules = append(c.schema.modules, module)
@@ -120,11 +86,11 @@ func readFile(fsys fs.FS, path string) ([]byte, error) {
 }
 
 // compileNodes adds the node statements directly below st to siblings.
-func (c *compiler) compileNodes(st *statement, module *Module, parent Node, siblings children) {
-	for _, sub := range st.subs {
-		base := node{name: sub.arg, module: module, parent: parent, location: sub.loc}
+func (c *compiler) compileNodes(st *syntax.Statement, module *Module, parent Node, siblings children) {
+	for _, sub := range st.Subs {
+		base := node{name: sub.Arg, module: module, parent: parent, location: Location(sub.Pos)}
 		var compiled Node
-		switch sub.keyword {
+		switch sub.Keyword {
 		case "container":
 			container := &Container{node: base, children: children{}}
 			c.compileNodes(sub, module, container, container.children)
@@ -135,10 +101,10 @@ func (c *compiler) compileNodes(st *statement, module *Module, parent Node, sibl
 			continue
 		}
 
-		key := childKey{module.namespace, sub.arg}
+		key := childKey{module.namespace, sub.Arg}
 		if existing, ok := siblings[key]; ok {
-			d := errorAt(CodeDuplicateChildName, sub.loc, sub.keyword,
-				fmt.Sprintf("node %q is already defined here", sub.arg))
+			d := errorAt(CodeDuplicateChildName, Location(sub.Pos), sub.Keyword,
+				fmt.Sprintf("node %q is already defined here", sub.Arg))
 			d.Related = []Location{existing.Location()}
 			c.report(d)
 			continue
@@ -147,15 +113,15 @@ func (c *compiler) compileNodes(st *statement, module *Module, parent Node, sibl
 	}
 }
 
-func (c *compiler) compileType(leaf *statement) *Type {
-	for _, st := range leaf.subs {
-		if st.keyword != "type" {
+func (c *compiler) compileType(leaf *syntax.Statement) *Type {
+	for _, st := range leaf.Subs {
+		if st.Keyword != "type" {
 			continue
 		}
-		kind, ok := builtinTypes[st.arg]
+		kind, ok := builtinTypes[st.Arg]
 		if !ok {
-			c.report(errorAt(CodeUnknownType, st.argLoc, st.keyword,
-				fmt.Sprintf("%q is not a supported builtin type", st.arg)))
+			c.report(errorAt(CodeUnknownType, Location(st.ArgPos), st.Keyword,
+				fmt.Sprintf("%q is not a supported builtin type", st.Arg)))
 		}
 		return &Type{kind: kind}
 	}

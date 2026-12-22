@@ -6,6 +6,8 @@ Requires Go 1.23+ (`iter.Seq`). All compiled types are deeply immutable and safe
 
 - `yang` — root package: input schema set, compiler, `CompilePolicy`, diagnostics, `*Schema`, `*Module`, `Node` hierarchy, `*Type`, `*Identity`, `*Feature`, `*View`, `LeafrefPath`, `*Pattern`, `*ExtensionDef`/`*ExtensionInstance`.
 - `yang/xpath` — immutable, namespace-bound XPath 1.0 AST for `when` and `must` expressions.
+- `internal/syntax` — YANG text to statements with exact positions.
+- `internal/grammar` — supported statements, their substatements and argument checks.
 - `internal/xsd2re2` — internal pure-Go XSD 1.0 to RE2 pattern translator (not exported in v1).
 
 ---

@@ -1,6 +1,10 @@
 package yang
 
-import "strconv"
+import (
+	"strconv"
+
+	"github.com/sdcio/yang-go/internal/syntax"
+)
 
 // Severity ranks a Diagnostic. Only SeverityError prevents a schema.
 type Severity uint8
@@ -66,4 +70,12 @@ func errorAt(code DiagnosticCode, loc Location, statement, message string) Diagn
 		Location:  loc,
 		Statement: statement,
 	}
+}
+
+func syntaxDiagnostic(err syntax.Error) Diagnostic {
+	d := errorAt(CodeSyntaxError, Location(err.Pos), err.Keyword, err.Message)
+	for _, pos := range err.Related {
+		d.Related = append(d.Related, Location(pos))
+	}
+	return d
 }
