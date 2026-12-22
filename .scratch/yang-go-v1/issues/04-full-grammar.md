@@ -8,9 +8,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] Quoting, string concatenation, indentation trimming, comments and escapes follow each version's rules
-- [ ] Substatement names, cardinality and argument syntax are checked per version
-- [ ] The verified errata listed in the decision map that affect parsing have fixtures
-- [ ] A prefixed extension statement is accepted wherever the RFC allows it
-- [ ] Fixtures under both policies cover `Yang10UnknownStringEscape`, `CanonicalStatementOrder` and `RevisionStatementOrder`
-- [ ] If a grammar violation needs a new diagnostic code, it is added to the architecture and API documents
+- [x] Quoting, string concatenation, indentation trimming, comments and escapes follow each version's rules
+- [x] Substatement names, cardinality and argument syntax are checked per version
+- [x] The verified errata listed in the decision map that affect parsing have fixtures
+- [x] A prefixed extension statement is accepted wherever the RFC allows it
+- [x] Fixtures under both policies cover `Yang10UnknownStringEscape`, `CanonicalStatementOrder` and `RevisionStatementOrder`
+- [x] If a grammar violation needs a new diagnostic code, it is added to the architecture and API documents

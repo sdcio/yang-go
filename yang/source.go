@@ -1,0 +1,264 @@
+package yang
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/sdcio/yang-go/internal/grammar"
+	"github.com/sdcio/yang-go/internal/syntax"
+)
+
+// sourceFile is a parsed module or submodule file. What is wrong with the file
+// itself is reported only when the file turns out to be needed.
+type sourceFile struct {
+	path     string
+	name     string            // from the file name if the text does not tell
+	root     *syntax.Statement // nil if the text cannot be parsed
+	version  syntax.Version
+	revision string // newest revision, or empty
+
+	problems []Diagnostic
+	reported bool
+	usable   bool // set by accept
+}
+
+func (f *sourceFile) isSubmodule() bool { return f.root != nil && f.root.Keyword == "submodule" }
+
+// belongsTo returns the module that a submodule names as its own.
+func (f *sourceFile) belongsTo() string { return argument(f.root, "belongs-to") }
+
+// parseFile reads one file and checks it by the grammar of its version.
+func (c *compiler) parseFile(path string) *sourceFile {
+	f := &sourceFile{path: path, name: moduleNameOf(path)}
+	src, err := readFile(c.set.FS, path)
+	if err != nil {
+		loc := Location{File: path, ByteStart: -1, ByteEnd: -1}
+		f.problems = []Diagnostic{diagnosticAt(CodeUnreadableFile, loc, "", err.Error())}
+		return f
+	}
+	root, version, findings := syntax.Parse(path, src)
+	f.addFindings(findings)
+	if root == nil {
+		if keyword, name := syntax.Header(src); keyword == "module" || keyword == "submodule" {
+			f.name = name
+		}
+		return f
+	}
+	if root.Keyword != "module" && root.Keyword != "submodule" {
+		f.problems = append(f.problems, diagnosticAt(CodeSyntaxError, Location(root.Pos), root.Keyword,
+			fmt.Sprintf("expected a module statement, found %q", root.Keyword)))
+		return f
+	}
+	f.addFindings(grammar.Check(root, version))
+	f.root, f.version = root, version
+	if root.HasArg {
+		f.name = root.Arg
+	}
+	for _, sub := range root.Subs {
+		if sub.Keyword == "revision" {
+			f.revision = max(f.revision, sub.Arg)
+		}
+	}
+	return f
+}
+
+func (f *sourceFile) addFindings(findings []syntax.Finding) {
+	for _, finding := range findings {
+		f.problems = append(f.problems, findingDiagnostic(finding))
+	}
+}
+
+// compiles reports whether f has no problem that is an error.
+func (c *compiler) compiles(f *sourceFile) bool {
+	return f.root != nil && !slices.ContainsFunc(f.problems, func(d Diagnostic) bool {
+		return d.Code.severity(c.mode) == SeverityError
+	})
+}
+
+// accept reports the problems of f once. It returns false if one of them is an
+// error, and f must then not be compiled.
+func (c *compiler) accept(f *sourceFile) bool {
+	if !f.reported {
+		f.reported, f.usable = true, c.compiles(f)
+		for _, d := range f.problems {
+			c.report(d)
+		}
+	}
+	return f.usable
+}
+
+var errNoFileSystem = errors.New("schema set has no file system")
+
+func readFile(fsys fs.FS, path string) ([]byte, error) {
+	if fsys == nil {
+		return nil, errNoFileSystem
+	}
+	return fs.ReadFile(fsys, path)
+}
+
+// moduleNameOf returns the name in a file name of the form name@revision.yang
+// or name.yang.
+func moduleNameOf(file string) string {
+	name, _, _ := strings.Cut(strings.TrimSuffix(path.Base(file), ".yang"), "@")
+	return name
+}
+
+// submoduleFiles finds submodules by name: first among the listed files, then
+// by file name in the file system, and last by the content of the other files.
+type submoduleFiles struct {
+	listed   []*sourceFile
+	parsed   map[string]*sourceFile // unlisted files by path
+	included map[submoduleName]bool // submodules that an include refers to, even if in vain
+
+	// Paths of the unlisted files, nil until needed.
+	byFileName map[string][]string
+	byContent  map[string][]string // submodules only
+}
+
+type submoduleName struct{ module, name string }
+
+// submoduleSearch is what a search for a submodule comes to. The other files
+// have the right name and tell why nothing is found.
+type submoduleSearch struct {
+	found      *sourceFile
+	unsuitable *sourceFile // not a submodule of the module, or another revision
+	unreadable *sourceFile
+}
+
+// searchSubmodule looks for a submodule of d, of any revision if none is given.
+// Several files can match: the newest revision wins, then a file in the
+// directory of the module, then the first path.
+func (c *compiler) searchSubmodule(name, revision string, d *draft) submoduleSearch {
+	var s submoduleSearch
+	dir := path.Dir(d.units[0].file.path)
+	choose := func(candidates []*sourceFile) {
+		for _, f := range candidates {
+			switch {
+			case f.name != name:
+			case f.root == nil:
+				s.unreadable = f
+			case !f.isSubmodule() || f.belongsTo() != d.name || revision != "" && f.revision != revision:
+				s.unsuitable = f
+			case s.found == nil || f.preferredTo(s.found, dir):
+				s.found = f
+			}
+		}
+	}
+
+	choose(c.submodules.listed)
+	if s.found == nil {
+		choose(c.parseAll(c.pathsByFileName(name)))
+	}
+	if s.found == nil && s.unreadable == nil {
+		choose(c.parseAll(c.pathsByContent(name)))
+	}
+	return s
+}
+
+func (f *sourceFile) preferredTo(other *sourceFile, dir string) bool {
+	if f.revision != other.revision {
+		return f.revision > other.revision
+	}
+	if near := path.Dir(f.path) == dir; near != (path.Dir(other.path) == dir) {
+		return near
+	}
+	return f.path < other.path
+}
+
+// findSubmodule returns the file that the include statement st in d refers to.
+// It returns nil, and reports why, if there is none.
+func (c *compiler) findSubmodule(st *syntax.Statement, d *draft) *sourceFile {
+	revision := argument(st, "revision-date")
+	c.submodules.included[submoduleName{d.name, st.Arg}] = true
+	s := c.searchSubmodule(st.Arg, revision, d)
+	switch {
+	case s.found != nil:
+		return s.found
+	case s.unreadable != nil:
+		c.accept(s.unreadable)
+	case s.unsuitable == nil:
+		c.rejectLink(CodeMissingImport, st, fmt.Sprintf("submodule %q is not in the schema set", st.Arg))
+	case !s.unsuitable.isSubmodule():
+		c.rejectLink(CodeMissingImport, st, fmt.Sprintf("%q is a module, not a submodule", st.Arg), s.unsuitable.root)
+	case s.unsuitable.belongsTo() != d.name:
+		c.rejectLink(CodeMissingImport, st, fmt.Sprintf("submodule %q belongs to module %q, not to %q",
+			st.Arg, s.unsuitable.belongsTo(), d.name), s.unsuitable.root)
+	default:
+		c.rejectLink(CodeMissingImport, st, fmt.Sprintf("the schema set does not have revision %s of submodule %q",
+			revision, st.Arg), s.unsuitable.root)
+	}
+	return nil
+}
+
+func (c *compiler) parseAll(paths []string) []*sourceFile {
+	var files []*sourceFile
+	for _, p := range paths {
+		f := c.submodules.parsed[p]
+		if f == nil {
+			f = c.parseFile(p)
+			c.submodules.parsed[p] = f
+		}
+		files = append(files, f)
+	}
+	return files
+}
+
+func (c *compiler) pathsByFileName(name string) []string {
+	s := &c.submodules
+	if s.byFileName == nil {
+		s.byFileName = map[string][]string{}
+		for _, p := range c.unlistedPaths() {
+			s.byFileName[moduleNameOf(p)] = append(s.byFileName[moduleNameOf(p)], p)
+		}
+	}
+	return s.byFileName[name]
+}
+
+func (c *compiler) pathsByContent(name string) []string {
+	s := &c.submodules
+	if s.byContent == nil {
+		s.byContent = map[string][]string{}
+		for _, p := range c.unlistedPaths() {
+			if src, err := readFile(c.set.FS, p); err == nil {
+				if keyword, declared := syntax.Header(src); keyword == "submodule" {
+					s.byContent[declared] = append(s.byContent[declared], p)
+				}
+			}
+		}
+	}
+	return s.byContent[name]
+}
+
+// unlistedPaths returns the .yang files that are not entries of the set, in
+// lexical order. Directories that cannot be read count as empty.
+func (c *compiler) unlistedPaths() []string {
+	listed := map[string]bool{}
+	for _, input := range c.set.Modules {
+		listed[input.Path] = true
+	}
+	paths, _ := yangFiles(c.set.FS, func(error) error { return fs.SkipDir })
+	return slices.DeleteFunc(paths, func(p string) bool { return listed[p] })
+}
+
+// yangFiles returns the paths of all .yang files in lexical order. onError
+// decides how to continue after a directory that cannot be read.
+func yangFiles(fsys fs.FS, onError func(error) error) ([]string, error) {
+	if fsys == nil {
+		return nil, errNoFileSystem
+	}
+	var paths []string
+	err := fs.WalkDir(fsys, ".", func(p string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return onError(err)
+		case !entry.IsDir() && path.Ext(p) == ".yang":
+			paths = append(paths, p)
+		}
+		return nil
+	})
+	return paths, err
+}

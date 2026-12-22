@@ -2,65 +2,81 @@ package yang
 
 import (
 	"fmt"
+	"iter"
+	"slices"
 	"strings"
 )
 
-// Schema is the result of a successful compilation. It is immutable.
+// Schema is the result of a successful compilation. It is immutable. Its
+// children are the top-level nodes of all implemented modules, in schema set
+// order; they are looked up like those of a BranchNode.
 type Schema struct {
-	modules []*Module
-	roots   children
+	branch
+	modules     []*Module
+	byName      map[string]*Module
+	byNamespace map[string]*Module
 }
 
-// Module returns the module with the given name, or nil.
-func (s *Schema) Module(name string) *Module {
-	for _, m := range s.modules {
-		if m.name == name {
-			return m
-		}
-	}
-	return nil
-}
+// Modules returns all modules in schema set order, import-only ones and every
+// revision included. Submodules are part of their module.
+func (s *Schema) Modules() iter.Seq[*Module] { return slices.Values(s.modules) }
 
-// FindDataPath finds a node by its RFC 7951 path, such as
+// Module returns the module with the given name, or nil. Of several revisions
+// it is the implemented one, or else the newest.
+func (s *Schema) Module(name string) *Module { return s.byName[name] }
+
+// ModuleByNamespace is Module for a namespace. If several modules share it, the
+// first implemented one is found.
+func (s *Schema) ModuleByNamespace(ns string) *Module { return s.byNamespace[ns] }
+
+// FindDataPath finds a node in the Data View by its RFC 7951 path, such as
 // "/module-a:system/hostname". An unqualified first segment is accepted if one
 // module matches and is an *AmbiguousPathError if several do. An unqualified
 // later segment belongs to its parent's module.
 func (s *Schema) FindDataPath(path string) (Node, error) {
+	return s.find(path, func(b *branch) *children { return &b.data })
+}
+
+// FindSchemaPath is FindDataPath for the Schema View, whose paths name the
+// choices and cases on the way to a node.
+func (s *Schema) FindSchemaPath(path string) (Node, error) {
+	return s.find(path, func(b *branch) *children { return &b.schema })
+}
+
+func (s *Schema) find(path string, view func(*branch) *children) (Node, error) {
 	rest, ok := strings.CutPrefix(path, "/")
 	if !ok {
 		return nil, fmt.Errorf("path %q does not start with \"/\"", path)
 	}
 
 	var found Node
-	siblings := s.roots
+	siblings := view(&s.branch)
 	for _, segment := range strings.Split(rest, "/") {
-		modules := s.modules
 		moduleName, local, qualified := strings.Cut(segment, ":")
-		if qualified {
+		switch {
+		case qualified:
 			module := s.Module(moduleName)
 			if module == nil {
 				return nil, fmt.Errorf("path %q: unknown module %q", path, moduleName)
 			}
-			modules = []*Module{module}
-		} else {
-			local = segment
-			if found != nil {
-				modules = []*Module{found.Module()}
+			found = siblings.ofModule(module, local)
+		case found != nil:
+			found = siblings.ofModule(found.Module(), segment)
+		default:
+			candidates := siblings.byName(segment)
+			if len(candidates) > 1 {
+				return nil, &AmbiguousPathError{Path: path, Segment: segment, Candidates: candidates}
+			}
+			if len(candidates) == 1 {
+				found = candidates[0]
 			}
 		}
-
-		matches := siblings.find(modules, local)
-		switch len(matches) {
-		case 0:
+		if found == nil {
 			return nil, fmt.Errorf("path %q: no node %q", path, segment)
-		case 1:
-			found = matches[0]
-		default:
-			return nil, &AmbiguousPathError{Path: path, Segment: segment, Candidates: matches}
 		}
-		siblings = nil
-		if container, ok := found.(*Container); ok {
-			siblings = container.children
+		siblings = &children{}
+		if parent, ok := found.(BranchNode); ok {
+			siblings = view(parent.sealedBranch())
 		}
 	}
 	return found, nil
@@ -87,6 +103,12 @@ type Module struct {
 	name      string
 	namespace string
 	prefix    string
+	version   string
+	revision  string
+	prefixes  map[string]*Module
+
+	conformance Conformance
+	top         branch // empty for an import-only module
 }
 
 func (m *Module) Name() string      { return m.name }
@@ -94,3 +116,23 @@ func (m *Module) Namespace() string { return m.namespace }
 
 // Prefix returns the prefix the module declares for itself.
 func (m *Module) Prefix() string { return m.prefix }
+
+// YangVersion returns "1" or "1.1".
+func (m *Module) YangVersion() string { return m.version }
+
+// Revision returns the date of the newest revision, or an empty string if the
+// module states none.
+func (m *Module) Revision() string { return m.revision }
+
+func (m *Module) Conformance() Conformance { return m.conformance }
+
+// ResolvePrefix returns the module that a prefix stands for in the module
+// statement, including the module's own prefix, or nil. Submodules declare
+// their own prefixes, which can differ.
+func (m *Module) ResolvePrefix(prefix string) *Module { return m.prefixes[prefix] }
+
+// DataChildren returns the module's top-level nodes in the Data View: its own,
+// then those of its submodules. An import-only module has none in either view.
+func (m *Module) DataChildren() iter.Seq[Node] { return m.top.DataChildren() }
+
+func (m *Module) SchemaChildren() iter.Seq[Node] { return m.top.SchemaChildren() }

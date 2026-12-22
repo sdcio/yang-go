@@ -3,7 +3,6 @@ package syntax
 import (
 	"bytes"
 	"fmt"
-	"strings"
 	"unicode/utf8"
 )
 
@@ -16,9 +15,36 @@ type scanner struct {
 	pos    int
 	line   int
 	column int
+
+	version  Version
+	deferred []deferred
+	illegal  bool // an illegal character has been recorded
 }
 
-func (s *scanner) checkEncoding() *Error {
+// deferred is a finding that depends on the YANG version. The version is only
+// certain at the end of the file, because its statement may come late.
+type deferred struct {
+	finding Finding
+	fatal   bool // text after the finding cannot be read reliably
+}
+
+// deferAt records a violation of YANG 1.1 with the span of loc.
+func (s *scanner) deferAt(loc Position, rule Rule, keyword, message string, fatal bool) {
+	finding := Finding{Rule: rule, Pos: loc, Keyword: keyword, Message: message}
+	s.deferred = append(s.deferred, deferred{finding, fatal})
+}
+
+// deferIllegal records an illegal character of the given size. Only the first
+// one in a file counts, because a binary or wrongly converted file is full of
+// them.
+func (s *scanner) deferIllegal(size int, message string) {
+	if !s.illegal {
+		s.illegal = true
+		s.deferAt(s.span(size), RuleGrammar, "", message, false)
+	}
+}
+
+func (s *scanner) checkEncoding() *Finding {
 	if utf8.Valid(s.src) {
 		return nil
 	}
@@ -35,7 +61,7 @@ func (s *scanner) checkEncoding() *Error {
 
 // argument reads an unquoted string, or quoted strings joined by "+". The
 // returned position covers the first string.
-func (s *scanner) argument(keyword string) (string, Position, *Error) {
+func (s *scanner) argument(keyword string) (string, Position, *Finding) {
 	if !isQuote(s.peek()) {
 		return s.unquoted(keyword)
 	}
@@ -65,23 +91,37 @@ func (s *scanner) argument(keyword string) (string, Position, *Error) {
 	}
 }
 
-func (s *scanner) unquoted(keyword string) (string, Position, *Error) {
+const commentInString = "comment marker inside an unquoted string"
+
+// keyword reads a statement keyword. Unlike other unquoted strings it contains
+// no quotes in any version.
+func (s *scanner) keyword(parentKeyword string) (string, Position, *Finding) {
+	before := len(s.deferred)
+	word, loc, err := s.unquoted(parentKeyword)
+	if err == nil && len(s.deferred) > before {
+		finding := s.deferred[before].finding
+		s.deferred = s.deferred[:before]
+		err = &finding
+	}
+	return word, loc, err
+}
+
+// unquoted reads up to the next separator, which may be a comment.
+func (s *scanner) unquoted(keyword string) (string, Position, *Finding) {
 	loc := s.mark()
 	for s.pos < len(s.src) {
 		c := s.src[s.pos]
-		if isSpace(c) || c == ';' || c == '{' || c == '}' {
+		if isSpace(c) || c == ';' || c == '{' || c == '}' || s.atComment() {
 			break
 		}
-		if isQuote(c) {
+		if s.at("*/") {
 			start := s.mark()
 			s.advance()
-			return "", loc, s.failFrom(start, keyword, "quote inside an unquoted string")
+			s.advance()
+			return "", loc, s.failFrom(start, keyword, commentInString)
 		}
-		if s.at("//") || s.at("/*") || s.at("*/") {
-			start := s.mark()
-			s.advance()
-			s.advance()
-			return "", loc, s.failFrom(start, keyword, "comment marker inside an unquoted string")
+		if isQuote(c) {
+			s.deferAt(s.span(1), RuleGrammar, keyword, "quote inside an unquoted string", true)
 		}
 		s.advance()
 	}
@@ -89,52 +129,106 @@ func (s *scanner) unquoted(keyword string) (string, Position, *Error) {
 	return string(s.src[loc.ByteStart:s.pos]), loc, nil
 }
 
-func (s *scanner) quoted(keyword string) (string, Position, *Error) {
+// quoted reads one quoted string. In double quotes, whitespace around line
+// breaks is trimmed before escape sequences are replaced.
+func (s *scanner) quoted(keyword string) (string, Position, *Finding) {
 	loc := s.mark()
 	quote := s.peek()
 	s.advance()
-	var value strings.Builder
+	var value []byte
+	replaced := 0 // end of the last escape sequence in value, which is never trimmed
 	for s.pos < len(s.src) {
 		c := s.src[s.pos]
 		switch {
 		case c == quote:
 			s.advance()
 			loc.ByteEnd = s.pos
-			return value.String(), loc, nil
+			return string(value), loc, nil
 		case c == '\\' && quote == '"':
-			start := s.mark()
-			s.advance()
-			switch s.peek() {
-			case 'n':
-				value.WriteByte('\n')
-			case 't':
-				value.WriteByte('\t')
-			case '"', '\\':
-				value.WriteByte(s.peek())
-			default:
-				s.advance()
-				return "", loc, s.failFrom(start, keyword, "invalid escape sequence in a double-quoted string")
+			value = append(value, s.escape(keyword))
+			replaced = len(value)
+		case quote == '"' && (c == '\n' || s.at("\r\n")):
+			end := len(value)
+			for end > replaced && (value[end-1] == ' ' || value[end-1] == '\t') {
+				end--
 			}
+			value = append(value[:end], c)
 			s.advance()
+			if c == '\r' {
+				value = append(value, '\n')
+				s.advance()
+			}
+			for excess := s.skipIndentation(s.indentation(loc)); excess > 0; excess-- {
+				value = append(value, ' ')
+			}
 		default:
 			start := s.pos
 			s.advance()
-			value.Write(s.src[start:s.pos])
+			value = append(value, s.src[start:s.pos]...)
 		}
 	}
 	loc.ByteEnd = loc.ByteStart + 1
 	return "", loc, s.failAt(loc, keyword, "unterminated string")
 }
 
+// escape reads one escape sequence and returns its character. A backslash that
+// starts no known sequence stands for itself.
+func (s *scanner) escape(keyword string) byte {
+	_, size := utf8.DecodeRune(s.src[s.pos+1:])
+	sequence := s.span(1 + size)
+	s.advance()
+	c := s.peek()
+	switch c {
+	case 'n':
+		c = '\n'
+	case 't':
+		c = '\t'
+	case '"', '\\':
+	default:
+		s.deferAt(sequence, RuleEscape, keyword, "unknown escape sequence in a double-quoted string", false)
+		return '\\'
+	}
+	s.advance()
+	return c
+}
+
+const tabWidth = 8
+
+// indentation returns the number of columns up to and including the quote at
+// loc, with a tab counted as tabWidth columns.
+func (s *scanner) indentation(loc Position) int {
+	lineStart := bytes.LastIndexByte(s.src[:loc.ByteStart], '\n') + 1
+	tabs := bytes.Count(s.src[lineStart:loc.ByteStart], []byte{'\t'})
+	return loc.Column + tabs*(tabWidth-1)
+}
+
+// skipIndentation skips up to width columns of spaces and tabs. It returns the
+// number of columns by which the last tab exceeds width.
+func (s *scanner) skipIndentation(width int) int {
+	column := 0
+	for column < width {
+		switch s.peek() {
+		case ' ':
+			column++
+		case '\t':
+			column += tabWidth
+		default:
+			return 0
+		}
+		s.advance()
+	}
+	return column - width
+}
+
 // skipSeparators skips whitespace and comments.
-func (s *scanner) skipSeparators() *Error {
+func (s *scanner) skipSeparators() *Finding {
 	for s.pos < len(s.src) {
 		switch {
 		case isSpace(s.src[s.pos]):
-			s.advance()
+			s.advanceOutsideString()
 		case s.at("//"):
 			for s.pos < len(s.src) && s.src[s.pos] != '\n' {
-				s.advance()
+				s.advanceOutsideString()
 			}
 		case s.at("/*"):
 			start := s.mark()
@@ -145,7 +239,7 @@ func (s *scanner) skipSeparators() *Error {
 				if s.pos == len(s.src) {
 					return s.failAt(start, "", "unterminated comment")
 				}
-				s.advance()
+				s.advanceOutsideString()
 			}
 			s.advance()
 			s.advance()
@@ -155,6 +249,8 @@ func (s *scanner) skipSeparators() *Error {
 	}
 	return nil
 }
+
+func (s *scanner) atComment() bool { return s.at("//") || s.at("/*") }
 
 func (s *scanner) at(token string) bool {
 	return bytes.HasPrefix(s.src[s.pos:], []byte(token))
@@ -174,6 +270,9 @@ func (s *scanner) advance() {
 		return
 	}
 	r, size := utf8.DecodeRune(s.src[s.pos:])
+	if !isLegal(r) {
+		s.deferIllegal(size, fmt.Sprintf("illegal character %U", r))
+	}
 	s.pos += size
 	if r == '\n' {
 		s.line++
@@ -181,6 +280,15 @@ func (s *scanner) advance() {
 	} else {
 		s.column++
 	}
+}
+
+// advanceOutsideString is advance for separators and comments, where a carriage
+// return may only be part of a line break.
+func (s *scanner) advanceOutsideString() {
+	if s.src[s.pos] == '\r' && !s.at("\r\n") {
+		s.deferIllegal(1, "carriage return outside a line break")
+	}
+	s.advance()
 }
 
 func (s *scanner) mark() Position {
@@ -194,19 +302,26 @@ func (s *scanner) mark() Position {
 	}
 }
 
+// span returns the position of the next size bytes.
+func (s *scanner) span(size int) Position {
+	loc := s.mark()
+	loc.ByteEnd += size
+	return loc
+}
+
 // failFrom reports an error spanning from start to the current position.
-func (s *scanner) failFrom(start Position, keyword, message string) *Error {
+func (s *scanner) failFrom(start Position, keyword, message string) *Finding {
 	start.ByteEnd = s.pos
 	return s.failAt(start, keyword, message)
 }
 
 // failAt reports an error with the span of loc.
-func (s *scanner) failAt(loc Position, keyword, message string) *Error {
-	return &Error{Pos: loc, Keyword: keyword, Message: message}
+func (s *scanner) failAt(loc Position, keyword, message string) *Finding {
+	return &Finding{Pos: loc, Keyword: keyword, Message: message}
 }
 
 // unexpected reports the code point at the current position.
-func (s *scanner) unexpected(keyword, want string) *Error {
+func (s *scanner) unexpected(keyword, want string) *Finding {
 	start := s.mark()
 	found := "end of file"
 	if s.pos < len(s.src) {
@@ -215,6 +330,18 @@ func (s *scanner) unexpected(keyword, want string) *Error {
 		s.advance()
 	}
 	return s.failFrom(start, keyword, fmt.Sprintf("unexpected %s, expected %s", found, want))
+}
+
+// isLegal reports whether YANG 1.1 allows r in a module. Control characters
+// other than whitespace and Unicode noncharacters are excluded.
+func isLegal(r rune) bool {
+	switch {
+	case r < ' ':
+		return r == '\t' || r == '\n' || r == '\r'
+	case r >= 0xFDD0:
+		return r > 0xFDEF && r&0xFFFE != 0xFFFE
+	}
+	return true
 }
 
 func isSpace(c byte) bool {

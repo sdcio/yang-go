@@ -8,8 +8,8 @@ The repository root holds no Go files. Public packages live under `yang/`, every
 
 - `yang` — the public package, imported as `github.com/sdcio/yang-go/yang`: input schema set, compiler, `CompilePolicy`, diagnostics, `*Schema`, `*Module`, `Node` hierarchy, `*Type`, `*Identity`, `*Feature`, `*View`, `LeafrefPath`, `*Pattern`, `*ExtensionDef`/`*ExtensionInstance`.
 - `yang/xpath` — immutable, namespace-bound XPath 1.0 AST for `when` and `must` expressions.
-- `internal/syntax` — YANG text to statements with exact positions; nesting is limited to 1000 levels.
-- `internal/grammar` — supported statements, their substatements and argument checks.
+- `internal/syntax` — YANG text to statements with exact positions, under the lexical rules of the version the file declares; nesting is limited to 1000 levels. It can also read only the header of a file, which tells modules from submodules.
+- `internal/grammar` — the statements of YANG 1.0 and 1.1: substatements, cardinality, argument syntax and statement order.
 - `internal/xsd2re2` — internal pure-Go XSD 1.0 to RE2 pattern translator (not exported in v1).
 
 ---
@@ -39,13 +39,21 @@ type ModuleInput struct {
 	Conformance Conformance // Implemented or ImportOnly
 }
 
+// SchemaSet is the complete input. Only listed modules are compiled; an import
+// never adds one. Submodules need no entry: they are looked up in FS by file
+// name, then by content. A listed one takes precedence over unlisted files, and
+// its Conformance has no meaning.
 type SchemaSet struct {
 	FS      fs.FS
 	Modules []ModuleInput
 }
 
-// DiscoverSchemaSet scans fsys for .yang files and builds a SchemaSet
-// tagging non-submodule files with the given default conformance.
+// DiscoverSchemaSet lists all modules in the .yang files of fsys, in lexical
+// order of their paths, each with the given conformance. Submodules are not
+// listed. A file that is neither is listed, so that Compile reports it.
+// Every revision of a module is listed. With ConformanceImplemented, Compile
+// reports all but the newest unless the caller changes their conformance.
+// It fails if fsys is nil or a file or directory cannot be read.
 func DiscoverSchemaSet(fsys fs.FS, defaultConformance Conformance) (SchemaSet, error)
 
 type PolicyMode uint8
@@ -99,7 +107,7 @@ func (c DiagnosticCode) String() string // stable snake_case serialization
 
 const (
 	// Tolerant preset codes (Error in Strict, Warning in Tolerant)
-	CodeDuplicateImplementedRevision DiagnosticCode = iota + 1
+	CodeDuplicateImplementedRevision DiagnosticCode = iota + 1 // the newest stays implemented, the others become import-only
 	CodeUnresolvedLeafref
 	CodeLeafrefDerefInPath
 	CodeRequireInstanceOnDerivedType
@@ -108,12 +116,15 @@ const (
 	CodeAugmentMandatoryCrossModule
 	CodeXPathNonStandardFunction
 	CodeXPathFunctionArity
-	CodeSubmoduleCircularInclude
-	CodeOrphanSubmodule
+	CodeSubmoduleCircularInclude // YANG 1.0 only; each submodule is still compiled once
+	CodeOrphanSubmodule          // a submodule that its module does not include; it is skipped
 	CodeTypedefInUnincludedSubmodule
 	CodeYang10UnknownStringEscape
-	CodeDuplicateModuleNamespace
+	CodeDuplicateModuleNamespace // import-only modules count too; all modules are compiled
 	CodeDefaultViolatesRestriction
+	CodeEmptyList          // a list without data nodes
+	CodeEmptyAugment       // an augment that adds no nodes
+	CodeRefineWithoutBlock // YANG 1.1 only: a refine without braces
 
 	// Warning in Tolerant; never emitted in Strict
 	CodeDeviateNotSupportedRetained
@@ -122,17 +133,18 @@ const (
 	CodeXPathFunctionRequiresYang11
 
 	// Always Info
-	CodeCanonicalStatementOrder
+	CodeCanonicalStatementOrder // at most one per source file, with the number of statements concerned
 	CodeRevisionStatementOrder
 	CodeKeyLeafHasDefault
 	CodeXPathUnprefixedAtRoot
 
 	// Always Error (representative core codes)
-	CodeSyntaxError
-	CodeMissingImport
+	CodeSyntaxError   // unreadable text, or a violation of a statement's rules without its own code, forbidden links included
+	CodeMissingImport // an imported module or included submodule that the set does not have
 	CodeUnknownType
 	CodeUnknownIdentity
 	CodeDuplicateChildName
+	CodeUnknownChildName // a key, unique path or default case that names a node that does not exist
 	CodeIdentityCycle
 	CodeLeafrefCycle
 	CodeInvalidDefault
@@ -142,7 +154,7 @@ const (
 
 type Location struct {
 	File      string
-	Module    string
+	Module    string // for a submodule the module it belongs to; empty when not known
 	Line      int // 1-based
 	Column    int // 1-based Unicode code points
 	ByteStart int // -1 if unavailable
@@ -168,7 +180,13 @@ type Diagnostic struct {
 ```go
 type Schema struct { /* unexported immutable fields */ }
 
+// Modules returns all modules in schema set order, import-only ones and every
+// revision included. Submodules are part of their module.
 func (s *Schema) Modules() iter.Seq[*Module]
+
+// Of several revisions, Module finds the implemented one, or else the newest.
+// ModuleByNamespace does the same; if several modules share the namespace, it
+// finds the first implemented one, or else the first.
 func (s *Schema) Module(name string) *Module
 func (s *Schema) ModuleByNamespace(ns string) *Module
 
@@ -220,9 +238,15 @@ func (m *Module) Name() string
 func (m *Module) Namespace() string
 func (m *Module) Prefix() string
 func (m *Module) YangVersion() string // "1" or "1.1"
-func (m *Module) Revision() string
+func (m *Module) Revision() string // newest revision statement; empty if there is none
 func (m *Module) Conformance() Conformance
+
+// ResolvePrefix uses the prefixes declared in the module's own file. Those of
+// its submodules can differ and are not available. Nil if not declared.
 func (m *Module) ResolvePrefix(prefix string) *Module
+
+// A module's nodes come first, then those of each submodule. An import-only
+// module has none.
 func (m *Module) DataChildren() iter.Seq[Node]
 func (m *Module) SchemaChildren() iter.Seq[Node]
 func (m *Module) RPCs() iter.Seq[*RPC]
@@ -273,13 +297,13 @@ type Node interface {
 	Namespace() string
 	Module() *Module
 	Parent() Node // schema parent; nil at top level
-	DataParent() Node
+	DataParent() Node      // nearest ancestor in the Data View; nil if there is none
 	QualifiedName() string // RFC 7951 "<module>:<local>"
-	DataPath() string      // canonical RFC 7951 minimal-prefix data path
+	DataPath() string      // canonical RFC 7951 minimal-prefix data path; empty for nodes outside the Data View
 	SchemaPath() string    // canonical RFC 7951 minimal-prefix schema path
 	Description() string
 	Reference() string
-	Status() Status
+	Status() Status // as declared by the node itself, not its ancestors
 	Config() bool
 	Location() Location
 	IfFeatures() iter.Seq[*IfFeatureExpr]
@@ -354,7 +378,7 @@ func (l *List) Notifications() iter.Seq[*Notification]
 type Leaf struct { /* unexported immutable fields */ }
 
 func (l *Leaf) Type() *Type
-func (l *Leaf) Mandatory() bool
+func (l *Leaf) Mandatory() bool // as declared, also for a key leaf
 func (l *Leaf) Default() (value string, ok bool) // includes a default inherited from the typedef
 func (l *Leaf) Units() string
 func (l *Leaf) IsKey() bool

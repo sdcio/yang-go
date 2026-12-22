@@ -20,14 +20,53 @@ const (
 type DiagnosticCode uint16
 
 const (
-	CodeSyntaxError DiagnosticCode = iota + 1
+	// Errors under PolicyStrict, warnings under PolicyTolerant.
+	CodeDuplicateImplementedRevision DiagnosticCode = iota + 1 // the newest revision is kept
+	CodeSubmoduleCircularInclude                               // YANG 1.0 only; each submodule is still compiled once
+	CodeOrphanSubmodule                                        // a submodule that its module does not include; it is skipped
+	CodeYang10UnknownStringEscape
+	CodeDuplicateModuleNamespace // all modules are compiled
+	CodeEmptyList                // a list without data nodes
+	CodeEmptyAugment             // an augment that adds no nodes
+	CodeRefineWithoutBlock       // YANG 1.1 only: a refine without braces
+
+	// Always informational.
+	CodeCanonicalStatementOrder
+	CodeRevisionStatementOrder
+
+	// Always errors.
+	CodeSyntaxError   // any violation of the YANG syntax or of a statement's rules without its own code
+	CodeMissingImport // an imported module or included submodule that the set does not have
 	CodeUnreadableFile
 	CodeUnknownType
 	CodeDuplicateChildName
+	CodeUnknownChildName // a key, unique path or default case that names a node that does not exist
 )
 
 func (c DiagnosticCode) String() string {
 	switch c {
+	case CodeDuplicateImplementedRevision:
+		return "duplicate_implemented_revision"
+	case CodeSubmoduleCircularInclude:
+		return "submodule_circular_include"
+	case CodeOrphanSubmodule:
+		return "orphan_submodule"
+	case CodeDuplicateModuleNamespace:
+		return "duplicate_module_namespace"
+	case CodeMissingImport:
+		return "missing_import"
+	case CodeYang10UnknownStringEscape:
+		return "yang10_unknown_string_escape"
+	case CodeEmptyList:
+		return "empty_list"
+	case CodeEmptyAugment:
+		return "empty_augment"
+	case CodeRefineWithoutBlock:
+		return "refine_without_block"
+	case CodeCanonicalStatementOrder:
+		return "canonical_statement_order"
+	case CodeRevisionStatementOrder:
+		return "revision_statement_order"
 	case CodeSyntaxError:
 		return "syntax_error"
 	case CodeUnreadableFile:
@@ -36,8 +75,23 @@ func (c DiagnosticCode) String() string {
 		return "unknown_type"
 	case CodeDuplicateChildName:
 		return "duplicate_child_name"
+	case CodeUnknownChildName:
+		return "unknown_child_name"
 	}
 	return "unknown_code_" + strconv.Itoa(int(c))
+}
+
+func (c DiagnosticCode) severity(mode PolicyMode) Severity {
+	switch c {
+	case CodeDuplicateImplementedRevision, CodeSubmoduleCircularInclude, CodeOrphanSubmodule, CodeYang10UnknownStringEscape,
+		CodeDuplicateModuleNamespace, CodeEmptyList, CodeEmptyAugment, CodeRefineWithoutBlock:
+		if mode == PolicyTolerant {
+			return SeverityWarning
+		}
+	case CodeCanonicalStatementOrder, CodeRevisionStatementOrder:
+		return SeverityInfo
+	}
+	return SeverityError
 }
 
 // Location is a position in a source file. Line and Column are zero when a
@@ -45,7 +99,7 @@ func (c DiagnosticCode) String() string {
 // starts at Line and Column.
 type Location struct {
 	File      string
-	Module    string // empty when the module name is not known
+	Module    string // for a submodule the module it belongs to; empty when not known
 	Line      int    // 1-based
 	Column    int    // 1-based Unicode code points
 	ByteStart int    // -1 if unavailable
@@ -62,9 +116,9 @@ type Diagnostic struct {
 	Related   []Location // other positions that explain the finding
 }
 
-func errorAt(code DiagnosticCode, loc Location, statement, message string) Diagnostic {
+// diagnosticAt returns a diagnostic whose severity is set when it is reported.
+func diagnosticAt(code DiagnosticCode, loc Location, statement, message string) Diagnostic {
 	return Diagnostic{
-		Severity:  SeverityError,
 		Code:      code,
 		Message:   message,
 		Location:  loc,
@@ -72,9 +126,19 @@ func errorAt(code DiagnosticCode, loc Location, statement, message string) Diagn
 	}
 }
 
-func syntaxDiagnostic(err syntax.Error) Diagnostic {
-	d := errorAt(CodeSyntaxError, Location(err.Pos), err.Keyword, err.Message)
-	for _, pos := range err.Related {
+var ruleCodes = map[syntax.Rule]DiagnosticCode{
+	syntax.RuleGrammar:        CodeSyntaxError,
+	syntax.RuleEscape:         CodeYang10UnknownStringEscape,
+	syntax.RuleCanonicalOrder: CodeCanonicalStatementOrder,
+	syntax.RuleRevisionOrder:  CodeRevisionStatementOrder,
+	syntax.RuleEmptyList:      CodeEmptyList,
+	syntax.RuleEmptyAugment:   CodeEmptyAugment,
+	syntax.RuleRefineBlock:    CodeRefineWithoutBlock,
+}
+
+func findingDiagnostic(f syntax.Finding) Diagnostic {
+	d := diagnosticAt(ruleCodes[f.Rule], Location(f.Pos), f.Keyword, f.Message)
+	for _, pos := range f.Related {
 		d.Related = append(d.Related, Location(pos))
 	}
 	return d

@@ -25,9 +25,7 @@ func TestErrorDiagnostics(t *testing.T) {
 		{"unterminated string", header + " description \"open;\n}\n", yang.CodeSyntaxError, 4, 14},
 		{"unterminated comment", header + "}\n  /* open\n", yang.CodeSyntaxError, 5, 3},
 		{"unterminated comment after slash", header + "}\n/*/", yang.CodeSyntaxError, 5, 1},
-		{"invalid escape", header + ` description "a\qb";` + "\n}\n", yang.CodeSyntaxError, 4, 16},
 		{"concatenation without string", header + " description \"a\" + b;\n}\n", yang.CodeSyntaxError, 4, 20},
-		{"quote inside unquoted string", header + " description a\"b\";\n}\n", yang.CodeSyntaxError, 4, 15},
 		{"comment inside unquoted string", "module m {\n namespace http://m;\n prefix m;\n}\n", yang.CodeSyntaxError, 2, 17},
 		{"columns count code points", header + " description \"é世🙂\" oops;\n}\n", yang.CodeSyntaxError, 4, 20},
 		{"column after a combining mark", header + " description \"e\u0301\" oops;\n}\n", yang.CodeSyntaxError, 4, 19},
@@ -44,6 +42,10 @@ func TestErrorDiagnostics(t *testing.T) {
 		{"leaf without type", header + " leaf a;\n}\n", yang.CodeSyntaxError, 4, 2},
 		{"unknown YANG version", "module m {\n yang-version 2;\n namespace \"urn:m\";\n prefix m;\n}\n", yang.CodeSyntaxError, 2, 15},
 		{"unknown type", header + " leaf a { type strin; }\n}\n", yang.CodeUnknownType, 4, 16},
+		{"unknown type in a leaf-list", header + " list a { leaf-list b { type strin; } }\n}\n", yang.CodeUnknownType, 4, 30},
+		{"unknown key leaf", header + " list l {\n  key \"a b\";\n  leaf a { type string; }\n }\n}\n", yang.CodeUnknownChildName, 5, 7},
+		{"unknown unique leaf", header + " list l {\n  unique \"a c/b\";\n  leaf a { type string; }\n  container c;\n }\n}\n", yang.CodeUnknownChildName, 5, 10},
+		{"unknown default case", header + " choice c {\n  default b;\n  case a;\n }\n}\n", yang.CodeUnknownChildName, 5, 11},
 		{"duplicate child", header + " container a;\n leaf a { type string; }\n}\n", yang.CodeDuplicateChildName, 5, 2},
 	}
 	for _, tt := range tests {
@@ -115,14 +117,49 @@ func TestImportOnlyModuleAddsNoNodes(t *testing.T) {
 	if node, err := schema.FindDataPath("/m:a"); err == nil {
 		t.Errorf("FindDataPath() = %v, want an error", node)
 	}
+	if got := names(schema.Module("m").DataChildren()) + names(schema.Module("m").SchemaChildren()); got != "" {
+		t.Errorf("import-only module has children %q", got)
+	}
+}
+
+func TestImportOnlyNodesAreCheckedSeparately(t *testing.T) {
+	files := fstest.MapFS{
+		"new.yang": {Data: []byte(header + " container a;\n}\n")},
+		"old.yang": {Data: []byte(header + " container a;\n}\n")},
+		"bad.yang": {Data: []byte(header + " container a;\n choice a;\n}\n")},
+	}
+	for other, valid := range map[string]bool{"old.yang": true, "bad.yang": false} {
+		schema, diags := yang.Compile(yang.SchemaSet{FS: files, Modules: []yang.ModuleInput{
+			{Path: other, Conformance: yang.ConformanceImportOnly},
+			{Path: "new.yang"},
+		}}, yang.CompileOptions{})
+		if (schema != nil) != valid {
+			t.Fatalf("%s: diagnostics = %+v, want valid = %v", other, diags, valid)
+		}
+		if valid {
+			mustFind(t, schema, "/m:a")
+		}
+	}
 }
 
 func TestDiagnosticCodeStrings(t *testing.T) {
 	for code, want := range map[yang.DiagnosticCode]string{
-		yang.CodeSyntaxError:        "syntax_error",
-		yang.CodeUnreadableFile:     "unreadable_file",
-		yang.CodeUnknownType:        "unknown_type",
-		yang.CodeDuplicateChildName: "duplicate_child_name",
+		yang.CodeDuplicateImplementedRevision: "duplicate_implemented_revision",
+		yang.CodeSubmoduleCircularInclude:     "submodule_circular_include",
+		yang.CodeOrphanSubmodule:              "orphan_submodule",
+		yang.CodeDuplicateModuleNamespace:     "duplicate_module_namespace",
+		yang.CodeMissingImport:                "missing_import",
+		yang.CodeYang10UnknownStringEscape:    "yang10_unknown_string_escape",
+		yang.CodeEmptyList:                    "empty_list",
+		yang.CodeEmptyAugment:                 "empty_augment",
+		yang.CodeRefineWithoutBlock:           "refine_without_block",
+		yang.CodeCanonicalStatementOrder:      "canonical_statement_order",
+		yang.CodeRevisionStatementOrder:       "revision_statement_order",
+		yang.CodeSyntaxError:                  "syntax_error",
+		yang.CodeUnreadableFile:               "unreadable_file",
+		yang.CodeUnknownType:                  "unknown_type",
+		yang.CodeDuplicateChildName:           "duplicate_child_name",
+		yang.CodeUnknownChildName:             "unknown_child_name",
 	} {
 		if got := code.String(); got != want {
 			t.Errorf("String() = %q, want %q", got, want)

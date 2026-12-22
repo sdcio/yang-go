@@ -13,20 +13,25 @@
 Compilation takes an explicit **Schema Set** backed by `fs.FS` (with a directory-scanning helper for callers).
 
 - Each module entry in the Schema Set is tagged either **Implemented Module** or **Import-Only Module** (aligned with RFC 8525).
-- **One implemented revision per module:** multiple implemented revisions of the same module are an `Error` in YANG 1.1 (RFC 7950 §5.6.5) and in `Strict` YANG 1.0 (RFC 8525 §4); in `Tolerant` mode, `DuplicateImplementedRevision` warns and keeps the newest revision.
-- **Import without `revision-date`:** resolves to the newest revision present in the Schema Set (RFC 7950 §5.6.5).
+- **One implemented revision per module:** several implemented revisions of one module are `DuplicateImplementedRevision` in both YANG versions (RFC 7950 §5.6.5, RFC 8525 §4): an `Error` in `Strict`, a `Warning` in `Tolerant`. The newest revision stays implemented. The others become import-only, so an import by revision still finds them.
+- **Import without `revision-date`:** resolves to the newest revision in the Schema Set, even if an older one is the implemented one (RFC 7950 §5.6.5). If the same revision is present twice, the implemented module is used.
+- **Import with `revision-date`:** needs a module whose newest `revision` statement has that date (RFC 6020 §7.1.5.1). An import never adds a module that is not listed.
 - **One YANG version per module:** a module and every submodule it includes share a single `yang-version` (RFC 7950 §7.1.2, §12). A Schema Set may mix 1.0 and 1.1 modules subject to RFC 7950 §12 cross-version import/include rules.
 - **Deviation modules:** must be tagged implemented (RFC 8525 §4).
 - **Import-only modules:** contribute `typedef`, `grouping`, `identity`, `extension`, and `feature` definitions, but zero data nodes, RPCs, notifications, or augments to the Compiled Schema Tree.
-- **Submodules:** are not separate Schema Set entries; they are discovered by name through the set and linked via `belongs-to`.
+- **Submodules:** need no Schema Set entry. An `include` finds its submodule by name, and `belongs-to` must name the including module. Listed files are searched first, then unlisted files by file name (`name.yang` or `name@revision.yang`), then unlisted files by content. Of several matches the newest revision is used, then a file in the directory of the module, then the first path. An unlisted file that cannot be parsed is reported only if no other file matches.
+- **Include without `revision-date`:** both RFCs leave the choice open ("it is undefined which revision of the submodule is included", RFC 6020 §7.1.6, RFC 7950 §7.1.6). The rule here, for both YANG versions: if any include of the submodule within the module gives a revision, that one is used; otherwise the newest is used. Two different explicit revisions are a `SyntaxError`, reported at the include that loses: one in the module itself wins over one in a submodule, and then the newer one wins. Only includes in files that are part of the module count; a revision that drops the very file whose include asked for it stays chosen. Neither the order of the includes nor the order of the files in the Schema Set changes which revisions are used.
+- **Circular includes:** allowed in YANG 1.1, including a submodule that includes itself. Each submodule is part of the module once, at the place of its first include.
+- **Unused files:** an unlisted file that nothing includes is ignored, and so is a listed revision of a submodule whose module uses another one.
+- **`DiscoverSchemaSet`:** lists every `.yang` file of a directory tree except submodules, all with the same conformance. It lists every revision of a module, so a directory with several revisions needs the caller to mark the older ones import-only.
 - **Features are not compile input:** feature selection happens post-compile via **Feature Views** (`*View`).
 
 ## 3. Compile Pipeline
 
 Compilation runs over the entire Schema Set in nine ordered passes:
 
-1. **Parse:** parse each `.yang` file into a **Statement AST**. Files are independent and parse in parallel.
-2. **Link:** resolve `import`, `include`, and `belongs-to`; validate `yang-version` compatibility and RFC 6020 vs 7950 lexical/version rules (including verified RFC 7950 errata 4794, 4916, 5489, 5517, 5807, 6570).
+1. **Parse:** parse each listed `.yang` file, and each submodule file that an `include` needs, into a **Statement AST** and check it against the lexical and grammar rules of the version it declares (RFC 6020 or RFC 7950, including the verified RFC 7950 errata 4916 and 5489). Files are independent and parse in parallel.
+2. **Link:** resolve `import`, `include`, and `belongs-to`; give each file its own prefix map; validate `yang-version` compatibility between the linked files (RFC 7950 §12); check the set for duplicate revisions and namespaces, orphan submodules, circular imports and, in YANG 1.0, circular includes.
 3. **Collect `if-feature`:** parse `if-feature` expressions into boolean ASTs and intern each distinct expression once per `*Schema`. Nothing is pruned.
 4. **Resolve identities and typedefs:** resolve identity base hierarchies (detecting cycles) and typedef derivation chains; compile `pattern` statements eagerly via `internal/xsd2re2`.
 5. **Expand `uses`:** expand `grouping` instantiations, applying inline `refine` and `uses`-`augment` statements, carrying `if-feature` conditions and recording `uses` expansion provenance.
@@ -34,6 +39,17 @@ Compilation runs over the entire Schema Set in nine ordered passes:
 7. **Apply `deviation`:** apply deviations from implemented modules (`not-supported`, `add`, `replace`, `delete`), recording provenance.
 8. **Resolve `leafref` and post-checks:** resolve `leafref` targets in Data View, populate the **Reverse Leafref** index (`ReferencedBy()`), parse and namespace-bind `when`/`must` XPath ASTs, and run `default` and `require-instance` post-checks.
 9. **Freeze:** precompute effective merged type restrictions, build freeze-time child lookup indices on large branches, drop all Statement AST and compile-time scratch references (unless AST retention was opted in), and return the immutable `*Schema`.
+
+`Compile` does not have all passes yet. It runs four phases, one file after another:
+
+- `load` parses the listed files (pass 1).
+- `link` is pass 2, and parses submodule files when an `include` needs them.
+- `build` turns the data definitions written directly in modules and submodules into nodes.
+- `finish` checks names, inherits `config`, resolves keys, `unique` and default cases, and builds the views and module indexes (part of passes 8 and 9).
+
+Passes 3 to 7 are missing.
+
+Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node (§4.5). 5517 and 6570 concern XPath evaluation and module revision comparison, which the compiler does not do.
 
 **Output contract:** diagnostics are collected across the entire Schema Set in a single run. `Warning` and `Info` never block compilation. If any `Error`-severity diagnostic remains after applying `CompilePolicy`, `Compile()` returns `(nil, diagnostics)` — never a partial tree.
 
@@ -77,15 +93,15 @@ Compilation runs over the entire Schema Set in nine ordered passes:
 
 Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, `Message`, `Location` with 1-based line/Unicode-code-point column and optional byte span, `Statement`, `Path`, `UsesChain`, `Related`).
 
-- **Recovery:** parse errors skip only the broken file/subtree; link/expand errors skip dependents only; contained subtree errors keep siblings.
-- **Children keying:** children are keyed by `(namespace URI, local name)`. Same local name in different namespaces is valid and silent; duplicate `(namespace, local)` is `DuplicateChildName` (`Error` in both modes).
+- **Recovery:** parse errors skip only the broken file/subtree; link/expand errors skip dependents only, and names that depend on a failed link are not reported again; contained subtree errors keep siblings.
+- **Children keying:** children are keyed by `(namespace URI, local name)`. Same local name in different namespaces is valid and silent; duplicate `(namespace, local)` is `DuplicateChildName` (`Error` in both modes). `choice` and `case` do not open a new scope: a node inside a case must differ from the nodes in all other cases, from the siblings of the choice and from the choice itself. Only case names are separate, one scope per choice (RFC 7950 §6.2.1).
 - **`CompilePolicy`:** `Mode` (`Strict` default; `Tolerant` preset for `schema-server`) plus per-code `Overrides map[DiagnosticCode]RuleAction` (`Default`, `ForceError`, `ForceWarning`, `ForceInfo`). No per-vendor code paths.
 
 ### `Tolerant` Preset Rule Table (`Error` in `Strict`, `Warning` in `Tolerant`)
 
 | Code | RFC / Errata | Tolerant Recovery |
 | --- | --- | --- |
-| `DuplicateImplementedRevision` | RFC 8525 §4; RFC 7950 §5.6.5 | Keep newest revision |
+| `DuplicateImplementedRevision` | RFC 8525 §4; RFC 7950 §5.6.5 | Keep newest revision implemented; older ones become import-only |
 | `UnresolvedLeafref` | RFC 7950 §9.9.3; errata 9005 | Keep leaf; target unresolved |
 | `LeafrefDerefInPath` | errata 5617 | Store path text; no static resolve for `deref()` |
 | `RequireInstanceOnDerivedType` | errata 6031 | Accept on typedef-derived leafref/instance-identifier |
@@ -94,17 +110,36 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 | `AugmentMandatoryCrossModule` | RFC 6020 §7.15; RFC 7950 §7.17 | Keep nodes |
 | `XPathNonStandardFunction` | RFC 7950 §10 | Keep text; syntax checked only |
 | `XPathFunctionArity` | RFC 7950 §10 | Keep text and AST |
-| `SubmoduleCircularInclude` | RFC 7950 §5.1 | Break cycle; process each submodule once |
-| `OrphanSubmodule` | RFC 7950 §5.1 | Skip submodule |
+| `SubmoduleCircularInclude` | RFC 6020 §5.1 | YANG 1.0 only: break cycle; process each submodule once |
+| `OrphanSubmodule` | RFC 7950 §5.1, §7.2.2 | Skip submodule |
 | `TypedefInUnincludedSubmodule` | RFC 7950 §5.1 | Resolve from flat YANG 1.1 submodule scope |
 | `Yang10UnknownStringEscape` | RFC 6020 §6.1.3 | YANG 1.0 only: literal backslash |
 | `DuplicateModuleNamespace` | Unique namespace per module | Compile all modules; flag incoherent set |
 | `DefaultViolatesRestriction` | RFC 7950 §7.3.4, §7.6.4, §7.7.4 | Keep the default as written |
+| `EmptyList` | `list-stmt` in RFC 6020 §12; RFC 7950 §14 | Keep the list without data nodes |
+| `EmptyAugment` | `augment-stmt` and `uses-augment-stmt` in RFC 6020 §12; RFC 7950 §14 | Accept the augment; it has no effect |
+| `RefineWithoutBlock` | `refine-stmt` in RFC 7950 §14 | YANG 1.1 only: accept `refine x;` as a refine that changes nothing |
+
+- **`SubmoduleCircularInclude`** applies to YANG 1.0 only. RFC 6020 §5.1 forbids circular chains of imports and includes; RFC 7950 §5.1 forbids only those of imports. A submodule that includes itself is a circle of one. RFC 7950 speaks of including "other" submodules, but has no rule against this, so YANG 1.1 gets no diagnostic for it either.
+- **`OrphanSubmodule`** is a listed submodule whose module is not in the set or does not include it, and a YANG 1.1 submodule, listed or not, that is included only by another submodule: in YANG 1.1 a module includes all its submodules itself (RFC 7950 §5.1). In YANG 1.0 a submodule that another submodule includes is part of the module.
+- **`TypedefInUnincludedSubmodule`** is not reported yet: a YANG 1.0 submodule can use a typedef of another submodule of its module without including it, and gets no diagnostic.
+- **`DuplicateModuleNamespace`** covers every module in the set, import-only ones too. Revisions of one module share a namespace without a diagnostic. A name that two implemented modules define in a shared namespace is still `DuplicateChildName`.
+- **`EmptyList` and `EmptyAugment`:** the ABNF requires at least one data definition, or for an augment also a `case` or, in YANG 1.1, an `action` or `notification`. The substatement tables contradict it with `0..n` for each kind (RFC 6020 §7.8.1, §7.15.1; RFC 7950 §7.8.1, §7.17.1), and libyang, pyang, ConfD, goyang, yangson and OpenDaylight YANG Tools accept both. A `uses` satisfies the grammar even if its grouping is empty. Descriptions, extension statements and, in a list, actions and notifications do not. The ABNF has the same rule for `input` and `output`, whose violation stays a `SyntaxError`.
+- **`RefineWithoutBlock`:** RFC 6020 §12 allows `refine x;`, so a YANG 1.0 module gets no diagnostic. Braces with nothing between them are valid in both versions.
 
 - **`Tolerant` only, `Warning`:** `DeviateNotSupportedRetained` (RFC 7950 §7.20.3) keeps nodes annotated `DeviatedNotSupported`. `Strict` removes them and emits no diagnostic, because `deviate not-supported` is valid YANG.
 - **Always `Warning`:** `XPathFunctionRequiresYang11`.
 - **Always `Info`:** `CanonicalStatementOrder`, `RevisionStatementOrder`, `KeyLeafHasDefault`, `XPathUnprefixedAtRoot`.
-- **Always `Error`:** unreadable module files, fatal parse errors, missing imported module, unknown type/identity, `DuplicateChildName`, `InvalidDefault`, identity/leafref cycles, and any failure whose structure would have to be guessed.
+- **`CanonicalStatementOrder`** (RFC 7950 §14) is reported at most once per module or submodule file, at the first statement that is out of order. The message gives the number of such statements in the file: those that follow, under the same parent, a statement that the canonical order puts after them. Module sections in the wrong order are a `SyntaxError` instead.
+- **Always `Error`:** unreadable module files, `SyntaxError`, `MissingImport`, unknown type/identity, `DuplicateChildName`, `UnknownChildName`, `InvalidDefault`, identity/leafref cycles, and any failure whose structure would have to be guessed.
+- **`UnknownChildName`** is a `key`, `unique` or choice `default` that names a node that does not exist: a key that is not a child of the list, a `unique` path with a step that is not a child of the node before it, or a default that is not a case of the choice (RFC 7950 §7.8.2, §7.8.3, §7.9.3). A `choice` and a `case` count as steps, so a leaf inside a choice is not a child of the list.
+- **`MissingImport`** is an `import` or `include` whose target the set does not have: no module or submodule with that name, not at the given revision, or a submodule that belongs to another module. A target that is left out because of errors in its own file is not reported again.
+- **`SyntaxError`** covers text that cannot be parsed and every violation of the grammar of the declared YANG version that has no code of its own: unknown, misplaced, missing or repeated statements, and malformed arguments. It also covers arguments that leave a node without a definite meaning: a `key` or `unique` that names an existing node that is not a leaf, a repeated key, `config true` below `config false`, and a `min-elements` or `max-elements` value above 2^64-1. And it covers links that the RFCs forbid in every case:
+  - an `include` between YANG versions, and an `import` by revision of a YANG 1.1 module from YANG 1.0 (RFC 7950 §12);
+  - a prefix that is not declared in the file, or is declared twice (RFC 7950 §7.1.4);
+  - a module that imports itself, directly, through its submodules or through other modules (RFC 7950 §5.1);
+  - imports of several revisions of one module in one YANG 1.0 file (RFC 6020 §7.1.5);
+  - includes of several revisions of one submodule within a module (RFC 6020 §7.1.6; RFC 7950 §5.1, §7.1.6).
 
 ## 6. Performance Budgets and Memory Layout
 
@@ -118,7 +153,7 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 
 - **Tier 1 (default `go test`):** small committed fixtures, one per RFC clause/errata and at least one negative fixture per `DiagnosticCode` asserting severity in both `Strict` and `Tolerant`.
 - **Tier 2 (`Strict` gate):** external pinned YangModels (IETF + OpenConfig + RFC 9911 common-types modules) must compile with zero `Error` diagnostics.
-- **Tier 3 (`Tolerant` gate):** external pinned vendor trees (SR Linux, Juniper, Arista) must compile in `Tolerant`; `Strict` failures are inventoried.
+- **Tier 3 (`Tolerant` gate):** external pinned vendor trees (SR Linux, SR OS, Juniper, Arista EOS) must compile in `Tolerant`; `Strict` failures are inventoried.
 - **Pass criteria:** non-nil `*Schema` plus committed golden snapshots of per-module `(severity, code)` diagnostics and sorted RFC 7951 structural fingerprints `(DataPath, kind, builtin)`. Drift in either direction fails CI.
 - **Differential oracle:** opt-in (`conformance` build tag) comparison of Tier 2 node sets against `pyang`.
 

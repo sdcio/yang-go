@@ -1,0 +1,341 @@
+module every-statement {
+  yang-version 1.1;
+  namespace "urn:example:every-statement";
+  prefix es;
+
+  import other {
+    prefix o;
+    revision-date 2020-01-01;
+    description "d";
+    reference "r";
+  }
+  include part {
+    revision-date 2020-01-01;
+    description "d";
+    reference "r";
+  }
+
+  organization "o";
+  contact "c";
+  description "d";
+  reference "r";
+
+  revision 2020-02-02 {
+    description "d";
+    reference "r";
+  }
+  revision 2020-01-01;
+
+  extension note {
+    argument text {
+      yin-element true;
+    }
+    status current;
+    description "d";
+    reference "r";
+  }
+  feature f {
+    if-feature "g and not h";
+    if-feature g;
+    status deprecated;
+    description "d";
+    reference "r";
+  }
+  identity i {
+    if-feature f;
+    base j;
+    base o:k;
+    status obsolete;
+    description "d";
+    reference "r";
+  }
+  typedef t {
+    type string {
+      length "1..10 | 20" {
+        error-message "m";
+        error-app-tag "t";
+        description "d";
+        reference "r";
+      }
+      pattern "[a-z]*" {
+        modifier invert-match;
+        error-message "m";
+        error-app-tag "t";
+        description "d";
+        reference "r";
+      }
+      pattern "a";
+    }
+    units "u";
+    default "abc";
+    status current;
+    description "d";
+    reference "r";
+  }
+  grouping g {
+    status current;
+    description "d";
+    reference "r";
+    typedef inner { type t; }
+    grouping empty;
+    container c;
+    action reset;
+    notification changed;
+  }
+
+  container everything {
+    when "a" {
+      description "d";
+      reference "r";
+    }
+    if-feature f;
+    must "b" {
+      error-message "m";
+      error-app-tag "t";
+      description "d";
+      reference "r";
+    }
+    presence "p";
+    config true;
+    status current;
+    description "d";
+    reference "r";
+    typedef inner { type t; }
+    grouping empty;
+
+    leaf value {
+      when "a";
+      if-feature f;
+      type decimal64 {
+        fraction-digits 2;
+        range "1.5..max" {
+          error-message "m";
+          error-app-tag "t";
+          description "d";
+          reference "r";
+        }
+      }
+      units "u";
+      must "b";
+      default "2.5";
+      config true;
+      mandatory false;
+      status current;
+      description "d";
+      reference "r";
+    }
+    leaf-list values {
+      when "a";
+      if-feature f;
+      type enumeration {
+        enum one {
+          if-feature f;
+          value 1;
+          status current;
+          description "d";
+          reference "r";
+        }
+        enum two;
+      }
+      units "u";
+      must "b";
+      default one;
+      default two;
+      config true;
+      min-elements 0;
+      max-elements 5;
+      ordered-by user;
+      status current;
+      description "d";
+      reference "r";
+    }
+    list entries {
+      when "a";
+      if-feature f;
+      must "b";
+      key "name";
+      unique "ref c/id";
+      config true;
+      min-elements 1;
+      max-elements unbounded;
+      ordered-by system;
+      status current;
+      description "d";
+      reference "r";
+      typedef inner { type t; }
+      grouping empty;
+      leaf name { type es:t; }
+      leaf ref {
+        type leafref {
+          path "../../value";
+          require-instance false;
+        }
+      }
+      action reset;
+      notification changed;
+    }
+    choice pick {
+      when "a";
+      if-feature f;
+      default first;
+      config true;
+      mandatory false;
+      status current;
+      description "d";
+      reference "r";
+      case first {
+        when "a";
+        if-feature f;
+        status current;
+        description "d";
+        reference "r";
+        leaf flags {
+          type bits {
+            bit up {
+              if-feature f;
+              position 0;
+              status current;
+              description "d";
+              reference "r";
+            }
+            bit down;
+          }
+        }
+      }
+      choice nested {
+        container a;
+      }
+      list b { key x; leaf x { type identityref { base i; base j; } } }
+      leaf c { type union { type int8 { range 1; } type instance-identifier { require-instance true; } } }
+      leaf-list d { type binary { length 5; } }
+      anydata e;
+      anyxml h;
+    }
+    anydata any-data {
+      when "a";
+      if-feature f;
+      must "b";
+      config true;
+      mandatory true;
+      status current;
+      description "d";
+      reference "r";
+    }
+    anyxml any-xml {
+      when "a";
+      if-feature f;
+      must "b";
+      config true;
+      mandatory true;
+      status current;
+      description "d";
+      reference "r";
+    }
+    uses g {
+      when "a";
+      if-feature f;
+      status current;
+      description "d";
+      reference "r";
+      refine c {
+        if-feature f;
+        must "b";
+        presence "p";
+        default "x";
+        default "y";
+        config true;
+        mandatory true;
+        min-elements 1;
+        max-elements 2;
+        description "d";
+        reference "r";
+      }
+      augment "c" {
+        when "a";
+        if-feature f;
+        status current;
+        description "d";
+        reference "r";
+        leaf added { type string; }
+      }
+    }
+    action reset {
+      if-feature f;
+      status current;
+      description "d";
+      reference "r";
+      typedef inner { type t; }
+      grouping empty;
+      input {
+        must "b";
+        typedef inner { type t; }
+        grouping empty;
+        leaf delay { type uint32; }
+      }
+      output {
+        must "b";
+        leaf at { type string; }
+      }
+    }
+    notification changed {
+      if-feature f;
+      must "b";
+      status current;
+      description "d";
+      reference "r";
+      typedef inner { type t; }
+      grouping empty;
+      leaf what { type string; }
+    }
+  }
+
+  augment "/o:top/o:choice" {
+    when "a";
+    if-feature f;
+    status current;
+    description "d";
+    reference "r";
+    case extra;
+    leaf shorthand { type string; }
+  }
+  rpc restart {
+    input { leaf delay { type uint32; } }
+    output { leaf at { type string; } }
+  }
+  notification restarted;
+  deviation "/o:top/o:gone" {
+    description "d";
+    reference "r";
+    deviate not-supported;
+  }
+  deviation "/o:top/o:list" {
+    deviate add {
+      units "u";
+      must "b";
+      unique "a";
+      default "x";
+      default "y";
+      config false;
+      mandatory true;
+      min-elements 1;
+      max-elements 2;
+    }
+    deviate replace {
+      type string;
+      units "u";
+      default "x";
+      config false;
+      mandatory true;
+      min-elements 1;
+      max-elements 2;
+    }
+    deviate delete {
+      units "u";
+      must "b";
+      unique "a";
+      default "x";
+      default "y";
+    }
+  }
+  es:note "an extension";
+}

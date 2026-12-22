@@ -8,6 +8,8 @@
 
 **Status:** ready-for-agent
 
+**See also:** [Known model faults](../local-models.md#known-model-faults): Arista groupings with a key that names a missing leaf
+
 - [ ] Groupings expand across modules, submodules and nested groupings; circular groupings are errors
 - [ ] All `refine` properties are applied; an invalid target is an error
 - [ ] One or more augments inside a `uses` are applied

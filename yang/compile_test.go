@@ -2,6 +2,8 @@ package yang_test
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -29,13 +31,28 @@ var policyModes = map[string]yang.PolicyMode{
 	"Tolerant": yang.PolicyTolerant,
 }
 
-// compileText compiles one implemented module stored as test.yang.
+// compileText compiles one implemented module stored as test.yang. Modules that
+// it imports as o or other, and submodules that it includes as s or part, exist
+// in its YANG version and define only what the fixtures use.
 func compileText(t *testing.T, mode yang.PolicyMode, text string) (*yang.Schema, []yang.Diagnostic) {
 	t.Helper()
-	return yang.Compile(yang.SchemaSet{
-		FS:      fstest.MapFS{"test.yang": {Data: []byte(text)}},
-		Modules: []yang.ModuleInput{{Path: "test.yang"}},
-	}, yang.CompileOptions{Policy: yang.CompilePolicy{Mode: mode}})
+	version := "1"
+	if strings.Contains(text, "yang-version 1.1") {
+		version = "1.1"
+	}
+	set := newSet().implement("test.yang", text)
+	for _, name := range []string{"o", "other"} {
+		if strings.Contains(text, "import "+name+" {") {
+			set.importOnly(name+".yang", module(name, version, "revision 2020-01-01;"))
+		}
+	}
+	for name, owner := range map[string]string{"s": "m", "part": "every-statement"} {
+		if strings.Contains(text, "include "+name) {
+			set.unlisted(name+".yang", fmt.Sprintf(
+				"submodule %s { yang-version %s; belongs-to %s { prefix p; } revision 2020-01-01; }", name, version, owner))
+		}
+	}
+	return set.compile(mode)
 }
 
 func mustCompile(t *testing.T, mode yang.PolicyMode, text string) *yang.Schema {
@@ -153,9 +170,8 @@ func TestFindDataPathErrors(t *testing.T) {
 	}
 }
 
-// compileModules compiles one implemented module per text, in order.
-func compileModules(t *testing.T, texts ...string) *yang.Schema {
-	t.Helper()
+// compileSet compiles one implemented module per text, in order.
+func compileSet(mode yang.PolicyMode, texts ...string) (*yang.Schema, []yang.Diagnostic) {
 	files := fstest.MapFS{}
 	set := yang.SchemaSet{FS: files}
 	for i, text := range texts {
@@ -163,7 +179,13 @@ func compileModules(t *testing.T, texts ...string) *yang.Schema {
 		files[path] = &fstest.MapFile{Data: []byte(text)}
 		set.Modules = append(set.Modules, yang.ModuleInput{Path: path})
 	}
-	schema, diags := yang.Compile(set, yang.CompileOptions{})
+	return yang.Compile(set, yang.CompileOptions{Policy: yang.CompilePolicy{Mode: mode}})
+}
+
+// compileModules is compileSet for modules that must yield a schema.
+func compileModules(t *testing.T, texts ...string) *yang.Schema {
+	t.Helper()
+	schema, diags := compileSet(yang.PolicyStrict, texts...)
 	if schema == nil {
 		t.Fatalf("Compile() returned no schema: %+v", diags)
 	}
@@ -193,10 +215,13 @@ func TestUnqualifiedRootSegment(t *testing.T) {
 }
 
 func TestQualifiedSegmentNamesTheModule(t *testing.T) {
-	schema := compileModules(t,
+	schema, diags := compileSet(yang.PolicyTolerant,
 		`module m { namespace "urn:same"; prefix m; container a; }`,
 		`module n { namespace "urn:same"; prefix n; container b; }`,
 	)
+	if schema == nil {
+		t.Fatalf("Compile() returned no schema: %+v", diags)
+	}
 	if node, err := schema.FindDataPath("/m:b"); err == nil {
 		t.Errorf("FindDataPath(/m:b) = %v, want an error", node.QualifiedName())
 	}

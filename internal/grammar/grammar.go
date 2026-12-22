@@ -1,5 +1,6 @@
-// Package grammar defines which YANG statements are supported and checks parsed
-// statements against those rules.
+// Package grammar checks parsed statements against the grammar of YANG 1.0 and
+// YANG 1.1. It judges the form of a module, not whether names and values in it
+// refer to something meaningful.
 package grammar
 
 import (
@@ -8,112 +9,281 @@ import (
 	"github.com/sdcio/yang-go/internal/syntax"
 )
 
-// substatement states how often a keyword may occur under its parent.
-type substatement struct {
-	keyword  string
-	required bool
-	many     bool
+// Check returns every finding in root and its substatements. root is a module
+// or submodule that declares the given version.
+func Check(root *syntax.Statement, version syntax.Version) []syntax.Finding {
+	c := checker{version: version}
+	c.check(root, statements[root.Keyword])
+	c.reportDisorder()
+	return c.findings
 }
 
-// rules lists the supported substatements of each supported statement. A
-// statement absent from its parent's list is an error, so nothing in a module
-// is ignored silently.
-var rules = map[string][]substatement{
-	"module": {
-		{keyword: "yang-version"},
-		{keyword: "namespace", required: true},
-		{keyword: "prefix", required: true},
-		{keyword: "organization"},
-		{keyword: "contact"},
-		{keyword: "description"},
-		{keyword: "reference"},
-		{keyword: "revision", many: true},
-		{keyword: "container", many: true},
-		{keyword: "leaf", many: true},
-	},
-	"revision": {
-		{keyword: "description"},
-		{keyword: "reference"},
-	},
-	"container": {
-		{keyword: "description"},
-		{keyword: "reference"},
-		{keyword: "container", many: true},
-		{keyword: "leaf", many: true},
-	},
-	"leaf": {
-		{keyword: "type", required: true},
-		{keyword: "description"},
-		{keyword: "reference"},
-	},
+type checker struct {
+	version  syntax.Version
+	findings []syntax.Finding
+	disorder disorder
 }
 
-// Check returns every violation in st and its substatements.
-func Check(st *syntax.Statement) []syntax.Error {
-	var errs []syntax.Error
-	if message := checkArgument(st); message != "" {
-		errs = append(errs, newError(st.ArgPos, st.Keyword, message))
+func (c *checker) report(rule syntax.Rule, pos syntax.Position, keyword, message string, related ...*syntax.Statement) {
+	f := syntax.Finding{Rule: rule, Pos: pos, Keyword: keyword, Message: message}
+	for _, st := range related {
+		f.Related = append(f.Related, st.Pos)
 	}
+	c.findings = append(c.findings, f)
+}
 
-	allowed := rules[st.Keyword]
-	first := make(map[string]*syntax.Statement, len(allowed))
+func (c *checker) reject(st *syntax.Statement, message string, related ...*syntax.Statement) {
+	c.report(syntax.RuleGrammar, st.Pos, st.Keyword, message, related...)
+}
+
+// check applies the rules of a statement to st and to everything below it.
+func (c *checker) check(st *syntax.Statement, rules *statement) {
+	c.checkArgument(st, rules.argument)
+
+	first := make(map[string]*syntax.Statement, len(st.Subs))
+	unknown := false
 	for _, sub := range st.Subs {
-		rule, ok := findRule(allowed, sub.Keyword)
-		if !ok {
-			errs = append(errs, newError(sub.Pos, sub.Keyword,
-				fmt.Sprintf("statement %q is not supported in %q", sub.Keyword, st.Keyword)))
+		if sub.IsExtension() {
+			c.checkExtension(sub)
+			continue
+		}
+		rule := rules.sub(sub.Keyword)
+		if rule == nil || rule.count(c.version) == never {
+			c.reject(sub, fmt.Sprintf("statement %q is not allowed in %q in YANG %s", sub.Keyword, st.Keyword, c.version))
+			unknown = true
 			continue
 		}
 		if previous := first[sub.Keyword]; previous == nil {
 			first[sub.Keyword] = sub
-		} else if !rule.many {
-			err := newError(sub.Pos, sub.Keyword,
-				fmt.Sprintf("statement %q occurs more than once in %q", sub.Keyword, st.Keyword))
-			err.Related = []syntax.Position{previous.Pos}
-			errs = append(errs, err)
+		} else if rule.count(c.version) != many {
+			c.reject(sub, fmt.Sprintf("statement %q occurs more than once in %q", sub.Keyword, st.Keyword), previous)
 		}
-		errs = append(errs, Check(sub)...)
-	}
-	for _, rule := range allowed {
-		if rule.required && first[rule.keyword] == nil {
-			errs = append(errs, newError(st.Pos, st.Keyword,
-				fmt.Sprintf("statement %q requires a %q substatement", st.Keyword, rule.keyword)))
+		if subRules := c.rulesFor(sub, st); subRules != nil {
+			c.check(sub, subRules)
 		}
 	}
-	return errs
-}
 
-func newError(pos syntax.Position, keyword, message string) syntax.Error {
-	return syntax.Error{Pos: pos, Keyword: keyword, Message: message}
-}
-
-func findRule(allowed []substatement, keyword string) (substatement, bool) {
-	for _, rule := range allowed {
-		if rule.keyword == keyword {
-			return rule, true
+	for i := range rules.subs {
+		if sub := &rules.subs[i]; sub.count(c.version) == required && first[sub.keyword] == nil {
+			c.reject(st, fmt.Sprintf("statement %q requires a %q substatement", st.Keyword, sub.keyword))
 		}
 	}
-	return substatement{}, false
-}
-
-// checkArgument returns a message when the argument is missing or malformed.
-func checkArgument(st *syntax.Statement) string {
-	if !st.HasArg {
-		return fmt.Sprintf("statement %q requires an argument", st.Keyword)
+	if len(rules.oneOf) > 0 && !unknown && !containsAny(first, rules.oneOf) {
+		c.report(rules.emptyRule, st.Pos, st.Keyword,
+			fmt.Sprintf("statement %q requires at least one substatement such as %q", st.Keyword, rules.oneOf[0]))
 	}
+
 	switch st.Keyword {
-	case "module", "prefix", "container", "leaf":
-		if !syntax.IsIdentifier(st.Arg) {
-			return fmt.Sprintf("%q is not a valid identifier", st.Arg)
+	case "type":
+		if !c.checkTypeFamily(st) {
+			return
 		}
-	case "namespace":
-		if st.Arg == "" {
-			return "namespace must not be empty"
+	case "refine":
+		if c.version == syntax.Version11 && !st.HasBlock {
+			c.report(syntax.RuleRefineBlock, st.Pos, st.Keyword, `statement "refine" requires a block in YANG 1.1`)
 		}
-	case "yang-version":
-		if st.Arg != "1" && st.Arg != "1.1" {
-			return fmt.Sprintf("unknown YANG version %q", st.Arg)
+	case "deviation":
+		c.checkDeviates(st)
+	case "module", "submodule":
+		c.checkRevisionOrder(st)
+		if !c.checkSections(st, rules) {
+			return
 		}
 	}
-	return ""
+	c.checkCanonicalOrder(st, rules)
+}
+
+// rulesFor selects the rules of sub, or reports that there are none.
+func (c *checker) rulesFor(sub, parent *syntax.Statement) *statement {
+	switch sub.Keyword {
+	case "augment":
+		if parent.Keyword == "uses" {
+			return usesAugment
+		}
+		if parent.IsExtension() {
+			return nestedAugment
+		}
+	case "deviate":
+		rules := deviations[sub.Arg]
+		if !sub.HasArg {
+			c.reject(sub, `statement "deviate" requires an argument`)
+		} else if rules == nil {
+			c.rejectArgument(sub, fmt.Sprintf("unknown kind of deviation %q", sub.Arg))
+		}
+		return rules
+	}
+	return statements[sub.Keyword]
+}
+
+// checkExtension checks the content of an extension statement. YANG 1.1 allows
+// only well-formed YANG statements and further extensions there; YANG 1.0 allows
+// any statement.
+func (c *checker) checkExtension(st *syntax.Statement) {
+	if c.version == syntax.Version1 {
+		return
+	}
+	for _, sub := range st.Subs {
+		if sub.IsExtension() {
+			c.checkExtension(sub)
+			continue
+		}
+		if statements[sub.Keyword] == nil && sub.Keyword != "deviate" {
+			c.reject(sub, fmt.Sprintf("%q is not a YANG statement", sub.Keyword))
+			continue
+		}
+		if rules := c.rulesFor(sub, st); rules != nil {
+			c.check(sub, rules)
+		}
+	}
+}
+
+func (c *checker) checkArgument(st *syntax.Statement, arg *argument) {
+	switch {
+	case arg == nil && st.HasArg:
+		c.rejectArgument(st, fmt.Sprintf("statement %q takes no argument", st.Keyword))
+	case arg != nil && !st.HasArg:
+		c.reject(st, fmt.Sprintf("statement %q requires an argument", st.Keyword))
+	case arg != nil && !arg.valid(c.version, st.Arg):
+		c.rejectArgument(st, fmt.Sprintf("%q is not a valid %s in YANG %s", st.Arg, arg.name, c.version))
+	}
+}
+
+func (c *checker) rejectArgument(st *syntax.Statement, message string) {
+	c.report(syntax.RuleGrammar, st.ArgPos, st.Keyword, message)
+}
+
+func containsAny(first map[string]*syntax.Statement, keywords []string) bool {
+	for _, keyword := range keywords {
+		if first[keyword] != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// checkTypeFamily reports the first substatement that cannot be combined with
+// the ones before it, and whether there is none.
+func (c *checker) checkTypeFamily(st *syntax.Statement) bool {
+	var first *syntax.Statement
+	for _, sub := range st.Subs {
+		family := typeFamilies[sub.Keyword]
+		if family == "" {
+			continue
+		}
+		if first == nil {
+			first = sub
+		} else if family != typeFamilies[first.Keyword] {
+			c.reject(sub, fmt.Sprintf("statement %q cannot be combined with %q", sub.Keyword, first.Keyword), first)
+			return false
+		}
+	}
+	return true
+}
+
+// checkDeviates reports a not-supported deviation that is not the only one.
+func (c *checker) checkDeviates(st *syntax.Statement) {
+	var first, notSupported *syntax.Statement
+	for _, sub := range st.Subs {
+		if sub.Keyword != "deviate" {
+			continue
+		}
+		if sub.Arg == "not-supported" && notSupported == nil {
+			notSupported = sub
+		}
+		if first == nil {
+			first = sub
+		} else if notSupported != nil {
+			c.reject(sub, `"deviate not-supported" cannot be combined with another deviate statement`, first)
+			return
+		}
+	}
+}
+
+// checkRevisionOrder reports the first revision that is newer than the one
+// before it.
+func (c *checker) checkRevisionOrder(st *syntax.Statement) {
+	var previous *syntax.Statement
+	for _, sub := range st.Subs {
+		if sub.Keyword != "revision" {
+			continue
+		}
+		if previous != nil && sub.Arg > previous.Arg {
+			c.report(syntax.RuleRevisionOrder, sub.Pos, sub.Keyword,
+				fmt.Sprintf("revision %q is newer than the revision before it", sub.Arg), previous)
+			return
+		}
+		previous = sub
+	}
+}
+
+// checkSections reports the first statement of a module that belongs to an
+// earlier part of it, and whether there is none.
+func (c *checker) checkSections(st *syntax.Statement, rules *statement) bool {
+	section := 0
+	var opening *syntax.Statement
+	for _, sub := range st.Subs {
+		if rules.sub(sub.Keyword) == nil {
+			continue
+		}
+		current, ok := headerSections[sub.Keyword]
+		if !ok {
+			current = bodySection
+		}
+		if current < section {
+			c.reject(sub, fmt.Sprintf("statement %q must come before %q", sub.Keyword, opening.Keyword), opening)
+			return false
+		}
+		if current > section {
+			section, opening = current, sub
+		}
+	}
+	return true
+}
+
+// checkCanonicalOrder adds the substatements of st that are out of the
+// recommended order to the disorder of the file.
+func (c *checker) checkCanonicalOrder(st *syntax.Statement, rules *statement) {
+	rank := -1
+	var latest *syntax.Statement
+	for _, sub := range st.Subs {
+		rule := rules.sub(sub.Keyword)
+		if rule == nil {
+			continue
+		}
+		if rule.rank < rank {
+			c.disorder.add(sub, latest)
+		}
+		if rule.rank > rank {
+			rank, latest = rule.rank, sub
+		}
+	}
+}
+
+// disorder sums up the statements that are out of canonical order: those that
+// follow a statement which usually comes after them.
+type disorder struct {
+	count         int
+	first, before *syntax.Statement // the earliest in the file, and one it follows
+}
+
+func (d *disorder) add(st, before *syntax.Statement) {
+	d.count++
+	if d.first == nil || st.Pos.ByteStart < d.first.Pos.ByteStart {
+		d.first, d.before = st, before
+	}
+}
+
+// reportDisorder makes one finding of all statements that are out of order,
+// because generated modules can have thousands of them.
+func (c *checker) reportDisorder() {
+	d := &c.disorder
+	if d.count == 0 {
+		return
+	}
+	total := "1 statement in this file is out of order"
+	if d.count > 1 {
+		total = fmt.Sprintf("%d statements in this file are out of order", d.count)
+	}
+	c.report(syntax.RuleCanonicalOrder, d.first.Pos, d.first.Keyword,
+		fmt.Sprintf("statement %q usually comes before %q; %s", d.first.Keyword, d.before.Keyword, total), d.before)
 }

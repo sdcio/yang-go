@@ -2,10 +2,12 @@
 // It knows how statements are written, not which statements exist.
 package syntax
 
+import "strings"
+
 // Position is the start of a token in a source file and its byte span.
 type Position struct {
 	File      string
-	Module    string // empty when the module name is not known
+	Module    string // the module that a submodule belongs to; empty when not known
 	Line      int    // 1-based
 	Column    int    // 1-based Unicode code points
 	ByteStart int
@@ -20,7 +22,9 @@ type Statement struct {
 	HasArg  bool
 	Pos     Position // the keyword
 	ArgPos  Position // the argument, or the keyword when there is none
-	Subs    []*Statement
+
+	HasBlock bool // braces were written, even if empty
+	Subs     []*Statement
 }
 
 // Sub returns the first substatement with the given keyword, or nil.
@@ -33,10 +37,64 @@ func (s *Statement) Sub(keyword string) *Statement {
 	return nil
 }
 
-// Error is a violation of the YANG syntax or grammar.
-type Error struct {
+// setModule completes the positions of s and its substatements, which were read
+// before the name of the module.
+func (s *Statement) setModule(name string) {
+	s.Pos.Module, s.ArgPos.Module = name, name
+	for _, sub := range s.Subs {
+		sub.setModule(name)
+	}
+}
+
+// IsExtension reports whether s uses an extension, which is written with a
+// prefix.
+func (s *Statement) IsExtension() bool { return strings.Contains(s.Keyword, ":") }
+
+// Version is a version of the YANG language.
+type Version uint8
+
+const (
+	Version1 Version = iota // also applies when a module states no version
+	Version11
+)
+
+func (v Version) String() string {
+	if v == Version11 {
+		return "1.1"
+	}
+	return "1"
+}
+
+// ParseVersion returns the version named by the argument of a yang-version
+// statement.
+func ParseVersion(arg string) (Version, bool) {
+	switch arg {
+	case "1":
+		return Version1, true
+	case "1.1":
+		return Version11, true
+	}
+	return Version1, false
+}
+
+// Rule is the kind of rule that a Finding concerns.
+type Rule uint8
+
+const (
+	RuleGrammar        Rule = iota // YANG syntax or grammar
+	RuleEscape                     // backslash sequences YANG 1.0 leaves undefined
+	RuleCanonicalOrder             // recommended order of substatements
+	RuleRevisionOrder              // newest revision first
+	RuleEmptyList                  // a list has data nodes
+	RuleEmptyAugment               // an augment adds nodes
+	RuleRefineBlock                // braces around the content of a refine
+)
+
+// Finding is a violation of a syntax or grammar rule.
+type Finding struct {
+	Rule    Rule
 	Pos     Position
 	Keyword string // statement concerned, if known
 	Message string
-	Related []Position // other positions that explain the error
+	Related []Position // other positions that explain the finding
 }

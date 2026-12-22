@@ -149,6 +149,9 @@ The tree has typed nodes, lookup by **Qualified Name**, separate **Schema View**
 - The architecture document's rule table is the complete list of what `Tolerant` relaxes. There is no vendor-specific code.
 - A valid `deviate not-supported` produces no diagnostic under `Strict` and removes the target. Under `Tolerant` the target stays, is marked, and produces a warning.
 - An unresolvable leafref under `Tolerant` keeps its leaf with no target.
+- A `list` without data nodes (`EmptyList`), an `augment` that adds no nodes (`EmptyAugment`) and, in YANG 1.1, a `refine` without braces (`RefineWithoutBlock`) are errors under `Strict` and warnings under `Tolerant`. The list stays in the tree without children; the augment and the refine have no effect.
+- An empty `input` or `output` and module sections in the wrong order are errors under both policies.
+- `CanonicalStatementOrder` is reported at most once per source file, with the number of statements out of order.
 
 ### Memory and speed
 
@@ -163,7 +166,7 @@ The tree has typed nodes, lookup by **Qualified Name**, separate **Schema View**
 - **Second seam: the XSD-to-RE2 translator.** Table tests give a pattern with strings that must and must not match, or an expected failure. They cover anchoring, character-class subtraction, Unicode blocks, XSD-specific escapes and repeat limits. A few compilation tests confirm that patterns are wired in.
 - **Tier 1, default test run:** small committed fixtures for each RFC rule and erratum. Every diagnostic code has at least one fixture checked under both policies. For the retained-deviation code, the `Strict` check is that no diagnostic appears and the node is gone.
 - **Tier 2, external:** pinned IETF, OpenConfig and RFC 9911 modules compile under `Strict` with no errors.
-- **Tier 3, external:** pinned SR Linux, Juniper and Arista models compile under `Tolerant`. Their `Strict` failures are recorded, not required to pass.
+- **Tier 3, external:** pinned SR Linux, SR OS, Juniper and Arista EOS models compile under `Tolerant`. Their `Strict` failures are recorded, not required to pass.
 - **Golden results:** Tiers 2 and 3 compare diagnostic codes and a structural fingerprint with committed results. Any change in either direction fails.
 - **Robustness:** fuzz the compilation seam. Arbitrary input must never panic.
 - **Concurrency:** run concurrent reads of one schema under the race detector.
