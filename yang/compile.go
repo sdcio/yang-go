@@ -20,7 +20,7 @@ import (
 func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c := compiler{
 		set:        set,
-		mode:       opts.Policy.Mode,
+		policy:     opts.Policy,
 		schema:     &Schema{},
 		submodules: submoduleFiles{parsed: map[string]*sourceFile{}, included: map[submoduleName]bool{}},
 		byName:     map[string][]*draft{},
@@ -50,7 +50,7 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 
 type compiler struct {
 	set    SchemaSet
-	mode   PolicyMode
+	policy CompilePolicy
 	schema *Schema
 	diags  []Diagnostic
 
@@ -106,6 +106,8 @@ type origin struct {
 	expansion *expansion // nil outside groupings
 }
 
+func (c *compiler) severity(code DiagnosticCode) Severity { return c.policy.severity(code) }
+
 // report adds d with the severity that the policy gives its code. A finding
 // inside a grouping is reported for its first use only.
 func (c *compiler) report(d Diagnostic) Severity {
@@ -116,7 +118,7 @@ func (c *compiler) report(d Diagnostic) Severity {
 // cause, which is the current one or around it. It is reported again for each
 // other use on the way there, because each of them can be wrong on its own.
 func (c *compiler) reportWithin(d Diagnostic, cause *expansion) Severity {
-	d.Severity = d.Code.severity(c.mode)
+	d.Severity = c.severity(d.Code)
 	if c.expansion != nil {
 		d.UsesChain = c.expansion.usesChain()
 		key := fmt.Sprint(d.Code, d.Location, d.Message, d.Related, d.UsesChain[:c.expansion.depth-cause.level()])

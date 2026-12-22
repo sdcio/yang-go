@@ -192,8 +192,8 @@ func TestMissingSubmodule(t *testing.T) {
 		{"included from several files", newSet().implement("m.yang", module("m", "1.1", `include r; include s;`)).
 			unlisted("r.yang", submodule("r", "1.1", `include s;`)),
 			[]string{"m.yang missing_import include 2:20"}},
-		{"with errors", newSet().implement("m.yang", module("m", "1.1", `include s; leaf a { type t; }`)).unlisted("s.yang", submodule("s", "1.1", `leaf b;`)),
-			[]string{"s.yang syntax_error leaf 2:1"}},
+		{"with errors", newSet().implement("m.yang", module("m", "1.1", `include s; leaf a { type t; }`)).unlisted("s.yang", submodule("s", "1.1", `typedef t;`)),
+			[]string{"s.yang syntax_error typedef 2:1"}},
 		{"unreadable text", newSet().implement("m.yang", module("m", "1.1", `include s; leaf a { type t; }`)).unlisted("s.yang", `submodule s {`),
 			[]string{"s.yang syntax_error submodule 1:14"}},
 		{"listed with errors", newSet().implement("s.yang", submodule("s", "1.1", `leaf b;`)).implement("m.yang", module("m", "1.1", `include s;`)),
@@ -444,16 +444,16 @@ func TestOrphanSubmodule(t *testing.T) {
 			implement("m.yang", module("m", "1.1", `include s; leaf a;`)).
 			checkErrors(t, "m.yang syntax_error leaf 2:12")
 	})
-	t.Run("submodule with errors", func(t *testing.T) {
+	t.Run("unreadable submodule", func(t *testing.T) {
 		// In YANG 1.0, r could be the file that includes s.
 		for version, want := range map[string][]string{
-			"1":   {"r.yang syntax_error leaf 2:1"},
-			"1.1": {"r.yang syntax_error leaf 2:1", "s.yang orphan_submodule submodule 1:1"},
+			"1":   {"r.yang syntax_error submodule 1:14"},
+			"1.1": {"r.yang syntax_error submodule 1:14", "s.yang orphan_submodule submodule 1:1"},
 		} {
 			set := newSet().
 				implement("s.yang", submodule("s", version, ``)).
 				implement("m.yang", module("m", version, `include r;`)).
-				unlisted("r.yang", submodule("r", version, `leaf b;`))
+				unlisted("r.yang", `submodule r {`)
 			_, diags := set.compile(yang.PolicyStrict)
 			var got []string
 			for _, d := range diags {

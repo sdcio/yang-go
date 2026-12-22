@@ -2,6 +2,7 @@ package yang
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/sdcio/yang-go/internal/syntax"
@@ -219,7 +220,7 @@ func (c *compiler) resolveDefaultCase(choice *Choice) {
 	c.expansion = property.expansion
 	if cs, ok := choice.SchemaChild(choice.Namespace(), st.Arg).(*Case); ok {
 		choice.defaultCase = cs
-	} else {
+	} else if !c.mayDefineNode(choice, st.Arg) {
 		c.rejectName(st, choice, nil, fmt.Sprintf("choice %q has no case %q", choice.name, st.Arg))
 	}
 }
@@ -229,7 +230,7 @@ func (c *compiler) resolveDefaultCase(choice *Choice) {
 // if there is none. Nothing is reported if the module lacks a submodule or nodes
 // that could make the name valid.
 func (c *compiler) rejectName(st *syntax.Statement, n, found Node, message string) {
-	if d := c.draftOf(n.Module()); d.lacksNodes && !c.unused || d.lacksUnit {
+	if d := c.draftOf(n.Module()); d.lacksNodes && !c.unused || d.lacksUnit || d.mayLackNodes() {
 		return
 	}
 	if found != nil {
@@ -272,7 +273,8 @@ func (c *compiler) findDescendant(at origin, module *Module, parent Node, below 
 			parent, below = n, &branch.sealedBranch().schema
 		}
 		if n = below.get(namespace, name); n == nil {
-			return nil, !c.incomplete[parent] && !c.operations[nodeName{parent, name}]
+			return nil, !c.incomplete[parent] && !c.operations[nodeName{parent, name}] &&
+				!c.mayDefineNode(parent, name)
 		}
 	}
 	return n, true
@@ -285,4 +287,25 @@ func (c *compiler) draftOf(m *Module) *draft {
 		}
 	}
 	return nil // not reached: every module has a draft
+}
+
+// mayDefineNode reports whether an error directly below parent can be the
+// reason why it has no child with the given name.
+func (c *compiler) mayDefineNode(parent Node, name string) bool {
+	st := c.origins[parent].statement
+	if st == nil {
+		return false // an implicit case
+	}
+	if list, ok := parent.(*List); ok && len(list.schema.nodes) == 0 && c.severity(CodeEmptyList) == SeverityError {
+		return true
+	}
+	return st.MayDefine(name, func(keyword string) bool { return nodeKinds[keyword] != 0 })
+}
+
+// mayLackNodes reports whether statements that can add nodes were left out
+// because of errors.
+func (d *draft) mayLackNodes() bool {
+	return slices.ContainsFunc(d.units, func(u *unit) bool {
+		return u.file.gaps.MayLack("uses") || u.file.gaps.MayLack("augment")
+	})
 }

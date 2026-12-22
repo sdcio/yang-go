@@ -312,7 +312,7 @@ func TestMissingImport(t *testing.T) {
 // A module with errors of its own is not also reported as missing.
 func TestImportOfBrokenModule(t *testing.T) {
 	for _, tt := range []struct{ name, text, want string }{
-		{"grammar", `module n { namespace "urn:n"; prefix n; leaf a; }`, "n@2020-01-01.yang syntax_error leaf 1:41"},
+		{"grammar", `module n { namespace "urn:n"; prefix n; typedef t; }`, "n@2020-01-01.yang syntax_error typedef 1:41"},
 		{"syntax", `module n { namespace "urn:n" prefix n; }`, "n@2020-01-01.yang syntax_error namespace 1:30"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

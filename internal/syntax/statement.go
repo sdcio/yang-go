@@ -25,6 +25,10 @@ type Statement struct {
 
 	HasBlock bool // braces were written, even if empty
 	Subs     []*Statement
+
+	BadArg  bool // the argument is missing or has no usable value
+	Unknown bool // the keyword does not name a YANG statement
+	gap     gap
 }
 
 // Sub returns the first substatement with the given keyword, or nil.

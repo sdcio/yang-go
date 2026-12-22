@@ -17,21 +17,25 @@ type scanner struct {
 	column int
 
 	version  Version
-	deferred []deferred
+	problems []problem
 	illegal  bool // an illegal character has been recorded
+	openEnd  bool // a string or comment does not end
 }
 
-// deferred is a finding that depends on the YANG version. The version is only
-// certain at the end of the file, because its statement may come late.
-type deferred struct {
-	finding Finding
-	fatal   bool // text after the finding cannot be read reliably
+// problem is a possible finding. The YANG version decides about some of them,
+// and it is only certain at the end of the file, because its statement may come
+// late.
+type problem struct {
+	finding   Finding
+	only11    bool       // a violation of YANG 1.1 only
+	misread   bool       // the end of the statement is a guess
+	statement *Statement // the one that is unusable, or nil
 }
 
 // deferAt records a violation of YANG 1.1 with the span of loc.
-func (s *scanner) deferAt(loc Position, rule Rule, keyword, message string, fatal bool) {
+func (s *scanner) deferAt(loc Position, rule Rule, keyword, message string, misread bool) {
 	finding := Finding{Rule: rule, Pos: loc, Keyword: keyword, Message: message}
-	s.deferred = append(s.deferred, deferred{finding, fatal})
+	s.problems = append(s.problems, problem{finding: finding, only11: true, misread: misread})
 }
 
 // deferIllegal records an illegal character of the given size. Only the first
@@ -109,11 +113,11 @@ const commentInString = "comment marker inside an unquoted string"
 // keyword reads a statement keyword. Unlike other unquoted strings it contains
 // no quotes in any version.
 func (s *scanner) keyword(parentKeyword string) (string, Position, *Finding) {
-	before := len(s.deferred)
+	before := len(s.problems)
 	word, loc, err := s.unquoted(parentKeyword)
-	if err == nil && len(s.deferred) > before {
-		finding := s.deferred[before].finding
-		s.deferred = s.deferred[:before]
+	if err == nil && len(s.problems) > before {
+		finding := s.problems[before].finding
+		s.problems = s.problems[:before]
 		err = &finding
 	}
 	return word, loc, err
@@ -122,6 +126,7 @@ func (s *scanner) keyword(parentKeyword string) (string, Position, *Finding) {
 // unquoted reads up to the next separator, which may be a comment.
 func (s *scanner) unquoted(keyword string) (string, Position, *Finding) {
 	loc := s.mark()
+	quoteSeen := false
 	for s.pos < len(s.src) {
 		c := s.src[s.pos]
 		if isSpace(c) || c == ';' || c == '{' || c == '}' || s.atComment() {
@@ -133,7 +138,8 @@ func (s *scanner) unquoted(keyword string) (string, Position, *Finding) {
 			s.advance()
 			return "", loc, s.failFrom(start, keyword, commentInString)
 		}
-		if isQuote(c) {
+		if isQuote(c) && !quoteSeen {
+			quoteSeen = true
 			s.deferAt(s.span(1), RuleGrammar, keyword, "quote inside an unquoted string", true)
 		}
 		s.advance()
@@ -180,6 +186,7 @@ func (s *scanner) quoted(keyword string) (string, Position, *Finding) {
 			value = append(value, s.src[start:s.pos]...)
 		}
 	}
+	s.openEnd = true
 	loc.ByteEnd = loc.ByteStart + 1
 	return "", loc, s.failAt(loc, keyword, "unterminated string")
 }
@@ -250,6 +257,7 @@ func (s *scanner) skipSeparators() *Finding {
 			start.ByteEnd = s.pos
 			for !s.at("*/") {
 				if s.pos == len(s.src) {
+					s.openEnd = true
 					return s.failAt(start, "", "unterminated comment")
 				}
 				s.advanceOutsideString()
@@ -333,16 +341,16 @@ func (s *scanner) failAt(loc Position, keyword, message string) *Finding {
 	return &Finding{Pos: loc, Keyword: keyword, Message: message}
 }
 
-// unexpected reports the code point at the current position.
+// unexpected reports the code point at the current position and stays there.
 func (s *scanner) unexpected(keyword, want string) *Finding {
 	start := s.mark()
 	found := "end of file"
 	if s.pos < len(s.src) {
-		r, _ := utf8.DecodeRune(s.src[s.pos:])
+		r, size := utf8.DecodeRune(s.src[s.pos:])
 		found = fmt.Sprintf("%q", r)
-		s.advance()
+		start = s.span(size)
 	}
-	return s.failFrom(start, keyword, fmt.Sprintf("unexpected %s, expected %s", found, want))
+	return s.failAt(start, keyword, fmt.Sprintf("unexpected %s, expected %s", found, want))
 }
 
 // isLegal reports whether YANG 1.1 allows r in a module. Control characters

@@ -1,0 +1,187 @@
+package yang_test
+
+import (
+	"io/fs"
+	"reflect"
+	"runtime"
+	"slices"
+	"testing"
+	"testing/fstest"
+
+	"github.com/sdcio/yang-go/yang"
+)
+
+// codeFixtures has a set for each code, in which nothing else is reported.
+var codeFixtures = map[yang.DiagnosticCode]*fileSet{
+	yang.CodeDuplicateImplementedRevision: newSet().
+		implement("n1.yang", revised("2020-01-01", "1.1")).
+		implement("n2.yang", revised("2021-01-01", "1.1")),
+	yang.CodeSubmoduleCircularInclude: newSet().
+		implement("m.yang", module("m", "1", `include s;`)).
+		unlisted("s.yang", submodule("s", "1", `include s;`)),
+	yang.CodeOrphanSubmodule: newSet().
+		implement("m.yang", module("m", "1.1", ``)).
+		implement("s.yang", submodule("s", "1.1", ``)),
+	yang.CodeDuplicateModuleNamespace: newSet().
+		implement("m.yang", `module m { namespace "urn:same"; prefix m; }`).
+		implement("n.yang", `module n { namespace "urn:same"; prefix n; }`),
+	yang.CodeEmptyList:                    oneModule("1.1", `list l;`),
+	yang.CodeEmptyAugment:                 oneModule("1.1", `container c; augment "/m:c";`),
+	yang.CodeEmptyInputOutput:             oneModule("1.1", `rpc r { input; }`),
+	yang.CodeRefineWithoutBlock:           oneModule("1.1", `grouping g { container a; } uses g { refine a; }`),
+	yang.CodeMisplacedDeviateSubstatement: oneModule("1.1", `container c; deviation "/m:c" { deviate not-supported { config true; } }`),
+	yang.CodeYang10UnknownStringEscape:    oneModule("1", `description "\d";`),
+	yang.CodeRangePlusSign:                oneModule("1.1", `leaf a { type int8 { range "+1"; } }`),
+	yang.CodeByteOrderMark:                newSet().implement("m.yang", byteOrderMark+module("m", "1.1", ``)),
+	yang.CodeCanonicalStatementOrder:      oneModule("1.1", `container c { description "d"; config true; }`),
+	yang.CodeRevisionStatementOrder:       oneModule("1.1", `revision 2020-01-01; revision 2021-01-01;`),
+
+	yang.CodeSyntaxError:        oneModule("1.1", `leaf a;`),
+	yang.CodeMissingImport:      oneModule("1.1", `import absent { prefix x; }`),
+	yang.CodeUnreadableFile:     {files: fstest.MapFS{}, inputs: []yang.ModuleInput{{Path: "m.yang"}}},
+	yang.CodeUnknownType:        oneModule("1.1", `leaf a { type t; }`),
+	yang.CodeDuplicateChildName: oneModule("1.1", `container a; container a;`),
+	yang.CodeUnknownChildName:   oneModule("1.1", `choice c { default a; case b; }`),
+}
+
+// fixedCodes are the codes whose errors leave no schema that is not a guess.
+var fixedCodes = []yang.DiagnosticCode{
+	yang.CodeSyntaxError, yang.CodeMissingImport, yang.CodeUnreadableFile,
+	yang.CodeUnknownType, yang.CodeDuplicateChildName, yang.CodeUnknownChildName,
+}
+
+var ruleActions = map[yang.RuleAction]yang.Severity{
+	yang.RuleForceError:   yang.SeverityError,
+	yang.RuleForceWarning: yang.SeverityWarning,
+	yang.RuleForceInfo:    yang.SeverityInfo,
+}
+
+func oneModule(version, body string) *fileSet {
+	return newSet().implement("m.yang", module("m", version, body))
+}
+
+func (s *fileSet) compileWith(policy yang.CompilePolicy) (*yang.Schema, []yang.Diagnostic) {
+	return yang.Compile(yang.SchemaSet{FS: s.files, Modules: s.inputs}, yang.CompileOptions{Policy: policy})
+}
+
+func TestOverrideChangesSeverity(t *testing.T) {
+	for code, set := range codeFixtures {
+		for modeName, mode := range policyModes {
+			for action, want := range ruleActions {
+				if slices.Contains(fixedCodes, code) {
+					want = yang.SeverityError
+				}
+				schema, diags := set.compileWith(yang.CompilePolicy{Mode: mode, Overrides: map[yang.DiagnosticCode]yang.RuleAction{code: action}})
+				if len(diags) != 1 || diags[0].Code != code || diags[0].Severity != want {
+					t.Errorf("%v/%s: action %v gives %+v, want severity %v", code, modeName, action, diags, want)
+				}
+				if (schema != nil) != (want != yang.SeverityError) {
+					t.Errorf("%v/%s: action %v gives schema = %v", code, modeName, action, schema != nil)
+				}
+			}
+		}
+	}
+}
+
+func TestOverrideConcernsOneCode(t *testing.T) {
+	set := oneModule("1.1", `list l; rpc r { input; } container c { description "d"; config true; }`)
+	severities := func(policy yang.CompilePolicy) map[yang.DiagnosticCode]yang.Severity {
+		_, diags := set.compileWith(policy)
+		got := map[yang.DiagnosticCode]yang.Severity{}
+		for _, d := range diags {
+			got[d.Code] = d.Severity
+		}
+		return got
+	}
+	for modeName, mode := range policyModes {
+		want := severities(yang.CompilePolicy{Mode: mode})
+		if len(want) != 3 {
+			t.Fatalf("%s: codes = %v, want three", modeName, want)
+		}
+		for _, action := range []yang.RuleAction{yang.RuleDefault, 99} {
+			got := severities(yang.CompilePolicy{Mode: mode, Overrides: map[yang.DiagnosticCode]yang.RuleAction{yang.CodeEmptyList: action}})
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: action %v gives %v, want the defaults %v", modeName, action, got, want)
+			}
+		}
+		want[yang.CodeEmptyList] = yang.SeverityInfo
+		got := severities(yang.CompilePolicy{Mode: mode, Overrides: map[yang.DiagnosticCode]yang.RuleAction{yang.CodeEmptyList: yang.RuleForceInfo}})
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: severities = %v, want %v", modeName, got, want)
+		}
+	}
+}
+
+// Lowering a code under Strict has the effect that Tolerant has.
+func TestLoweredErrorIsRecoveredFrom(t *testing.T) {
+	set := oneModule("1.1", `list l { config false; } container after;`)
+	schema, _ := set.compileWith(yang.CompilePolicy{Overrides: map[yang.DiagnosticCode]yang.RuleAction{yang.CodeEmptyList: yang.RuleForceWarning}})
+	if schema == nil {
+		t.Fatal("Compile() returned no schema")
+	}
+	if got := names(schema.DataChildren()); got != "l after" {
+		t.Errorf("top level = %q, want l and after", got)
+	}
+}
+
+// A code that is an error does not hide the problems of its file.
+func TestRaisedCodeHidesNothing(t *testing.T) {
+	set := oneModule("1.1", `container c { description "d"; config true; } leaf a { type t; }`)
+	_, diags := set.compileWith(yang.CompilePolicy{Overrides: map[yang.DiagnosticCode]yang.RuleAction{yang.CodeCanonicalStatementOrder: yang.RuleForceError}})
+	if len(diags) != 2 || diags[0].Severity != yang.SeverityError || diags[1].Code != yang.CodeUnknownType {
+		t.Errorf("diagnostics = %+v, want the order as an error and the unknown type", diags)
+	}
+}
+
+// serialFS is only safe for use by one goroutine at a time, which the race
+// detector checks.
+type serialFS struct {
+	fstest.MapFS
+	uses *int
+}
+
+func (s serialFS) Open(name string) (fs.File, error) {
+	*s.uses++
+	return s.MapFS.Open(name)
+}
+
+func (s serialFS) ReadFile(name string) ([]byte, error) {
+	*s.uses++
+	return s.MapFS.ReadFile(name)
+}
+
+func TestDiagnosticOrderIsStable(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(8))
+	set := newSet()
+	var want []string
+	for i := range 60 {
+		name := "n" + string(rune('a'+i/26)) + string(rune('a'+i%26))
+		// The first files take the longest to parse.
+		body := `leaf a { type string } leaf b; include s;`
+		for range 60 - i {
+			body += ` container c { config maybe; }`
+		}
+		set.implement(name+".yang", module(name, "1.1", body))
+		want = append(want, name+".yang")
+	}
+	set.unlisted("x/s.yang", `submodule s {`).unlisted("y/s.yang", `submodule s { leaf; }`)
+
+	var first []yang.Diagnostic
+	for run := range 20 {
+		_, diags := yang.Compile(yang.SchemaSet{FS: serialFS{set.files, new(int)}, Modules: set.inputs}, yang.CompileOptions{})
+		if run == 0 {
+			first = diags
+			var files []string
+			for _, d := range diags {
+				if d.Location.File[0] == 'n' {
+					files = append(files, d.Location.File)
+				}
+			}
+			if got := slices.Compact(files)[:len(want)]; !slices.Equal(got, want) {
+				t.Fatalf("files = %q, want the order of the set", got)
+			}
+		} else if !reflect.DeepEqual(diags, first) {
+			t.Fatalf("run %d gives other diagnostics or another order", run)
+		}
+	}
+}

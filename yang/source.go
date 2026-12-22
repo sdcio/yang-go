@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/sdcio/yang-go/internal/grammar"
 	"github.com/sdcio/yang-go/internal/syntax"
@@ -17,13 +19,13 @@ import (
 type sourceFile struct {
 	path     string
 	name     string            // from the file name if the text does not tell
-	root     *syntax.Statement // nil if the text cannot be parsed
+	root     *syntax.Statement // nil if the text or its header is not usable
 	version  syntax.Version
 	revision string // newest revision, or empty
 
 	problems []Diagnostic
 	reported bool
-	usable   bool // set by accept
+	gaps     *syntax.Gaps // what was left out because of errors, if root is usable
 }
 
 func (f *sourceFile) isSubmodule() bool { return f.root != nil && f.root.Keyword == "submodule" }
@@ -31,10 +33,30 @@ func (f *sourceFile) isSubmodule() bool { return f.root != nil && f.root.Keyword
 // belongsTo returns the module that a submodule names as its own.
 func (f *sourceFile) belongsTo() string { return argument(f.root, "belongs-to") }
 
-// parseFile reads one file and checks it by the grammar of its version.
-func (c *compiler) parseFile(path string) *sourceFile {
+// parseFiles reads and parses files, in parallel if there are several. The
+// result has the order of paths. The file system is used by one goroutine at a
+// time, because an fs.FS need not support more.
+func parseFiles(fsys fs.FS, paths []string) []*sourceFile {
+	files := make([]*sourceFile, len(paths))
+	limit := make(chan struct{}, runtime.GOMAXPROCS(0))
+	var parsing sync.WaitGroup
+	for i, path := range paths {
+		limit <- struct{}{}
+		src, err := readFile(fsys, path)
+		parsing.Add(1)
+		go func() {
+			defer func() { <-limit; parsing.Done() }()
+			files[i] = parseFile(path, src, err)
+		}()
+	}
+	parsing.Wait()
+	return files
+}
+
+// parseFile checks the text of one file by the grammar of its version. err is
+// the reason why it could not be read, or nil.
+func parseFile(path string, src []byte, err error) *sourceFile {
 	f := &sourceFile{path: path, name: moduleNameOf(path)}
-	src, err := readFile(c.set.FS, path)
 	if err != nil {
 		loc := Location{File: path, ByteStart: -1, ByteEnd: -1}
 		f.problems = []Diagnostic{diagnosticAt(CodeUnreadableFile, loc, "", err.Error())}
@@ -44,7 +66,7 @@ func (c *compiler) parseFile(path string) *sourceFile {
 	f.addFindings(findings)
 	if root == nil {
 		if keyword, name := syntax.Header(src); keyword == "module" || keyword == "submodule" {
-			f.name = name
+			f.setName(name)
 		}
 		return f
 	}
@@ -53,11 +75,13 @@ func (c *compiler) parseFile(path string) *sourceFile {
 			fmt.Sprintf("expected a module statement, found %q", root.Keyword)))
 		return f
 	}
-	f.addFindings(grammar.Check(root, version))
-	f.root, f.version = root, version
-	if root.HasArg {
-		f.name = root.Arg
+	f.setName(root.Arg)
+	findings, usable := grammar.Check(root, version)
+	f.addFindings(findings)
+	if !usable {
+		return f
 	}
+	f.root, f.version, f.gaps = root, version, root.Gaps()
 	for _, sub := range root.Subs {
 		if sub.Keyword == "revision" {
 			f.revision = max(f.revision, sub.Arg)
@@ -66,29 +90,30 @@ func (c *compiler) parseFile(path string) *sourceFile {
 	return f
 }
 
+// setName keeps the name from the file name if name cannot be that of a module.
+func (f *sourceFile) setName(name string) {
+	if syntax.IsIdentifier(name) {
+		f.name = name
+	}
+}
+
 func (f *sourceFile) addFindings(findings []syntax.Finding) {
 	for _, finding := range findings {
 		f.problems = append(f.problems, findingDiagnostic(finding))
 	}
 }
 
-// compiles reports whether f has no problem that is an error.
-func (c *compiler) compiles(f *sourceFile) bool {
-	return f.root != nil && !slices.ContainsFunc(f.problems, func(d Diagnostic) bool {
-		return d.Code.severity(c.mode) == SeverityError
-	})
-}
-
-// accept reports the problems of f once. It returns false if one of them is an
-// error, and f must then not be compiled.
+// accept reports the problems of f once. It returns false if f is not usable at
+// all. Otherwise f is compiled even if a problem is an error, to find the other
+// problems of the set.
 func (c *compiler) accept(f *sourceFile) bool {
 	if !f.reported {
-		f.reported, f.usable = true, c.compiles(f)
+		f.reported = true
 		for _, d := range f.problems {
 			c.report(d)
 		}
 	}
-	return f.usable
+	return f.root != nil
 }
 
 var errNoFileSystem = errors.New("schema set has no file system")
@@ -187,6 +212,8 @@ func (c *compiler) findSubmodule(st *syntax.Statement, d *draft) *sourceFile {
 	case s.unsuitable.belongsTo() != d.name:
 		c.rejectLink(CodeMissingImport, st, fmt.Sprintf("submodule %q belongs to module %q, not to %q",
 			st.Arg, s.unsuitable.belongsTo(), d.name), s.unsuitable.root)
+	case s.unsuitable.gaps.MayDefine("revision", revision):
+		c.accept(s.unsuitable)
 	default:
 		c.rejectLink(CodeMissingImport, st, fmt.Sprintf("the schema set does not have revision %s of submodule %q",
 			revision, st.Arg), s.unsuitable.root)
@@ -194,15 +221,16 @@ func (c *compiler) findSubmodule(st *syntax.Statement, d *draft) *sourceFile {
 	return nil
 }
 
+// parseAll parses the files that are not parsed yet.
 func (c *compiler) parseAll(paths []string) []*sourceFile {
-	var files []*sourceFile
-	for _, p := range paths {
-		f := c.submodules.parsed[p]
-		if f == nil {
-			f = c.parseFile(p)
-			c.submodules.parsed[p] = f
-		}
-		files = append(files, f)
+	parsed := c.submodules.parsed
+	missing := slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return parsed[p] != nil })
+	for i, f := range parseFiles(c.set.FS, missing) {
+		parsed[missing[i]] = f
+	}
+	files := make([]*sourceFile, len(paths))
+	for i, p := range paths {
+		files[i] = parsed[p]
 	}
 	return files
 }

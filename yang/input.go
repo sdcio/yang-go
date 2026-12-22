@@ -64,9 +64,25 @@ const (
 	PolicyTolerant                   // preset for vendor models; known quirks are warnings
 )
 
+// RuleAction sets the severity of one diagnostic code.
+type RuleAction uint8
+
+const (
+	RuleDefault RuleAction = iota // as the mode says
+	RuleForceError
+	RuleForceWarning
+	RuleForceInfo
+)
+
 // CompilePolicy governs which findings prevent a schema.
+//
+// Overrides take precedence over Mode. A lowered error is recovered from in the
+// same way as under PolicyTolerant. Codes that are errors in both modes cannot
+// be lowered, because the structure of the schema would have to be guessed; an
+// override of such a code has no effect.
 type CompilePolicy struct {
-	Mode PolicyMode
+	Mode      PolicyMode
+	Overrides map[DiagnosticCode]RuleAction
 }
 
 // CompileOptions configures Compile. The zero value is strict.

@@ -30,7 +30,7 @@ func TestErrorDiagnostics(t *testing.T) {
 		{"columns count code points", header + " description \"é世🙂\" oops;\n}\n", yang.CodeSyntaxError, 4, 20},
 		{"column after a combining mark", header + " description \"e\u0301\" oops;\n}\n", yang.CodeSyntaxError, 4, 19},
 		{"tab is one column", header + "\t\t;\n}\n", yang.CodeSyntaxError, 4, 3},
-		{"CRLF line endings", "module m {\r\n namespace \"urn:m\";\r\n ;\r\n}\r\n", yang.CodeSyntaxError, 3, 2},
+		{"CRLF line endings", "module m {\r\n namespace \"urn:m\"; prefix m;\r\n ;\r\n}\r\n", yang.CodeSyntaxError, 3, 2},
 		{"invalid UTF-8", header + " description \"é\xff\";\n}\n", yang.CodeSyntaxError, 4, 16},
 		{"nesting too deep", header + strings.Repeat("container a{", 2_000), yang.CodeSyntaxError, 4, 11989},
 		{"not a module", "container a;\n", yang.CodeSyntaxError, 1, 1},

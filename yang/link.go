@@ -49,8 +49,13 @@ type link[T any] struct {
 
 // load reads the files that the set lists.
 func (c *compiler) load() {
-	for _, input := range c.set.Modules {
-		f := c.parseFile(input.Path)
+	paths := make([]string, len(c.set.Modules))
+	for i, input := range c.set.Modules {
+		paths[i] = input.Path
+	}
+	files := parseFiles(c.set.FS, paths)
+	for i, input := range c.set.Modules {
+		f := files[i]
 		usable := c.accept(f)
 		if f.root == nil || f.isSubmodule() {
 			c.submodules.listed = append(c.submodules.listed, f)
@@ -173,6 +178,7 @@ func (c *compiler) linkIncludes(d *draft) {
 	}
 	for i := 0; i < len(d.units); i++ {
 		u := d.units[i]
+		d.lacksUnit = d.lacksUnit || u.file.gaps.MayLack("include")
 		for _, st := range u.file.root.Subs {
 			if st.Keyword != "include" {
 				continue
@@ -254,7 +260,7 @@ func (c *compiler) explicitIncludes(d *draft, decisive map[string]*syntax.Statem
 				selected = argument(first, "revision-date")
 			}
 			f := c.searchSubmodule(st.Arg, selected, d).found
-			if f != nil && c.compiles(f) && f.version == files[0].version && d.mayInclude(f) {
+			if f != nil && f.version == files[0].version && d.mayInclude(f) {
 				files = append(files, f)
 			}
 		}
@@ -284,6 +290,9 @@ func (c *compiler) includedFile(st *syntax.Statement, d *draft, other *unit) *so
 		c.rejectLink(CodeSyntaxError, st, fmt.Sprintf("the module already includes revision %q of submodule %q",
 			other.file.revision, st.Arg), other.file.root)
 	case !d.mayInclude(f):
+		if d.mayDefine("include", f.name) {
+			return nil // the include is broken
+		}
 		c.reportOrphan(f, fmt.Sprintf("module %q does not include its submodule %q", d.name, st.Arg), st)
 		return nil
 	default:
@@ -311,7 +320,7 @@ func (c *compiler) reportOrphan(f *sourceFile, message string, related ...*synta
 // include. A revision that is not used because of another one is no orphan.
 func (c *compiler) checkOrphans() {
 	for _, f := range c.submodules.listed {
-		if !f.usable || c.submodules.included[submoduleName{f.belongsTo(), f.name}] || c.lacksIncluderOf(f) {
+		if f.root == nil || c.submodules.included[submoduleName{f.belongsTo(), f.name}] || c.lacksIncluderOf(f) {
 			continue
 		}
 		message := fmt.Sprintf("module %q does not include its submodule %q", f.belongsTo(), f.name)
@@ -325,8 +334,15 @@ func (c *compiler) checkOrphans() {
 // lacksIncluderOf reports whether a file that is not available could include f.
 // In YANG 1.0 that can be another submodule.
 func (c *compiler) lacksIncluderOf(f *sourceFile) bool {
-	return c.broken[f.belongsTo()] || f.version == syntax.Version1 &&
-		slices.ContainsFunc(c.byName[f.belongsTo()], func(d *draft) bool { return d.lacksUnit })
+	return c.broken[f.belongsTo()] || slices.ContainsFunc(c.byName[f.belongsTo()], func(d *draft) bool {
+		return f.version == syntax.Version1 && d.lacksUnit || d.mayDefine("include", f.name)
+	})
+}
+
+// mayDefine reports whether an error in a file of d can be the reason why a
+// statement with the given keyword and argument is not found.
+func (d *draft) mayDefine(keyword, name string) bool {
+	return slices.ContainsFunc(d.units, func(u *unit) bool { return u.file.gaps.MayDefine(keyword, name) })
 }
 
 // checkIncludeCycles reports each include statement of a YANG 1.0 module that
@@ -488,6 +504,9 @@ func (c *compiler) rejectMissingModule(st *syntax.Statement, revision string) {
 		return // its own problems are reported
 	}
 	available := c.byName[st.Arg]
+	if slices.ContainsFunc(available, func(d *draft) bool { return d.units[0].file.gaps.MayDefine("revision", revision) }) {
+		return
+	}
 	if len(available) == 0 {
 		c.rejectLink(CodeMissingImport, st, fmt.Sprintf("module %q is not in the schema set", st.Arg))
 		return

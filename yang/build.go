@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/sdcio/yang-go/internal/syntax"
 )
@@ -206,7 +207,8 @@ func (c *compiler) parseLimit(st *syntax.Statement) uint64 {
 // is not known, which is reported here or was when the module was linked.
 func (c *compiler) resolve(u *unit, st *syntax.Statement, name string) (d *draft, local string, ok bool) {
 	d, local, declared := u.resolve(name)
-	if !declared {
+	prefix, _, _ := strings.Cut(name, ":")
+	if !declared && !u.file.gaps.MayDefine("prefix", prefix) {
 		c.rejectArgument(st, fmt.Sprintf("the prefix of %q is not declared in this file", name))
 	}
 	return d, local, d != nil

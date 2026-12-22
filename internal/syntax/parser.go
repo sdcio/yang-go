@@ -1,14 +1,18 @@
 package syntax
 
 import (
+	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 )
 
-// parser builds statements from scanned text and stops at the first error.
+// parser builds statements from scanned text. After an error it continues behind
+// the statement concerned, unless the rest of the file cannot be read reliably.
 type parser struct {
 	scanner
-	depth int // number of open statements
+	depth       int  // number of open statements
+	versionLost bool // the yang-version statement is in text that was skipped
 }
 
 // maxDepth bounds recursion here and in every later walk over the statements,
@@ -16,23 +20,20 @@ type parser struct {
 const maxDepth = 1000
 
 // Parse parses src as a single top-level statement and returns the YANG version
-// that governs it. The statement is nil if a syntax error makes the rest of the
-// file unreadable; otherwise it is usable despite the findings.
+// that governs it. The statement is nil if the errors in the file leave its
+// structure uncertain. Otherwise it is usable despite the findings: it records
+// what was left out because of them.
 func Parse(file string, src []byte) (*Statement, Version, []Finding) {
 	p := newParser(file, src)
 	mark := p.skipByteOrderMark()
-	root, err := p.parseFile()
-	findings, readable := p.settle()
+	root, unbalanced := p.parseFile()
+	findings := p.settle(unbalanced)
 	if mark != nil {
 		mark.Pos.Module = p.module
 		findings = append([]Finding{*mark}, findings...)
 	}
-	switch {
-	case !readable:
+	if p.versionLost {
 		root = nil
-	case err != nil:
-		root = nil
-		findings = append(findings, *err)
 	}
 	return root, p.version, findings
 }
@@ -41,16 +42,21 @@ func newParser(file string, src []byte) *parser {
 	return &parser{scanner: scanner{src: src, file: file, line: 1, column: 1}}
 }
 
-func (p *parser) parseFile() (*Statement, *Finding) {
+// parseFile returns nil if there is no complete outermost statement or text
+// after it. unbalanced then tells where that shows, unless it is recorded with
+// the other problems.
+func (p *parser) parseFile() (root *Statement, unbalanced *Finding) {
 	if err := p.checkEncoding(); err != nil {
-		return nil, err
+		p.stop(err)
+		return nil, nil
 	}
-	root, err := p.parseStatement(nil)
-	if err != nil {
-		return nil, err
+	root, unbalanced = p.parseStatement(nil)
+	if root == nil {
+		return nil, unbalanced
 	}
 	if err := p.skipSeparators(); err != nil {
-		return nil, err
+		p.stop(err)
+		return nil, nil
 	}
 	if p.pos < len(p.src) {
 		return nil, p.unexpected("", "end of file")
@@ -77,66 +83,101 @@ func Header(src []byte) (keyword, arg string) {
 	return keyword, arg
 }
 
-// settle selects the findings that apply to the version of the file. The file
-// is unreadable when one of them ends the last sensible interpretation of the
-// text, and the findings then end there too.
-func (p *parser) settle() (findings []Finding, readable bool) {
-	for _, d := range p.deferred {
-		switch {
-		case p.version == Version11:
-			d.finding.Rule = RuleGrammar
-			findings = append(findings, d.finding)
-			if d.fatal {
-				return findings, false
+// stop records an error after which nothing more is read.
+func (p *parser) stop(err *Finding) { p.problems = append(p.problems, problem{finding: *err}) }
+
+// settle returns the findings that apply to the version of the file.
+//
+// An open string or comment is usually a consequence of an earlier error, such
+// as a missing quote, and so is everything in between. Only the first error
+// counts then. In the same way, unbalanced counts only if no statement was
+// misread, because a brace may have been skipped or missed there.
+func (p *parser) settle(unbalanced *Finding) []Finding {
+	var findings []Finding
+	var misread *Statement
+	anyMisread := false
+	for _, problem := range p.problems {
+		if problem.only11 && p.version == Version1 {
+			if problem.finding.Rule == RuleEscape && !p.versionLost {
+				findings = append(findings, problem.finding)
 			}
-		case d.finding.Rule == RuleEscape:
-			findings = append(findings, d.finding)
+			continue
+		}
+		if problem.misread {
+			if misread != nil && problem.statement == misread {
+				continue
+			}
+			anyMisread, misread = true, problem.statement
+		}
+		if problem.statement != nil {
+			problem.statement.BadArg = true
+		}
+		problem.finding.Rule = RuleGrammar
+		findings = append(findings, problem.finding)
+		if p.openEnd {
+			return findings
 		}
 	}
-	return findings, true
+	if unbalanced != nil && !anyMisread {
+		findings = append(findings, *unbalanced)
+	}
+	return findings
 }
 
-func (p *parser) parseStatement(parent *Statement) (*Statement, *Finding) {
-	if err := p.skipSeparators(); err != nil {
-		return nil, err
-	}
+// parseStatement reads one statement of parent, which is nil for the outermost
+// one. It returns nil if the file ends too early or cannot be read any further.
+// A statement that is not usable is returned as skipped.
+func (p *parser) parseStatement(parent *Statement) (st *Statement, unbalanced *Finding) {
 	parentKeyword := ""
 	if parent != nil {
 		parentKeyword = parent.Keyword
 	}
+	if err := p.skipSeparators(); err != nil {
+		p.stop(err)
+		return nil, nil
+	}
+	st = &Statement{}
 	if p.pos == len(p.src) || strings.IndexByte(`;{}"'`, p.src[p.pos]) >= 0 {
-		return nil, p.unexpected(parentKeyword, "a statement")
+		return p.recover(parent, st, p.unexpected(parentKeyword, "a statement"))
 	}
 
-	st := &Statement{}
 	var err *Finding
 	if st.Keyword, st.Pos, err = p.keyword(parentKeyword); err != nil {
-		return nil, err
+		st.Unknown = true
+		return p.recover(parent, st, err)
 	}
 	if !isKeyword(st.Keyword) {
-		return nil, p.failFrom(st.Pos, parentKeyword, fmt.Sprintf("invalid statement keyword %q", st.Keyword))
+		st.Unknown = true
+		return p.recover(parent, st, p.failFrom(st.Pos, parentKeyword, fmt.Sprintf("invalid statement keyword %q", st.Keyword)))
 	}
 	st.ArgPos = st.Pos
 	if p.depth == maxDepth {
-		return nil, p.failAt(st.Pos, st.Keyword, fmt.Sprintf("statements are nested more than %d levels deep", maxDepth))
+		return p.recover(parent, st, p.failAt(st.Pos, st.Keyword, fmt.Sprintf("statements are nested more than %d levels deep", maxDepth)))
 	}
 	p.depth++
 	defer func() { p.depth-- }()
 
 	if err := p.skipSeparators(); err != nil {
-		return nil, err
+		p.stop(err)
+		return nil, nil
 	}
 	var cut *Finding // comment that directly follows an unquoted argument
 	if p.pos < len(p.src) && strings.IndexByte(";{}", p.src[p.pos]) < 0 {
-		if st.Arg, st.ArgPos, err = p.argument(st.Keyword); err != nil {
-			return nil, err
+		before := len(p.problems)
+		st.Arg, st.ArgPos, err = p.argument(st.Keyword)
+		for i := range p.problems[before:] {
+			p.problems[before+i].statement = st
+		}
+		if err != nil {
+			return p.recover(parent, st, err)
 		}
 		st.HasArg = true
 		if p.atComment() {
 			cut = p.failAt(p.span(2), st.Keyword, commentInString)
 		}
 		if err := p.skipSeparators(); err != nil {
-			return nil, err
+			p.stop(err)
+			return nil, nil
 		}
 	}
 	switch {
@@ -149,9 +190,10 @@ func (p *parser) parseStatement(parent *Statement) (*Statement, *Finding) {
 		parent.setModule(st.Arg)
 	}
 
-	if p.depth == 2 && st.Keyword == "yang-version" && st.HasArg {
+	if p.depth == 2 && st.Keyword == "yang-version" {
 		if err := p.setVersion(st); err != nil {
-			return nil, err
+			p.stop(err)
+			return nil, nil
 		}
 	}
 
@@ -164,14 +206,15 @@ func (p *parser) parseStatement(parent *Statement) (*Statement, *Finding) {
 		st.HasBlock = true
 	default:
 		if cut != nil {
-			return nil, cut // the comment was meant as part of the argument
+			return p.recover(parent, st, cut) // the comment was meant as part of the argument
 		}
-		return nil, p.unexpected(st.Keyword, `";" or "{"`)
+		return p.recover(parent, st, p.unexpected(st.Keyword, `";" or "{"`))
 	}
 
 	for {
 		if err := p.skipSeparators(); err != nil {
-			return nil, err
+			p.stop(err)
+			return nil, nil
 		}
 		if p.pos == len(p.src) {
 			return nil, p.unexpected(st.Keyword, `"}"`)
@@ -180,17 +223,115 @@ func (p *parser) parseStatement(parent *Statement) (*Statement, *Finding) {
 			p.advance()
 			return st, nil
 		}
-		sub, err := p.parseStatement(st)
-		if err != nil {
-			return nil, err
+		sub, unbalanced := p.parseStatement(st)
+		if sub == nil {
+			return nil, unbalanced
 		}
-		st.Subs = append(st.Subs, sub)
+		if sub != skipped {
+			st.Subs = append(st.Subs, sub)
+		}
 	}
 }
 
-// setVersion stops the parser at an unknown version, because no rules for the
-// rest of the file are known.
+// skipped stands for a statement that parseStatement has left out.
+var skipped = &Statement{}
+
+// recover records err, which leaves the end of st uncertain, and continues
+// behind it. Nothing can be recovered if the outermost statement is broken.
+func (p *parser) recover(parent, st *Statement, err *Finding) (*Statement, *Finding) {
+	if parent == nil || p.openEnd {
+		p.stop(err)
+		return nil, nil
+	}
+	next := p.peek()
+	noKeyword := st.Keyword == ""
+	p.problems = append(p.problems, problem{finding: *err, misread: true, statement: st})
+	switch {
+	case err.Message == commentInString && p.behindLineComment(err.Pos.ByteStart):
+		parent.Drop(st)
+		return skipped, nil
+	case next == '}' && st.HasArg:
+		// Only the semicolon is missing, which leaves the statement usable.
+		p.problems[len(p.problems)-1].statement = nil
+		return st, nil
+	case next == ';' && noKeyword:
+		p.problems[len(p.problems)-1].misread = false
+		for p.peek() == ';' {
+			p.advance()
+			if err := p.skipSeparators(); err != nil {
+				p.stop(err)
+				return nil, nil
+			}
+		}
+		return skipped, nil
+	}
+
+	words := p.skipStatement()
+	if p.openEnd {
+		return nil, nil
+	}
+	parent.lose(words)
+	if next == '{' && noKeyword && len(parent.Subs) > 0 {
+		parent.Subs[len(parent.Subs)-1].lose(words) // its block, most likely
+	}
+	if p.depth <= 2 && (slices.Contains(words, "yang-version") || strings.HasPrefix(st.Keyword, "yang-version") && st.Unknown) {
+		p.versionLost = true
+	}
+	if !noKeyword {
+		parent.Drop(st)
+	}
+	return skipped, nil
+}
+
+// behindLineComment reports whether the comment at start hides the end of a
+// statement, as in "namespace http://m;".
+func (p *parser) behindLineComment(start int) bool {
+	comment, _, ok := bytes.Cut(p.src[start:p.pos], []byte{'\n'})
+	return ok && bytes.HasPrefix(comment, []byte("//")) && bytes.HasSuffix(bytes.TrimSpace(comment), []byte{';'})
+}
+
+// skipStatement moves behind the statement at the current position, or to the
+// brace that closes its parent, and returns the words and strings on the way.
+// What is wrong with the skipped text is not reported.
+func (p *parser) skipStatement() []string {
+	problems, illegal := len(p.problems), p.illegal
+	defer func() { p.problems, p.illegal = p.problems[:problems], illegal }()
+
+	var words []string
+	open := 0
+	for p.skipSeparators() == nil && p.pos < len(p.src) {
+		switch c := p.peek(); {
+		case c == '}' && open == 0:
+			return words
+		case c == ';' || c == '{' || c == '}':
+			p.advance()
+			if c == '{' {
+				open++
+			} else if c == '}' {
+				open--
+			}
+			if open == 0 {
+				return words
+			}
+		case isQuote(c):
+			if word, _, err := p.quoted(""); err == nil {
+				words = append(words, word)
+			}
+		default:
+			if word, _, err := p.unquoted(""); err == nil {
+				words = append(words, word)
+			}
+		}
+	}
+	return words
+}
+
+// setVersion fails for an unknown version, because no rules for the rest of the
+// file are known.
 func (p *parser) setVersion(st *Statement) *Finding {
+	if !st.HasArg {
+		return p.failAt(st.Pos, st.Keyword, `statement "yang-version" requires an argument`)
+	}
 	version, ok := ParseVersion(st.Arg)
 	if !ok {
 		return p.failAt(st.ArgPos, st.Keyword, fmt.Sprintf("unknown YANG version %q", st.Arg))

@@ -129,6 +129,22 @@ func (c DiagnosticCode) severity(mode PolicyMode) Severity {
 	return SeverityError
 }
 
+// severity applies the overrides, except to a code that not even PolicyTolerant
+// accepts: there is no recovery from it.
+func (p CompilePolicy) severity(code DiagnosticCode) Severity {
+	if code.severity(PolicyTolerant) != SeverityError {
+		switch p.Overrides[code] {
+		case RuleForceError:
+			return SeverityError
+		case RuleForceWarning:
+			return SeverityWarning
+		case RuleForceInfo:
+			return SeverityInfo
+		}
+	}
+	return code.severity(p.Mode)
+}
+
 // Location is a position in a source file. Line and Column are zero when a
 // finding concerns the file as a whole. The byte span covers the token that
 // starts at Line and Column.

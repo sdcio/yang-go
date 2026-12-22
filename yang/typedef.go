@@ -214,7 +214,7 @@ func (c *compiler) findTypedef(typ *syntax.Statement, s *scope) *typedef {
 	}
 	switch {
 	case td == nil:
-		if !d.lacksUnit {
+		if !d.lacksUnit && !d.mayDefine("typedef", name) {
 			c.rejectLink(CodeUnknownType, typ, fmt.Sprintf("type %q is not defined", typ.Arg))
 		}
 		return nil

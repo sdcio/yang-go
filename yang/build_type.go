@@ -246,7 +246,9 @@ func (c *compiler) checkTypeRules(t *Type, typ *syntax.Statement, version syntax
 		}
 	}
 	if keyword := requiredInType[t.kind]; t.typedef == nil && keyword != "" && typ.Sub(keyword) == nil {
-		c.rejectStatement(typ, fmt.Sprintf("type %q requires a %q substatement", typ.Arg, keyword))
+		if !typ.MayLack(keyword) {
+			c.rejectStatement(typ, fmt.Sprintf("type %q requires a %q substatement", typ.Arg, keyword))
+		}
 		return false
 	}
 	return true

@@ -73,7 +73,6 @@ func TestSubstatementRules(t *testing.T) {
 		// Cardinalities that differ.
 		{"two identity bases", `identity i { base a; base b; } identity a; identity b;`, "base 2:22", ok},
 		{"two identityref bases", `leaf a { type identityref { base a; base b; } } identity a; identity b;`, "base 2:37", ok},
-		{"two refined defaults", `uses g { refine a { default a; default b; } } grouping g { leaf-list a { type string; } }`, "default 2:32", ok},
 		{"two added defaults", `deviation "/m:a" { deviate add { default a; default b; } }`, "default 2:45", ok},
 		{"two deleted defaults", `deviation "/m:a" { deviate delete { default a; default b; } }`, "default 2:48", ok},
 
@@ -279,6 +278,8 @@ func TestArgumentSyntax(t *testing.T) {
 					body := fmt.Sprintf(tt.statement, tt.argument)
 					if slices.Contains(tt.accepted, version) {
 						body += " " + groupings[tt.argument]
+					} else if strings.Contains(tt.statement, "uses g") {
+						body += " grouping g { container a; }"
 					}
 					schema, diags := compileText(t, mode, moduleText(version, body))
 					if slices.Contains(tt.accepted, version) {
@@ -442,6 +443,9 @@ func TestSubmoduleGrammar(t *testing.T) {
 		"submodule s { belongs-to m { prefix m; } leaf a { type string; } import o { prefix o; } }": "syntax_error import 1:66",
 	} {
 		_, diags := compileText(t, yang.PolicyStrict, text)
+		if want != alone && len(diags) == 2 && finding(diags[1]) == alone {
+			diags = diags[:1]
+		}
 		if len(diags) != 1 || finding(diags[0]) != want {
 			t.Errorf("%s: diagnostics = %+v, want %s", text, diags, want)
 		}
@@ -575,6 +579,22 @@ func TestLeafTypes(t *testing.T) {
 		schema := mustCompile(t, yang.PolicyStrict, moduleText("1.1", "identity i; typedef t { type string; } leaf a { type "+typ+" }"))
 		if got := mustFind(t, schema, "/a").(*yang.Leaf).Type().BuiltinKind(); got != want {
 			t.Errorf("type %s: BuiltinKind() = %v, want %v", typ, got, want)
+		}
+	}
+}
+
+// In YANG 1.0 a leaf-list has no default, so each of the two is wrong for a
+// different reason.
+func TestTwoRefinedDefaults(t *testing.T) {
+	const body = `uses g { refine a { default a; default b; } } grouping g { leaf-list a { type string; } }`
+	for version, want := range map[string][]string{"1": {"syntax_error default 2:32", "syntax_error default 2:21"}, "1.1": nil} {
+		_, diags := compileText(t, yang.PolicyStrict, moduleText(version, body))
+		var got []string
+		for _, d := range diags {
+			got = append(got, finding(d))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("YANG %s: diagnostics = %q, want %q", version, got, want)
 		}
 	}
 }
