@@ -254,19 +254,33 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 - **Tier 1 (default `go test`):** small committed fixtures, one per RFC clause/errata and at least one negative fixture per `DiagnosticCode` asserting severity in both `Strict` and `Tolerant`.
 - **Tier 2 (`Strict` gate):** external pinned YangModels (IETF + OpenConfig + RFC 9911 common-types modules) must compile with zero `Error` diagnostics.
 - **Tier 3 (`Tolerant` gate):** external pinned vendor trees (SR Linux, SR OS, Juniper, Arista EOS) must compile in `Tolerant`; `Strict` failures are inventoried.
-- **Pass criteria:** non-nil `*Schema` plus committed golden snapshots of per-module `(severity, code)` diagnostics and sorted RFC 7951 structural fingerprints `(DataPath, kind, builtin)`. Drift in either direction fails CI.
+- **Pass criteria:** non-nil `*Schema` plus committed golden snapshots of per-module `(severity, code)` diagnostics and structural fingerprints of the nodes `(SchemaPath, kind, builtin)`. Drift in either direction fails CI.
 - **External model sets:** `scripts/fetch-models.sh` fetches them from public repositories, each at a pinned commit, into `.models/`, which git ignores. The runs in `internal/conformance` need the `conformance` build tag, so the default `go test ./...` needs neither the models nor a network. Without the models they fail. `SRLINUX_MODELS` names another directory to take the SR Linux models from.
+
+  | Set | Models | Without |
+  | --- | --- | --- |
+  | `ietf` | IETF RFC and IANA modules of YangModels; IEEE modules only as imports | drafts, which are not finished standards; `ietf-template`, which is a form and not a model |
+  | `rfc9911` | `ietf-inet-types` and `ietf-yang-types` of RFC 9911 alone | |
+  | `openconfig` | OpenConfig v5.11.0 | |
+  | `srlinux` | SR Linux v24.3.1 | `ietf-snmp`, which includes a submodule revision that is not shipped |
+  | `sros` | SR OS 25.7.R1 | `nokia-combined`, a second copy of the other modules |
+  | `junos` | Juniper 24.2R1.17 for `junos`, configuration and RPCs | the copies with extensions |
+  | `eos` | Arista EOS 4.31.1F; modules that it does not ship come from the IETF set | `arista-rcf-rcf-open-config`, which has keys that are not in their lists |
+
+  Of several revisions of a module, the newest is implemented and the others are import-only. The sets and the reasons for what they leave out are in `internal/conformance/sets_test.go`.
+- **Golden files:** `testdata/<set>.<policy>.golden` has the number of diagnostics by module, severity and code, the place of each error, and for each module the number of its nodes and a hash of their paths, kinds and builtin types. The path is the schema path, because nodes in RPCs and notifications have no data path. Any difference fails the run. A set without a schema fails too, except for vendor models under `Strict`, whose errors are only recorded. A golden file is never updated to hide a finding: an error in a standard model is for a human to decide.
 
   ```bash
   scripts/fetch-models.sh
-  # Diagnostics by code, and a tree in which every node is found by its paths
-  go test -tags conformance -count=1 -v ./internal/conformance
-  # Compile time, allocations and live heap
+  go test -tags conformance -count=1 ./internal/conformance
+  # To see which nodes differ, write them before and after a change and compare
+  mkdir -p /tmp/nodes && go test -tags conformance -count=1 -run TestGolden ./internal/conformance -dump /tmp/nodes
+  # Accept the new results after a look at the difference in git
+  go test -tags conformance -count=1 -run TestGolden ./internal/conformance -update
+  # Compile time, allocations, live heap and lookups
   go test -tags conformance -run '^$' -bench . -benchtime 20x -count 10 ./internal/conformance
   ```
-
-  So far only SR Linux is fetched, and its findings are listed but do not fail the run. The modules that cannot compile because of a model fault are named in the test, with the reason, and only left out where a schema is needed.
-- **Differential oracle:** opt-in (`conformance` build tag) comparison of Tier 2 node sets against `pyang`.
+- **Differential oracle:** `go test -tags conformance -run TestPyang ./internal/conformance -pyang python3` compares the path, kind and builtin type of every node of the standard sets with those of `pyang`. The two agree on all nodes with pyang 2.6.1. Two habits of pyang are taken into account: it applies the augments of import-only modules, and those of every revision that it is given.
 
 ## 8. Migration Path from `goyang` (`schema-server`)
 

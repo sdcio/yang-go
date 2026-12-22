@@ -592,10 +592,11 @@ deviation /m:c/m:a { deviate replace { type int8; } }`)).
 	}
 }
 
-// No type in a schema can refer to a statement of the parser, so nothing keeps
-// one alive.
+// No type in a schema can refer to a statement of the parser or to what the
+// compiler works with, so nothing keeps them alive.
 func TestSchemaHoldsNoParsedStatement(t *testing.T) {
-	parsed := reflect.TypeFor[syntax.Statement]()
+	internal := reflect.TypeFor[syntax.Statement]().PkgPath()
+	working := []string{"compiler", "draft", "unit", "extension"}
 	seen := map[reflect.Type]bool{}
 	var visit func(typ reflect.Type, path string)
 	visit = func(typ reflect.Type, path string) {
@@ -603,8 +604,8 @@ func TestSchemaHoldsNoParsedStatement(t *testing.T) {
 			return
 		}
 		seen[typ] = true
-		if typ == parsed {
-			t.Errorf("%s is a parsed statement", path)
+		if typ.PkgPath() == internal || typ.PkgPath() == reflect.TypeFor[yang.Schema]().PkgPath() && slices.Contains(working, typ.Name()) {
+			t.Errorf("%s is a %v", path, typ)
 		}
 		switch typ.Kind() {
 		case reflect.Map:
