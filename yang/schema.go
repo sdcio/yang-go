@@ -15,6 +15,9 @@ type Schema struct {
 	modules     []*Module
 	byName      map[string]*Module
 	byNamespace map[string]*Module
+
+	features   []*Feature       // of all modules; each comes after those that its conditions name
+	conditions []*IfFeatureExpr // each distinct one
 }
 
 // Modules returns all modules in schema set order, import-only ones and every
@@ -34,17 +37,23 @@ func (s *Schema) ModuleByNamespace(ns string) *Module { return s.byNamespace[ns]
 // module matches and is an *AmbiguousPathError if several do. An unqualified
 // later segment belongs to its parent's module.
 func (s *Schema) FindDataPath(path string) (Node, error) {
-	return s.find(path, func(b *branch) *children { return &b.data })
+	return s.find(path, dataOf, everyNode)
 }
 
 // FindSchemaPath is FindDataPath for the Schema View, whose paths name the
 // choices and cases on the way to a node. It also finds RPCs, actions and
 // notifications and the nodes in them, such as "/module-a:reset/input/delay".
 func (s *Schema) FindSchemaPath(path string) (Node, error) {
-	return s.find(path, func(b *branch) *children { return &b.schema })
+	return s.find(path, func(b *branch) *children { return &b.schema }, everyNode)
 }
 
-func (s *Schema) find(path string, view func(*branch) *children) (Node, error) {
+func dataOf(b *branch) *children { return &b.data }
+
+func everyNode(_, _ Node) bool { return true }
+
+// find follows path through the children that view selects, as far as visible
+// accepts them below the node before.
+func (s *Schema) find(path string, view func(*branch) *children, visible func(n, parent Node) bool) (Node, error) {
 	rest, ok := strings.CutPrefix(path, "/")
 	if !ok {
 		return nil, fmt.Errorf("path %q does not start with \"/\"", path)
@@ -53,6 +62,7 @@ func (s *Schema) find(path string, view func(*branch) *children) (Node, error) {
 	var found Node
 	siblings := view(&s.branch)
 	for _, segment := range strings.Split(rest, "/") {
+		parent := found
 		moduleName, local, qualified := strings.Cut(segment, ":")
 		switch {
 		case qualified:
@@ -64,7 +74,7 @@ func (s *Schema) find(path string, view func(*branch) *children) (Node, error) {
 		case found != nil:
 			found = siblings.ofModule(found.Module(), segment)
 		default:
-			candidates := siblings.byName(segment)
+			candidates := slices.DeleteFunc(siblings.byName(segment), func(n Node) bool { return !visible(n, nil) })
 			if len(candidates) > 1 {
 				return nil, &AmbiguousPathError{Path: path, Segment: segment, Candidates: candidates}
 			}
@@ -72,7 +82,7 @@ func (s *Schema) find(path string, view func(*branch) *children) (Node, error) {
 				found = candidates[0]
 			}
 		}
-		if found == nil {
+		if found == nil || !visible(found, parent) {
 			return nil, fmt.Errorf("path %q: no node %q", path, segment)
 		}
 		siblings = &children{}
@@ -112,6 +122,7 @@ type Module struct {
 	top         branch // empty for an import-only module
 	typedefs    []*Typedef
 	identities  []*Identity
+	features    []*Feature
 }
 
 func (m *Module) Name() string      { return m.name }
@@ -155,3 +166,6 @@ func (m *Module) Typedefs() iter.Seq[*Typedef] { return slices.Values(m.typedefs
 
 // Identities returns the identities of the module, then those of its submodules.
 func (m *Module) Identities() iter.Seq[*Identity] { return slices.Values(m.identities) }
+
+// Features returns the features of the module, then those of its submodules.
+func (m *Module) Features() iter.Seq[*Feature] { return slices.Values(m.features) }

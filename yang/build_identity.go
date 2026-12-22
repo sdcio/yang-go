@@ -66,6 +66,7 @@ func (c *compiler) collectIdentities(d *draft) []*identity {
 				description: argument(st, "description"),
 				reference:   argument(st, "reference"),
 				location:    Location(st.Pos),
+				ifFeatures:  c.buildIfFeatures(st, u),
 			}}
 			found = append(found, id)
 			d.Module.identities = append(d.Module.identities, id.compiled)
@@ -102,16 +103,20 @@ func (c *compiler) findIdentity(st *syntax.Statement, u *unit) *identity {
 		if u.mayLackView(owner, "identity", name) {
 			return nil
 		}
-		message := fmt.Sprintf("identity %q is defined in submodule %.100q, which %s %.100q does not include",
-			st.Arg, owner.name, u.file.root.Keyword, u.file.name)
-		if !owner.isSubmodule() {
-			message = fmt.Sprintf("identity %q is defined in module %.100q, whose definitions a YANG 1 submodule cannot use",
-				st.Arg, owner.name)
-		}
-		c.rejectLink(CodeUnknownIdentity, st, message, id.statement)
+		c.rejectLink(CodeUnknownIdentity, st, u.invisible("identity", st.Arg, owner), id.statement)
 		return nil
 	}
 	return id
+}
+
+// invisible returns the message for a definition in owner, another file of the
+// module of u, that u cannot use in YANG 1.0.
+func (u *unit) invisible(kind, name string, owner *sourceFile) string {
+	if !owner.isSubmodule() {
+		return fmt.Sprintf("%s %q is defined in module %.100q, whose definitions a YANG 1 submodule cannot use", kind, name, owner.name)
+	}
+	return fmt.Sprintf("%s %q is defined in submodule %.100q, which %s %.100q does not include",
+		kind, name, owner.name, u.file.root.Keyword, u.file.name)
 }
 
 // checkIdentityCycles reports each base statement, reached from start and not

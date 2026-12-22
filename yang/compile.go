@@ -16,9 +16,10 @@ import (
 // reported. The order of the diagnostics depends only on set and opts. The file
 // system is used by one goroutine at a time.
 //
-// The grammar of every statement is checked, typedefs and identities are resolved,
-// groupings are expanded, augments and deviations are applied, and when and must
-// expressions are parsed.
+// The grammar of every statement is checked, typedefs, identities and features are
+// resolved, groupings are expanded, augments and deviations are applied, and when
+// and must expressions are parsed. No if-feature condition hides anything; see
+// Schema.View.
 func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c := compiler{
 		set:        set,
@@ -34,7 +35,10 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 		reported:   map[string]bool{},
 		deviating:  map[*syntax.Statement]bool{},
 
-		numbers:      map[*Type]map[string]int64{},
+		ifFeatures:     map[ifFeature]*IfFeatureExpr{},
+		ifFeatureTexts: map[string]*IfFeatureExpr{},
+
+		names:        map[*Type]map[string]*assignedName{},
 		joinedRanges: map[*Range][]Range{},
 
 		expressions: newExpressionCache(),
@@ -42,6 +46,7 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c.forgetNodes()
 	c.load()
 	c.link()
+	c.resolveFeatures()
 	c.resolveIdentities()
 	c.resolveTypedefs()
 	c.linkGroupings()
@@ -74,15 +79,17 @@ type compiler struct {
 	patterns   patternCache
 	derivation []typedefStep // the typedefs in progress, outermost first
 
-	numbers      map[*Type]map[string]int64 // results of numbersOf
-	joinedRanges map[*Range][]Range         // results of joined, by the first interval
+	names        map[*Type]map[string]*assignedName // results of namesOf
+	joinedRanges map[*Range][]Range                 // results of joined, by the first interval
 
 	types     map[*syntax.Statement]*Type     // of the leaves; nil for one with errors
 	groupings []*grouping                     // of all modules, those with a uses before what they use
 	uses      map[*syntax.Statement]*grouping // what a uses statement refers to; nil if that is not usable
 	reported  map[string]bool                 // findings inside groupings; see reportWithin
 
-	expressions expressionCache
+	expressions    expressionCache
+	ifFeatures     map[ifFeature]*IfFeatureExpr // nil for one with errors
+	ifFeatureTexts map[string]*IfFeatureExpr    // by text and the features that it names
 
 	augments []*augmentation // of all implemented modules, shallow targets first
 

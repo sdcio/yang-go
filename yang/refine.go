@@ -198,6 +198,7 @@ func (c *compiler) augment(st *syntax.Statement, target, base Node) (nodes []Nod
 	if len(nodes) == 0 {
 		c.checkConditions(st)
 	}
+	c.buildIfFeatures(st, c.unit) // a uses in st can add no nodes
 	parent.sealedBranch().schema.add(nodes)
 	return nodes, true
 }

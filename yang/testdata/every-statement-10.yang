@@ -37,6 +37,8 @@ module every-statement {
     description "d";
     reference "r";
   }
+  feature g;
+  feature h;
   identity j;
   identity i {
     base j;

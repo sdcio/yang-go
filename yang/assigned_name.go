@@ -2,7 +2,9 @@ package yang
 
 import (
 	"fmt"
+	"iter"
 	"math"
+	"slices"
 	"strconv"
 
 	"github.com/sdcio/yang-go/internal/syntax"
@@ -16,13 +18,20 @@ type assignedName struct {
 	status      Status
 	description string
 	reference   string
+	ifFeatures  []*IfFeatureExpr
+	below       *assignedName // the same name in the type that is restricted, or nil
 }
 
 // EnumValue is one name of an enumeration, as described at one level of a type.
 type EnumValue assignedName
 
-func (e *EnumValue) Name() string        { return e.name }
-func (e *EnumValue) Value() int32        { return int32(e.number) }
+func (e *EnumValue) Name() string { return e.name }
+func (e *EnumValue) Value() int32 { return int32(e.number) }
+
+// IfFeatures returns the conditions written at this level. Those of the levels below
+// hold as well, which View.IsEnumEnabled takes into account.
+func (e *EnumValue) IfFeatures() iter.Seq[*IfFeatureExpr] { return slices.Values(e.ifFeatures) }
+
 func (e *EnumValue) Description() string { return e.description }
 func (e *EnumValue) Reference() string   { return e.reference }
 func (e *EnumValue) Status() Status      { return e.status }
@@ -30,8 +39,12 @@ func (e *EnumValue) Status() Status      { return e.status }
 // BitValue is one name of a bits type, as described at one level of a type.
 type BitValue assignedName
 
-func (b *BitValue) Name() string        { return b.name }
-func (b *BitValue) Position() uint32    { return uint32(b.number) }
+func (b *BitValue) Name() string     { return b.name }
+func (b *BitValue) Position() uint32 { return uint32(b.number) }
+
+// IfFeatures is that of EnumValue for a bit.
+func (b *BitValue) IfFeatures() iter.Seq[*IfFeatureExpr] { return slices.Values(b.ifFeatures) }
+
 func (b *BitValue) Description() string { return b.description }
 func (b *BitValue) Reference() string   { return b.reference }
 func (b *BitValue) Status() Status      { return b.status }
@@ -47,15 +60,16 @@ var (
 	bitNumbers  = numbering{"bit", "position", 0, math.MaxUint32}
 )
 
-// assignNames returns the names that typ gives to an enumeration or bits type,
-// with their numbers. If typ restricts the type below, which is nil otherwise, it
-// can only repeat names of the Effective Type there, and their numbers stay the
-// same. ok is false after an error, and the names are then incomplete. A number
-// that depends on a broken statement is not known and causes no diagnostic.
-func (c *compiler) assignNames(typ *syntax.Statement, rule numbering, below *Type) (values []*assignedName, ok bool) {
-	var inherited map[string]int64
+// assignNames returns the names that typ, a statement of u, gives to an
+// enumeration or bits type, with their numbers. If typ restricts the type below,
+// which is nil otherwise, it can only repeat names of the Effective Type there, and
+// their numbers stay the same. ok is false after an error, and the names are then
+// incomplete. A number that depends on a broken statement is not known and causes no
+// diagnostic.
+func (c *compiler) assignNames(typ *syntax.Statement, u *unit, rule numbering, below *Type) (values []*assignedName, ok bool) {
+	var inherited map[string]*assignedName
 	if below != nil {
-		inherited = c.numbersOf(below.effective)
+		inherited = c.namesOf(below.effective)
 	}
 
 	ok = true
@@ -90,16 +104,16 @@ func (c *compiler) assignNames(typ *syntax.Statement, rule numbering, below *Typ
 			}
 		}
 		if below != nil {
-			original, exists := inherited[st.Arg]
-			if !exists {
+			original := inherited[st.Arg]
+			if original == nil {
 				reject(st, fmt.Sprintf("type %.100q has no %s %q", typ.Arg, rule.name, st.Arg))
 				continue
 			}
-			if written != nil && number != original {
-				reject(written, fmt.Sprintf("%s %q has the %s %d in type %.100q", rule.name, st.Arg, rule.number, original, typ.Arg))
+			if written != nil && number != original.number {
+				reject(written, fmt.Sprintf("%s %q has the %s %d in type %.100q", rule.name, st.Arg, rule.number, original.number, typ.Arg))
 				continue
 			}
-			number = original
+			number = original.number
 		} else {
 			if written == nil && st.MayLack(rule.number) {
 				ok, known = false, false
@@ -128,20 +142,21 @@ func (c *compiler) assignNames(typ *syntax.Statement, rule numbering, below *Typ
 			status:      statuses[argument(st, "status")],
 			description: argument(st, "description"),
 			reference:   argument(st, "reference"),
+			ifFeatures:  c.buildIfFeatures(st, u),
+			below:       inherited[st.Arg],
 		})
 	}
 	return values, ok
 }
 
-// numbersOf returns the numbers of the names in t, an Effective Type that many
-// types can restrict.
-func (c *compiler) numbersOf(t *Type) map[string]int64 {
-	if c.numbers[t] == nil {
-		numbers := make(map[string]int64, len(t.names))
+// namesOf returns the names in t, an Effective Type that many types can restrict.
+func (c *compiler) namesOf(t *Type) map[string]*assignedName {
+	if c.names[t] == nil {
+		names := make(map[string]*assignedName, len(t.names))
 		for _, value := range t.names {
-			numbers[value.name] = value.number
+			names[value.name] = value
 		}
-		c.numbers[t] = numbers
+		c.names[t] = names
 	}
-	return c.numbers[t]
+	return c.names[t]
 }

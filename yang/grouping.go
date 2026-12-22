@@ -300,6 +300,7 @@ func (c *compiler) expandUses(st *syntax.Statement, parent Node) []Node {
 	if len(nodes) == 0 {
 		c.checkConditions(st)
 	}
+	c.buildIfFeatures(st, c.unit) // the grouping can be empty
 	for _, sub := range st.Dropped("refine") {
 		c.refineBroken(sub, nodes, parent)
 	}

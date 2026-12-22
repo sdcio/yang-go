@@ -15,6 +15,7 @@ type Identity struct {
 	description string
 	reference   string
 	location    Location
+	ifFeatures  []*IfFeatureExpr
 }
 
 func (id *Identity) Name() string { return id.name }
@@ -60,6 +61,9 @@ func (id *Identity) IsDerivedFrom(base *Identity) bool {
 func (id *Identity) IsDerivedFromOrSelf(base *Identity) bool {
 	return id == base || id.IsDerivedFrom(base)
 }
+
+// IfFeatures returns the conditions under which the identity exists.
+func (id *Identity) IfFeatures() iter.Seq[*IfFeatureExpr] { return slices.Values(id.ifFeatures) }
 
 func (id *Identity) Description() string { return id.description }
 func (id *Identity) Reference() string   { return id.reference }
