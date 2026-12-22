@@ -311,14 +311,14 @@ type Node interface {
 	Namespace() string
 	Module() *Module
 	Parent() Node // schema parent; nil at top level
-	DataParent() Node      // nearest ancestor in the Data View; nil if there is none
+	DataParent() Node      // nearest ancestor that is a data node; nil if there is none
 	QualifiedName() string // RFC 7951 "<module>:<local>"
-	DataPath() string      // canonical RFC 7951 minimal-prefix data path; empty for nodes outside the Data View
+	DataPath() string      // canonical RFC 7951 minimal-prefix data path; empty for nodes outside the Data View of the schema, such as those in an RPC
 	SchemaPath() string    // canonical RFC 7951 minimal-prefix schema path
 	Description() string
 	Reference() string
 	Status() Status // as declared by the node itself, not its ancestors
-	Config() bool
+	Config() bool // false for state data, and for RPCs, actions, notifications and all nodes in them
 	Location() Location
 	IfFeatures() iter.Seq[*IfFeatureExpr]
 	When() iter.Seq[*WhenExpr]
@@ -436,10 +436,14 @@ type Action struct { /* unexported immutable fields */ }
 func (a *Action) Input() *Input // never nil
 func (a *Action) Output() *Output // never nil
 
+// An Input or Output that is not written has no children and the location of its
+// RPC or Action.
 type Input struct { /* unexported immutable fields */ }
 
 type Output struct { /* unexported immutable fields */ }
 
+// The Data View of an Input, Output or Notification has its own data nodes, which
+// are not part of the Data View of the schema.
 type Notification struct { /* unexported immutable fields */ }
 
 // Unique is one unique statement on a list.
