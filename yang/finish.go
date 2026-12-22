@@ -219,7 +219,7 @@ func (c *compiler) resolveDefaultCase(choice *Choice) {
 	c.expansion = property.expansion
 	if cs, ok := choice.SchemaChild(choice.Namespace(), st.Arg).(*Case); ok {
 		choice.defaultCase = cs
-	} else if !c.incomplete[choice] && !c.absent[nodeName{choice, st.Arg}] {
+	} else if !c.mayLack(placeOf(choice, nil), st.Arg) {
 		c.rejectName(st, choice, nil, fmt.Sprintf("choice %q has no case %q", choice.name, st.Arg))
 	}
 }
@@ -245,15 +245,15 @@ func (c *compiler) rejectArgument(st *syntax.Statement, message string) {
 
 // findDescendant follows path, a descendant schema node identifier in the
 // argument of at, from the nodes in children, which are below parent and part of
-// module. The node is nil if the path does not lead to one. known is false if
-// the reason can be another error, or a node that is not compiled yet. A prefix
-// that is not declared is reported here.
+// module; parent is nil at the top level. The node is nil if the path does not
+// lead to one. known is false if the reason can be another error, or a node that
+// is not compiled yet. A prefix that is not declared is reported here.
 //
 // The prefix of the file's own module stands for module, because that is where
 // the nodes of a grouping belong once it is expanded.
 func (c *compiler) findDescendant(at origin, module *Module, parent Node, below *children, path string) (n Node, known bool) {
 	for _, step := range strings.Split(path, "/") {
-		namespace, name := module.namespace, step
+		owner, name := module, step
 		if strings.Contains(step, ":") {
 			d, local, ok := c.resolve(at.unit, at.statement, step)
 			if !ok {
@@ -261,21 +261,28 @@ func (c *compiler) findDescendant(at origin, module *Module, parent Node, below 
 			}
 			name = local
 			if d != at.unit.draft {
-				namespace = d.namespace
+				owner = c.implemented(d).Module
 			}
 		}
 		if n != nil {
 			branch, ok := n.(BranchNode)
 			if !ok {
-				return nil, true
+				return nil, !c.incomplete[placeOf(n, nil)]
 			}
 			parent, below = n, &branch.sealedBranch().schema
+			below.addIndex()
 		}
-		if n = below.get(namespace, name); n == nil {
-			return nil, !c.incomplete[parent] && !c.absent[nodeName{parent, name}]
+		if n = below.get(owner.namespace, name); n == nil {
+			return nil, !c.mayLack(placeOf(parent, owner), name)
 		}
 	}
 	return n, true
+}
+
+// mayLack reports whether the reason that p has no child with the given name can
+// be an error, or that the child is not compiled yet.
+func (c *compiler) mayLack(p place, name string) bool {
+	return c.incomplete[p] || c.absent[childName{p, name}]
 }
 
 func (c *compiler) draftOf(m *Module) *draft {

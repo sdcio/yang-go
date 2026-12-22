@@ -18,10 +18,8 @@ import (
 //
 // The grammar of every statement is checked, typedefs and identities are resolved
 // and groupings are expanded, but only data nodes, choices and cases become nodes.
-// Nothing is added by rpc, action, notification or an augment at the top level of
-// a module, and deviations are not applied. In a module with such an augment, a
-// key, unique leaf or default case that cannot be found is left out without a
-// diagnostic.
+// Nothing is added by rpc, action or notification or by an augment of them, and
+// deviations are not applied.
 func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c := compiler{
 		set:        set,
@@ -46,7 +44,9 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c.resolveTypedefs()
 	c.linkGroupings()
 	c.build()
+	c.applyAugments()
 	c.finish()
+	c.checkAugments()
 	c.checkUnusedGroupings()
 	for _, d := range c.diags {
 		if d.Severity == SeverityError {
@@ -79,6 +79,8 @@ type compiler struct {
 	uses      map[*syntax.Statement]*grouping // what a uses statement refers to; nil if that is not usable
 	reported  map[string]bool                 // findings inside groupings; see reportWithin
 
+	augments []*augmentation // of all implemented modules, shallow targets first
+
 	nodeRecords
 
 	unit      *unit      // whose statements are being compiled
@@ -95,19 +97,39 @@ type nodeRecords struct {
 	origins    map[Node]origin     // of written nodes
 	refined    map[nodeName]origin // properties that a refine replaces, by keyword
 	added      map[Node][]origin   // the must and if-feature statements that refines add
-	incomplete map[Node]bool       // nodes that lack any number of children because of errors
-	absent     map[nodeName]bool   // children that have errors, and actions and notifications, which do not become nodes yet
+	incomplete map[place]bool      // places that lack any number of children because of errors
+	absent     map[childName]bool  // children that have errors, and RPCs, actions and notifications, which do not become nodes yet
 }
 
-// nodeName is the name of a property or child of a node. The node is nil at the
-// top level.
+// nodeName is the name of a property of a node.
 type nodeName struct {
 	node Node
 	name string
 }
 
+// place is where children are: below a node, or else at the top level of a module.
+type place struct {
+	node   Node
+	module *Module // nil if there is a node
+}
+
+// placeOf returns the place below parent, or the top level of module if parent is
+// nil.
+func placeOf(parent Node, module *Module) place {
+	if parent != nil {
+		module = nil
+	}
+	return place{parent, module}
+}
+
+// childName is the name of a child at a place.
+type childName struct {
+	place place
+	name  string
+}
+
 func (c *compiler) forgetNodes() {
-	c.nodeRecords = nodeRecords{map[Node]origin{}, map[nodeName]origin{}, map[Node][]origin{}, map[Node]bool{}, map[nodeName]bool{}}
+	c.nodeRecords = nodeRecords{map[Node]origin{}, map[nodeName]origin{}, map[Node][]origin{}, map[place]bool{}, map[childName]bool{}}
 }
 
 // origin is a statement that defines a node or property.

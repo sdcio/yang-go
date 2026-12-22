@@ -55,7 +55,7 @@ func TestSubstatementRules(t *testing.T) {
 		{"action", `container c { action a; }`, "action 2:15", ok},
 		{"nested notification", `container c { notification a; }`, "notification 2:15", ok},
 		{"action in grouping", `grouping g { action a; }`, "action 2:14", ok},
-		{"action in augment", `augment "/m:c" { action a; }`, "action 2:18", ok},
+		{"action in augment", `container c; augment "/m:c" { action a; }`, "action 2:31", ok},
 		{"modifier", `leaf a { type string { pattern "a" { modifier invert-match; } } }`, "modifier 2:38", ok},
 		{"unknown modifier", `leaf a { type string { pattern "a" { modifier invert; } } }`, "modifier 2:38", "modifier 2:47"},
 		{"nested choice", `choice c { choice d; }`, "choice 2:12", ok},
@@ -270,6 +270,7 @@ func TestArgumentSyntax(t *testing.T) {
 		`"a b/m:c"`: `grouping g { leaf a { type string; } container b { leaf c { type string; } } }`,
 		`a/b`:       `grouping g { container a { container b; } }`,
 		`a`:         `grouping g { container a; }`,
+		`/m:a/b`:    `container a { container b; }`,
 	}
 	for _, tt := range tests {
 		for _, version := range both {
@@ -341,11 +342,11 @@ func TestMissingArgument(t *testing.T) {
 func TestVerifiedErrata(t *testing.T) {
 	for name, body := range map[string]string{
 		// anydata and anyxml are valid in every augment.
-		"4916 augment with anydata and anyxml": `augment "/m:c" { anydata a; anyxml b; }`,
+		"4916 augment with anydata and anyxml": `container c; augment "/m:c" { anydata a; anyxml b; }`,
 		// The properties to delete are substatements of deviate itself.
 		"5489 properties inside deviate delete": `deviation "/m:c/m:l" { deviate delete { units "s"; must "a"; unique "b"; default "c"; } }`,
 		// when is valid on each of these.
-		"4794 when in augment":        `augment "/m:r/m:input" { when "a"; leaf a { type string; } }`,
+		"4794 when in augment":        `rpc r; augment "/m:r/m:input" { when "a"; leaf a { type string; } }`,
 		"5807 when in uses":           `rpc r { input { uses g { when "a"; } } }`,
 		"5807 when in choice or case": `notification n { choice c { when "a"; case d { when "b"; } } }`,
 	} {

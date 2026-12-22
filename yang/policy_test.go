@@ -29,7 +29,10 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 	yang.CodeDuplicateModuleNamespace: newSet().
 		implement("m.yang", `module m { namespace "urn:same"; prefix m; }`).
 		implement("n.yang", `module n { namespace "urn:same"; prefix n; }`),
-	yang.CodeUnappliedAugment:             oneModule("1.1", `grouping g { container a; } uses g { augment b { leaf c { type string; } } }`),
+	yang.CodeUnappliedAugment: oneModule("1.1", `grouping g { container a; } uses g { augment b { leaf c { type string; } } }`),
+	yang.CodeAugmentMandatoryCrossModule: newSet().
+		implement("b.yang", module("b", "1.1", `container c;`)).
+		implement("m.yang", module("m", "1.1", `import b { prefix b; } augment "/b:c" { leaf a { type string; mandatory true; } }`)),
 	yang.CodePatternLenient:               oneModule("1.1", `leaf a { type string { pattern "["; } }`),
 	yang.CodeEmptyList:                    oneModule("1.1", `list l;`),
 	yang.CodeEmptyAugment:                 oneModule("1.1", `container c; augment "/m:c";`),

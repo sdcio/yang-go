@@ -168,6 +168,7 @@ func TestDiagnosticCodeStrings(t *testing.T) {
 		yang.CodeUnknownType:                  "unknown_type",
 		yang.CodeUnknownGrouping:              "unknown_grouping",
 		yang.CodeUnappliedAugment:             "unapplied_augment",
+		yang.CodeAugmentMandatoryCrossModule:  "augment_mandatory_cross_module",
 		yang.CodeDuplicateChildName:           "duplicate_child_name",
 		yang.CodeUnknownChildName:             "unknown_child_name",
 		yang.CodeUnknownIdentity:              "unknown_identity",

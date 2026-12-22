@@ -17,7 +17,6 @@ func (c *compiler) build() {
 	for _, d := range c.drafts {
 		c.module = d.Module
 		for _, u := range d.units {
-			d.lacksNodes = d.lacksNodes || u.file.root.Sub("augment") != nil || u.mayLack(u.file.root, "augment")
 			c.unit = u
 			d.top.schema.nodes = append(d.top.schema.nodes, c.buildNodes(u.file.root, nil)...)
 		}
@@ -38,8 +37,8 @@ func (c *compiler) buildNodes(st *syntax.Statement, parent Node) []Node {
 		switch sub.Keyword {
 		case "uses":
 			nodes = append(nodes, c.expandUses(sub, parent)...)
-		case "action", "notification":
-			c.absent[nodeName{parent, sub.Arg}] = true
+		case "rpc", "action", "notification":
+			c.absent[childName{placeOf(parent, c.module), sub.Arg}] = true
 		default:
 			if n := c.buildNode(sub, parent); n != nil {
 				nodes = append(nodes, n)
@@ -54,17 +53,17 @@ func (c *compiler) buildNodes(st *syntax.Statement, parent Node) []Node {
 func (c *compiler) recordGaps(st *syntax.Statement, parent Node) {
 	canAdd := func(keyword string) bool { return st.Sub(keyword) != nil || st.MayLack(keyword) }
 	if st.Keyword == "list" && c.severity(CodeEmptyList) == SeverityError && !canAdd("uses") && !slices.ContainsFunc(nodeKeywords, canAdd) {
-		c.incomplete[parent] = true // the list is reported as empty
+		c.incomplete[placeOf(parent, c.module)] = true // the list is reported as empty
 	}
 	if !st.Incomplete() {
 		return
 	}
 	names, unnamed := st.Missing(childKeywords...)
 	for _, name := range names {
-		c.absent[nodeName{parent, name}] = true
+		c.absent[childName{placeOf(parent, c.module), name}] = true
 	}
 	if unnamed || c.unit.mayLack(st, "uses") {
-		c.incomplete[parent] = true
+		c.incomplete[placeOf(parent, c.module)] = true
 	}
 }
 
@@ -181,7 +180,7 @@ var nodeKinds = map[string]NodeKind{
 
 var (
 	nodeKeywords  = slices.Sorted(maps.Keys(nodeKinds))
-	childKeywords = append([]string{"action", "notification"}, nodeKeywords...)
+	childKeywords = append([]string{"rpc", "action", "notification"}, nodeKeywords...)
 )
 
 var statuses = map[string]Status{

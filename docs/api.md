@@ -122,7 +122,7 @@ const (
 	CodeRequireInstanceOnDerivedType
 	CodePatternLenient   // a pattern that is corrected or, if that does not help, not applied
 	CodeUnappliedAugment // its nodes are left out
-	CodeAugmentMandatoryCrossModule
+	CodeAugmentMandatoryCrossModule // its nodes are kept
 	CodeXPathNonStandardFunction
 	CodeXPathFunctionArity
 	CodeSubmoduleCircularInclude // YANG 1.0 only; each submodule is still compiled once
@@ -334,7 +334,7 @@ type Provenance struct {
 	Grouping         string     // innermost grouping that defines the node; not set by an augment inside uses
 	GroupingModule   *Module    // module defining that grouping
 	UsesChain        []Location // uses sites, innermost first
-	AugmentingModule *Module
+	AugmentingModule *Module    // module with the top-level augment that added the node or a node around it; always the node's own module
 	Deviations       []AppliedDeviation
 }
 

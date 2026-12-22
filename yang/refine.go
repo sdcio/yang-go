@@ -143,44 +143,40 @@ func keywordOf(n Node) string {
 // incomplete, another one has an error, and targets that are not found are not
 // reported.
 func (c *compiler) augmentUses(augments []*syntax.Statement, nodes []Node, parent Node, incomplete bool) {
-	for len(augments) > 0 {
-		var waiting []*syntax.Statement
-		for _, st := range augments {
-			target, known := c.findDescendant(origin{st, c.unit, c.expansion}, c.module, parent, &children{nodes: nodes}, st.Arg)
-			if target != nil {
-				c.augment(st, target, parent)
-			} else if known {
-				waiting = append(waiting, st)
-			}
+	shallowFirst(augments, func(st *syntax.Statement) string { return st.Arg })
+	for _, st := range augments {
+		target, known := c.findDescendant(origin{st, c.unit, c.expansion}, c.module, parent, &children{nodes: nodes}, st.Arg)
+		if target != nil {
+			c.augment(st, target, parent)
+		} else if known && !incomplete {
+			c.rejectLink(CodeUnappliedAugment, st, fmt.Sprintf("the grouping has no node %q", st.Arg))
 		}
-		if len(waiting) == len(augments) {
-			if incomplete {
-				return
-			}
-			for _, st := range waiting {
-				c.rejectLink(CodeUnappliedAugment, st, fmt.Sprintf("the grouping has no node %q", st.Arg))
-			}
-			return
-		}
-		augments = waiting
 	}
 }
 
-// augment adds the nodes in the augment statement st to target, which is inside
-// the node base.
-func (c *compiler) augment(st *syntax.Statement, target, base Node) {
+// augment adds the nodes in the augment statement st to target, and returns them.
+// base is the node around the uses statement that st is part of, or nil at the
+// top level. ok is false if target cannot have nodes like these, which is
+// reported.
+func (c *compiler) augment(st *syntax.Statement, target, base Node) (nodes []Node, ok bool) {
 	parent, ok := target.(BranchNode)
 	if !ok {
+		if !slices.ContainsFunc(st.Subs, func(sub *syntax.Statement) bool {
+			return sub.Keyword == "uses" || slices.Contains(childKeywords, sub.Keyword)
+		}) {
+			return nil, false // reported as empty; it has no effect
+		}
 		c.rejectArgument(st, fmt.Sprintf("%q cannot have child nodes, because it is a %s", target.Name(), keywordOf(target)))
-		return
+		c.incomplete[placeOf(target, nil)] = true
+		return nil, false
 	}
 	choice, isChoice := target.(*Choice)
 	for _, sub := range st.Subs {
 		if !c.canAdd(sub.Keyword, isChoice) {
 			c.rejectStatement(sub, fmt.Sprintf("statement %q cannot be added to %q, which is a %s in YANG %s",
 				sub.Keyword, target.Name(), keywordOf(target), c.unit.file.version))
-			c.incomplete[target] = true
-			return
+			c.incomplete[placeOf(target, nil)] = true
+			return nil, false
 		}
 	}
 	depth := c.depth
@@ -188,12 +184,15 @@ func (c *compiler) augment(st *syntax.Statement, target, base Node) {
 	for n := target; n != base; n = n.Parent() {
 		c.depth++
 	}
-	siblings := &parent.sealedBranch().schema
+	// The when and if-feature statements of st are conditions of these nodes. They
+	// are not compiled yet.
 	if isChoice {
-		siblings.nodes = append(siblings.nodes, c.buildCases(st, choice)...)
+		nodes = c.buildCases(st, choice)
 	} else {
-		siblings.nodes = append(siblings.nodes, c.buildNodes(st, target)...)
+		nodes = c.buildNodes(st, target)
 	}
+	parent.sealedBranch().schema.add(nodes)
+	return nodes, true
 }
 
 // canAdd reports whether an augment with the given substatement suits its target.
