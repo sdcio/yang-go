@@ -42,15 +42,16 @@ Compilation runs over the entire Schema Set in nine ordered passes:
 8. **Resolve `leafref` and post-checks:** resolve `leafref` targets in Data View, populate the **Reverse Leafref** index (`ReferencedBy()`), parse and namespace-bind `when`/`must` XPath ASTs, and run `default` and `require-instance` post-checks.
 9. **Freeze:** precompute effective merged type restrictions, build freeze-time child lookup indices on large branches, drop all Statement AST and compile-time scratch references (unless AST retention was opted in), and return the immutable `*Schema`.
 
-`Compile` does not have all passes yet. It runs five phases, one file after another:
+`Compile` does not have all passes yet. It runs six phases, one file after another:
 
 - `load` parses the listed files (pass 1).
 - `link` is pass 2, and parses submodule files when an `include` needs them.
+- `resolveIdentities` connects identities with their bases and detects cycles (part of pass 4). It runs before typedefs, whose `identityref` types refer to identities.
 - `resolveTypedefs` resolves typedef scopes and compiles typedefs, ranges, lengths, enums, bits and union members (part of pass 4).
 - `build` turns the data definitions written directly in modules and submodules into nodes, compiling their types.
 - `finish` checks names, inherits `config`, resolves keys, `unique` and default cases, and builds the views and module indexes (part of passes 8 and 9).
 
-Pass 3 (`if-feature`), identities and patterns in pass 4, passes 5 to 7 (`uses`, `augment`, `deviation`) and the remaining post-checks in pass 8 (`leafref`, `when`/`must`, `default`, `require-instance`) are missing.
+Pass 3 (`if-feature`), patterns in pass 4, passes 5 to 7 (`uses`, `augment`, `deviation`) and the remaining post-checks in pass 8 (`leafref`, `when`/`must`, `default`, `require-instance`) are missing.
 
 Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node (§4.5). 5517 and 6570 concern XPath evaluation and module revision comparison, which the compiler does not do.
 
@@ -61,7 +62,7 @@ Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node 
 ### 4.1 `typedef` and `identity`
 - **Lexical scoping:** prefixed names resolve via the defining module's import prefix map; unprefixed names resolve via the nearest enclosing scope (module/submodule/grouping subtree, then module). Inside a `grouping`, both prefixed and unprefixed names resolve in the scope where the grouping is defined, never at the `uses` site (RFC 7950 §7.12). Only unprefixed node names in XPath expressions and `leafref` paths use the `uses`-site context (§4.5).
 - **Type chain:** each typedef application is an interned, immutable `*Type` level exposing `Typedef()`, `DerivedFrom()`, and `BuiltinKind()`. Restrictions (`range`, `length`, `pattern`, `enum`, `bits`) are stored per level as written, plus freeze-time effective merged restrictions (RFC 7950 §9.4.2).
-- **`identityref`:** carries resolved `Bases() []*Identity`. Each `*Identity` exposes `Bases() []*Identity` (single in 1.0, multiple in 1.1) plus `IsDerivedFrom(base)` (transitive, excludes self, matching YANG `derived-from()`) and `IsDerivedFromOrSelf(base)` (derived or equal, matching `derived-from-or-self()`). Identity-base cycles are `Error` in both modes.
+- **`identityref`:** carries resolved `IdentityBases()`, at the level that names the builtin type and in the Effective Type. Each `*Identity` exposes `Bases()` (single in 1.0, multiple in 1.1) plus `IsDerivedFrom(base)` (transitive, excludes self, matching YANG `derived-from()`) and `IsDerivedFromOrSelf(base)` (derived or equal, matching `derived-from-or-self()`). Identity-base cycles are `IdentityCycle`, an `Error` in both modes. Each revision of a module has its own identities: one derived from a base in one revision is not derived from the base of the same name in another.
 
 ### 4.2 `leafref`
 - Uses a dedicated `LeafrefPath` type (RFC 7950 §9.9.2) retaining `Raw`, `Absolute`, `Steps`, `Predicates`, and resolved `Target` (`*Leaf` or `*LeafList`).
@@ -140,6 +141,8 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 - **Always `Info`:** `CanonicalStatementOrder`, `RevisionStatementOrder`, `KeyLeafHasDefault`, `XPathUnprefixedAtRoot`.
 - **`CanonicalStatementOrder`** (RFC 7950 §14) is reported at most once per module or submodule file, at the first statement that is out of order. The message gives the number of such statements in the file: those that follow, under the same parent, a statement that the canonical order puts after them. Module sections in the wrong order are a `SyntaxError` instead.
 - **Always `Error`:** unreadable module files, `SyntaxError`, `MissingImport`, unknown type/identity, `DuplicateChildName`, `UnknownChildName`, `InvalidDefault`, identity/leafref cycles, and any failure whose structure would have to be guessed.
+- **`UnknownIdentity`** is a `base` that names an identity that does not exist or that the file cannot use. In YANG 1.0 a file uses only its own identities and those of the submodules that it includes, and a submodule cannot use those of its module (RFC 6020 §5.1, §7.16.2). Unlike for typedefs, `Tolerant` does not relax this.
+- **`IdentityCycle`** is reported at the `base` that closes the circle; `Related` has the other `base` statements in it (RFC 7950 §7.18.2). Two identities with one name in a module and its submodules are a `SyntaxError` (§6.2.1).
 - **`UnknownChildName`** is a `key`, `unique` or choice `default` that names a node that does not exist: a key that is not a child of the list, a `unique` path with a step that is not a child of the node before it, or a default that is not a case of the choice (RFC 7950 §7.8.2, §7.8.3, §7.9.3). A `choice` and a `case` count as steps, so a leaf inside a choice is not a child of the list.
 - **`MissingImport`** is an `import` or `include` whose target the set does not have: no module or submodule with that name, not at the given revision, or a submodule that belongs to another module. A target that is left out because of errors in its own file is not reported again.
 - **`SyntaxError`** covers text that cannot be parsed and every violation of the grammar of the declared YANG version that has no code of its own: unknown, misplaced, missing or repeated statements, and malformed arguments. It also covers arguments that leave a node without a definite meaning: a `key` or `unique` that names an existing node that is not a leaf, a repeated key, `config true` below `config false`, and a `min-elements` or `max-elements` value above 2^64-1. For types and typedefs without a dedicated code, it covers builtin-named, duplicate, shadowing and circular typedefs; incompatible, missing or unrestrictable type substatements (including YANG 1.0 restrictions on `enumeration` or `bits` and `empty` or `leafref` union members); invalid, out-of-order or widened `range` or `length` restrictions; and duplicate, out-of-range, exhausted, added or renumbered `enum` or `bit` definitions. And it covers links that the RFCs forbid in every case:
