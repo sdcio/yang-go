@@ -71,6 +71,7 @@ type Type struct {
 	requireInstance bool
 	path            *LeafrefPath
 	placement       placement
+	extensions      []*ExtensionInstance
 }
 
 // BuiltinKind returns the builtin type at the end of the derivation, whatever
@@ -149,6 +150,11 @@ func (t *Type) IdentityBases() iter.Seq[*Identity] { return slices.Values(t.base
 // own levels. Members that are unions themselves are not expanded.
 func (t *Type) UnionMembers() iter.Seq[*Type] { return slices.Values(t.members) }
 
+// Extensions returns the extensions written directly in the type statement. They
+// are no restrictions, so an Effective Type has only those of the level that names
+// the builtin type.
+func (t *Type) Extensions() iter.Seq[*ExtensionInstance] { return slices.Values(t.extensions) }
+
 // Typedef is a named type. It is immutable.
 type Typedef struct {
 	name         string
@@ -161,6 +167,7 @@ type Typedef struct {
 	description  string
 	reference    string
 	location     Location
+	extensions   []*ExtensionInstance
 }
 
 func (td *Typedef) Name() string { return td.name }
@@ -184,3 +191,7 @@ func (td *Typedef) Description() string { return td.description }
 func (td *Typedef) Reference() string   { return td.reference }
 func (td *Typedef) Status() Status      { return td.status }
 func (td *Typedef) Location() Location  { return td.location }
+
+// Extensions returns the extensions written directly in the typedef, not those of
+// its type.
+func (td *Typedef) Extensions() iter.Seq[*ExtensionInstance] { return slices.Values(td.extensions) }

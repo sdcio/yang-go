@@ -65,10 +65,11 @@ func (c *compiler) buildOperation(st *syntax.Statement, parent Node) operation {
 }
 
 func (c *compiler) operationPart(st *syntax.Statement, kind NodeKind, name string, parent Node) node {
+	part := node{kind: kind, name: name, module: c.module, parent: parent, location: Location(st.Pos), expansion: c.expansion}
 	if written := st.Sub(name); written != nil {
-		st = written
+		part.location, part.attached = Location(written.Pos), c.attach(written)
 	}
-	return node{kind: kind, name: name, module: c.module, parent: parent, location: Location(st.Pos), expansion: c.expansion}
+	return part
 }
 
 // buildPart adds the nodes of part, the input or output of the operation that st

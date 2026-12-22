@@ -138,7 +138,7 @@ const (
 	CodeEmptyInputOutput             // an input or output without data nodes
 	CodeRefineWithoutBlock           // YANG 1.1 only: a refine without braces
 	CodeMisplacedDeviateSubstatement // a substatement of deviate that its kind of deviation does not take
-	CodeUnknownExtension             // an extension that its module does not define; it is kept without a definition
+	CodeUnknownExtension             // an extension that its module does not define or that a YANG 1.0 file cannot use; it is kept without a definition
 
 	// Warning in Tolerant; never emitted in Strict
 	CodeDeviateNotSupportedRetained // a node that is not supported and kept; an override changes only its severity
@@ -527,7 +527,7 @@ func (t *Type) UnionMembers() iter.Seq[*Type]
 func (t *Type) IdentityBases() iter.Seq[*Identity] // at the level that names identityref and in Effective
 func (t *Type) LeafrefPath() *LeafrefPath // at every level of a leafref type; nil for other types
 func (t *Type) RequireInstance() bool
-func (t *Type) Extensions() iter.Seq[*ExtensionInstance]
+func (t *Type) Extensions() iter.Seq[*ExtensionInstance] // written at this level; in Effective those of the level that names the builtin type
 
 type Typedef struct { /* unexported immutable fields */ }
 

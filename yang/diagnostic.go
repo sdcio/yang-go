@@ -34,6 +34,7 @@ const (
 	CodeEmptyInputOutput                                       // an input or output without data nodes
 	CodeRefineWithoutBlock                                     // YANG 1.1 only: a refine without braces
 	CodeMisplacedDeviateSubstatement                           // a substatement of deviate that its kind of deviation does not take
+	CodeUnknownExtension                                       // an extension that its module does not define or that a YANG 1.0 file cannot use; it has no definition
 	CodeXPathNonStandardFunction                               // a function that neither XPath 1.0 nor YANG 1.1 has
 	CodeXPathFunctionArity                                     // a function with the wrong number of arguments
 	CodeUnresolvedLeafref                                      // a leafref path that leads to no leaf or leaf-list; the leaf has no target
@@ -98,6 +99,8 @@ func (c DiagnosticCode) String() string {
 		return "refine_without_block"
 	case CodeMisplacedDeviateSubstatement:
 		return "misplaced_deviate_substatement"
+	case CodeUnknownExtension:
+		return "unknown_extension"
 	case CodeDeviateNotSupportedRetained:
 		return "deviate_not_supported_retained"
 	case CodeXPathNonStandardFunction:
@@ -150,7 +153,7 @@ func (c DiagnosticCode) severity(mode PolicyMode) Severity {
 	switch c {
 	case CodeDuplicateImplementedRevision, CodeSubmoduleCircularInclude, CodeUnappliedAugment, CodeAugmentMandatoryCrossModule, CodeOrphanSubmodule,
 		CodeTypedefInUnincludedSubmodule, CodePatternLenient, CodeDuplicateModuleNamespace, CodeEmptyList, CodeEmptyAugment, CodeEmptyInputOutput,
-		CodeRefineWithoutBlock, CodeMisplacedDeviateSubstatement, CodeXPathNonStandardFunction, CodeXPathFunctionArity,
+		CodeRefineWithoutBlock, CodeMisplacedDeviateSubstatement, CodeUnknownExtension, CodeXPathNonStandardFunction, CodeXPathFunctionArity,
 		CodeUnresolvedLeafref, CodeLeafrefDerefInPath:
 		if mode == PolicyTolerant {
 			return SeverityWarning

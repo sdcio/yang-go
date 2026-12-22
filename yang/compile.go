@@ -16,10 +16,10 @@ import (
 // reported. The order of the diagnostics depends only on set and opts. The file
 // system is used by one goroutine at a time.
 //
-// The grammar of every statement is checked, typedefs, identities and features are
-// resolved, groupings are expanded, augments and deviations are applied, leafrefs are
-// resolved, and when and must expressions are parsed. No if-feature condition hides anything; see
-// Schema.View.
+// The grammar of every statement is checked, typedefs, identities, features and
+// extensions are resolved, groupings are expanded, augments and deviations are
+// applied, leafrefs are resolved, and when and must expressions are parsed. No
+// if-feature condition hides anything; see Schema.View.
 func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c := compiler{
 		set:        set,
@@ -45,10 +45,16 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 		expressions: newExpressionCache(),
 		paths:       map[*LeafrefPath]origin{},
 		badPaths:    map[badPath]bool{},
+
+		extensions: newExtensionRecords(),
 	}
 	c.forgetNodes()
 	c.load()
 	c.link()
+	if opts.RetainAST {
+		c.retainSource()
+	}
+	c.resolveExtensions()
 	c.resolveFeatures()
 	c.resolveIdentities()
 	c.resolveTypedefs()
@@ -97,6 +103,9 @@ type compiler struct {
 	ifFeatureTexts map[string]*IfFeatureExpr // by text and the features that it names
 	paths          map[*LeafrefPath]origin   // the path statements of leafrefs
 	badPaths       map[badPath]bool          // findings about absolute paths
+
+	extensions extensionRecords
+	sources    map[*syntax.Statement]*RawStatement // of files, nodes and extensions; nil unless they are retained
 
 	augments []*augmentation // of all implemented modules, shallow targets first
 

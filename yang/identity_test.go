@@ -258,7 +258,7 @@ func TestUnknownIdentity(t *testing.T) {
 			[]string{"unknown_identity base 46", "unknown_identity base 62"}},
 		{"in a union", `leaf a { type union { type int8; type identityref { base b; } } }`, []string{"unknown_identity base 58"}},
 		{"name of a typedef", `typedef b { type string; } identity a { base b; }`, []string{"unknown_identity base 46"}},
-		{"inside an extension", `m:e { identity b; } identity a { base b; }`, []string{"unknown_identity base 39"}},
+		{"inside an extension", `m:e { identity b; } identity a { base b; } extension e;`, []string{"unknown_identity base 39"}},
 		{"undeclared prefix", `identity a { base x:b; }`, []string{"syntax_error base 19"}},
 
 		// Whatever depends on the missing identity is not reported again.

@@ -123,6 +123,10 @@ type Module struct {
 	typedefs    []*Typedef
 	identities  []*Identity
 	features    []*Feature
+
+	extensionDefs []*ExtensionDef
+	extensions    []*ExtensionInstance
+	statements    []*RawStatement
 }
 
 func (m *Module) Name() string      { return m.name }
@@ -169,3 +173,15 @@ func (m *Module) Identities() iter.Seq[*Identity] { return slices.Values(m.ident
 
 // Features returns the features of the module, then those of its submodules.
 func (m *Module) Features() iter.Seq[*Feature] { return slices.Values(m.features) }
+
+// ExtensionDefs returns the extensions that the module defines, then those of its
+// submodules.
+func (m *Module) ExtensionDefs() iter.Seq[*ExtensionDef] { return slices.Values(m.extensionDefs) }
+
+// Extensions returns the extensions written directly in the module statement, then
+// those in its submodule statements.
+func (m *Module) Extensions() iter.Seq[*ExtensionInstance] { return slices.Values(m.extensions) }
+
+// Statements returns the source of the module, then that of each submodule, as
+// written. There is none unless CompileOptions.RetainAST.
+func (m *Module) Statements() iter.Seq[*RawStatement] { return slices.Values(m.statements) }

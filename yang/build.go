@@ -113,6 +113,7 @@ func (c *compiler) buildNode(st *syntax.Statement, parent Node) Node {
 		status:      statuses[argument(st, "status")],
 		description: argument(st, "description"),
 		reference:   argument(st, "reference"),
+		attached:    c.attach(st),
 	}
 	mandatory := argument(st, "mandatory") == "true"
 

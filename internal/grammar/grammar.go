@@ -45,9 +45,10 @@ func misspelledVersion(root *syntax.Statement) *syntax.Statement {
 	return found
 }
 
-func isUnknown(st *syntax.Statement) bool {
-	return !st.IsExtension() && statements[st.Keyword] == nil && st.Keyword != "deviate"
-}
+// IsStatement reports whether keyword names a YANG statement, of any version.
+func IsStatement(keyword string) bool { return statements[keyword] != nil || keyword == "deviate" }
+
+func isUnknown(st *syntax.Statement) bool { return !st.IsExtension() && !IsStatement(st.Keyword) }
 
 type checker struct {
 	version  syntax.Version

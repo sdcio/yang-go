@@ -184,7 +184,7 @@ func TestUnknownType(t *testing.T) {
 			[]string{"unknown_type type 72"}},
 		{"scope of a grouping", `grouping g { typedef t { type string; } } leaf a { type t; }`,
 			[]string{"unknown_type type 57"}},
-		{"inside an extension", `m:e { typedef t { type string; } } leaf a { type t; }`,
+		{"inside an extension", `m:e { typedef t { type string; } } leaf a { type t; } extension e;`,
 			[]string{"unknown_type type 50"}},
 		{"union member", `leaf a { type union { type int8; type t; } }`, []string{"unknown_type type 39"}},
 		{"unused typedef", `typedef a { type t; }`, []string{"unknown_type type 18"}},

@@ -54,6 +54,9 @@ func FuzzCompile(f *testing.F) {
 				module("m", version, `import s { prefix s; } typedef r { type leafref { path "../a"; } } grouping g { leaf b { type r; } container c { leaf d { type leafref { path "../../s:l[s:k = current()/../b]/s:v"; } } } } container t { uses g; leaf a { type union { type r; type leafref { path "/t/c/d"; } } } } uses g; choice h { leaf a { type string; } }`),
 				module("s", version, `list l { key k; leaf k { type string; } leaf v { type leafref { path "../k"; } } } rpc q { input { leaf a { type leafref { path "/q/b"; } } leaf b { type leafref { path "../../l/v"; } } } }`), "", options)
 			f.Add(
+				module("m", version, `import s { prefix s; } extension e { argument a; } extension n; m:e x { m:n; s:g { s:x; y:z; } module q { prefix q; q:q; } } grouping g { s:g; leaf a { m:n; m:gone; type string { m:e t; } must "1" { m:n; } } choice c { m:n; leaf b { type string; } } } container t { uses g { m:e u; refine a { m:e r; s:x v; } augment c { m:n; leaf d { type string; } } } } augment /m:t { m:n; uses g { m:n; } } rpc r { input { m:n; } }`),
+				module("s", version, `import m { prefix t; } extension g; extentoin x; deviation /t:t/t:a { deviate delete { t:n; t:gone; } } deviation /t:t/t:c { deviate replace { t:n; } deviate add { t:e "a"; t:e; } } deviation /t:r/t:input { deviate not-supported { t:n; } }`), "", options|options<<4&64)
+			f.Add(
 				module("m", version, "leaf a { description \"open;\n type string;\n units \"u\"; } leaf b { units one two\"; type string { pattern 'a'  +\n 'b + 'c'; } }"),
 				module("s", version, `usse g; inclde m; yang-version "1.1" + x; list l { key "a b; leaf a x; }`), "", options)
 		}
@@ -88,7 +91,8 @@ func FuzzCompile(f *testing.F) {
 			}
 		}
 
-		schema, diags := yang.Compile(set, yang.CompileOptions{Policy: policy})
+		opts := yang.CompileOptions{Policy: policy, RetainAST: options&64 != 0}
+		schema, diags := yang.Compile(set, opts)
 		failed := false
 		for _, d := range diags {
 			failed = failed || d.Severity == yang.SeverityError
@@ -101,7 +105,7 @@ func FuzzCompile(f *testing.F) {
 		if (schema == nil) != failed {
 			t.Errorf("schema = %v with diagnostics %+v", schema != nil, diags)
 		}
-		if _, again := yang.Compile(set, yang.CompileOptions{Policy: policy}); !reflect.DeepEqual(diags, again) {
+		if _, again := yang.Compile(set, opts); !reflect.DeepEqual(diags, again) {
 			t.Errorf("diagnostics differ between runs:\n%+v\n%+v", diags, again)
 		}
 		if schema != nil {
@@ -109,6 +113,7 @@ func FuzzCompile(f *testing.F) {
 			known := !slices.ContainsFunc(diags, func(d yang.Diagnostic) bool {
 				return d.Code == yang.CodeUnresolvedLeafref || d.Code == yang.CodeLeafrefDerefInPath
 			})
+			undefined := slices.ContainsFunc(diags, func(d yang.Diagnostic) bool { return d.Code == yang.CodeUnknownExtension })
 			seen := map[*yang.Type]bool{}
 			for _, n := range descendants(schema) {
 				_, _ = schema.FindSchemaPath(n.SchemaPath())
@@ -120,6 +125,19 @@ func FuzzCompile(f *testing.F) {
 					_ = show(must.Expr)
 				}
 				_ = view.IsEnabled(n)
+				for e := range n.Extensions() {
+					if e.Def == nil && !undefined {
+						t.Errorf("extension %s of %s has no definition, which is not reported", e.Name, n.SchemaPath())
+					}
+				}
+				for _, e := range n.Provenance().Extensions {
+					if e.Instance == nil || e.Source == 0 {
+						t.Errorf("incomplete extension in the provenance of %s", n.SchemaPath())
+					}
+				}
+				if st := n.Statement(); st != nil && (!opts.RetainAST || st.Location != n.Location()) {
+					t.Errorf("Statement() of %s = %+v", n.SchemaPath(), st)
+				}
 				if typed, ok := n.(interface{ Type() *yang.Type }); ok && known {
 					if path := typed.Type().LeafrefPath(); path != nil && path.Target == nil {
 						t.Errorf("leafref %q of %s has no target, which is not reported", path.Raw, n.SchemaPath())

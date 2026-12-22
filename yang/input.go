@@ -88,4 +88,8 @@ type CompilePolicy struct {
 // CompileOptions configures Compile. The zero value is strict.
 type CompileOptions struct {
 	Policy CompilePolicy
+
+	// RetainAST keeps the source statements, which Node.Statement and
+	// Module.Statements return. The schema then takes about twice the memory.
+	RetainAST bool
 }

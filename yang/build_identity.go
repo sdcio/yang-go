@@ -67,6 +67,7 @@ func (c *compiler) collectIdentities(d *draft) []*identity {
 				reference:   argument(st, "reference"),
 				location:    Location(st.Pos),
 				ifFeatures:  c.buildIfFeatures(st, u),
+				extensions:  c.extensionsIn(st, u),
 			}}
 			found = append(found, id)
 			d.Module.identities = append(d.Module.identities, id.compiled)
