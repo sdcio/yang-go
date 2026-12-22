@@ -10,10 +10,10 @@ import (
 	"github.com/sdcio/yang-go/yang"
 )
 
-// TestSRLinuxExtensions checks that every extension in the usable modules has a
+// TestSRLinuxExtensions checks that every extension in the SR Linux models has a
 // definition and, with the source retained, that all written nodes have theirs.
 func TestSRLinuxExtensions(t *testing.T) {
-	set := usable(srlinux(t))
+	set := srlinux.load(t)
 	schema, diags := yang.Compile(set, yang.CompileOptions{RetainAST: true})
 	if schema == nil {
 		t.Fatalf("no schema\n%s", inventory(diags))
@@ -70,7 +70,7 @@ func TestSRLinuxExtensions(t *testing.T) {
 
 // BenchmarkSRLinuxRetainAST is BenchmarkSRLinux with the source retained.
 func BenchmarkSRLinuxRetainAST(b *testing.B) {
-	set := usable(srlinux(b))
+	set := srlinux.load(b)
 	var schema *yang.Schema
 	before := liveHeap()
 	b.ReportAllocs()
