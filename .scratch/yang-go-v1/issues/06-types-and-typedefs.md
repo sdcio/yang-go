@@ -6,7 +6,7 @@
 
 **Blocked by:** 03 (Multi-module Schema Sets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] All builtin types are supported; leafref and identityref may be parsed without being resolved yet
 - [x] Range, length, enum, bits, fraction digits and union members are available per level and merged in the Effective Type

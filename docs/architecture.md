@@ -42,14 +42,15 @@ Compilation runs over the entire Schema Set in nine ordered passes:
 8. **Resolve `leafref` and post-checks:** resolve `leafref` targets in Data View, populate the **Reverse Leafref** index (`ReferencedBy()`), parse and namespace-bind `when`/`must` XPath ASTs, and run `default` and `require-instance` post-checks.
 9. **Freeze:** precompute effective merged type restrictions, build freeze-time child lookup indices on large branches, drop all Statement AST and compile-time scratch references (unless AST retention was opted in), and return the immutable `*Schema`.
 
-`Compile` does not have all passes yet. It runs four phases, one file after another:
+`Compile` does not have all passes yet. It runs five phases, one file after another:
 
 - `load` parses the listed files (pass 1).
 - `link` is pass 2, and parses submodule files when an `include` needs them.
-- `build` turns the data definitions written directly in modules and submodules into nodes.
+- `resolveTypedefs` resolves typedef scopes and compiles typedefs, ranges, lengths, enums, bits and union members (part of pass 4).
+- `build` turns the data definitions written directly in modules and submodules into nodes, compiling their types.
 - `finish` checks names, inherits `config`, resolves keys, `unique` and default cases, and builds the views and module indexes (part of passes 8 and 9).
 
-Passes 3 to 7 are missing.
+Pass 3 (`if-feature`), identities and patterns in pass 4, passes 5 to 7 (`uses`, `augment`, `deviation`) and the remaining post-checks in pass 8 (`leafref`, `when`/`must`, `default`, `require-instance`) are missing.
 
 Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node (§4.5). 5517 and 6570 concern XPath evaluation and module revision comparison, which the compiler does not do.
 
@@ -125,7 +126,7 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 
 - **`SubmoduleCircularInclude`** applies to YANG 1.0 only. RFC 6020 §5.1 forbids circular chains of imports and includes; RFC 7950 §5.1 forbids only those of imports. A submodule that includes itself is a circle of one. RFC 7950 speaks of including "other" submodules, but has no rule against this, so YANG 1.1 gets no diagnostic for it either.
 - **`OrphanSubmodule`** is a listed submodule whose module is not in the set or does not include it, and a YANG 1.1 submodule, listed or not, that is included only by another submodule: in YANG 1.1 a module includes all its submodules itself (RFC 7950 §5.1). In YANG 1.0 a submodule that another submodule includes is part of the module.
-- **`TypedefInUnincludedSubmodule`** is not reported yet: a YANG 1.0 submodule can use a typedef of another submodule of its module without including it, and gets no diagnostic.
+- **`TypedefInUnincludedSubmodule`** applies to YANG 1.0 only: a module or submodule uses a typedef defined at the top level of a submodule of its module that it does not directly include (RFC 6020 §5.1, §7.1.6). Under `Tolerant`, the typedef is resolved from the module's flat YANG 1.1 submodule scope. A YANG 1.0 submodule referencing a typedef of its parent module is `UnknownType` under both policies (RFC 6020 §7.2.2).
 - **`DuplicateModuleNamespace`** covers every module in the set, import-only ones too. Revisions of one module share a namespace without a diagnostic. A name that two implemented modules define in a shared namespace is still `DuplicateChildName`.
 - **`EmptyList`, `EmptyAugment` and `EmptyInputOutput`:** the ABNF requires at least one data definition, or for an augment also a `case` or, in YANG 1.1, an `action` or `notification`. The substatement tables contradict it with `0..n` for each kind (RFC 6020 §7.8.1, §7.13.2.1, §7.13.3.1, §7.15.1; RFC 7950 §7.8.1, §7.14.2.1, §7.14.3.1, §7.17.1), and libyang, pyang, ConfD, goyang, yangson and OpenDaylight YANG Tools accept an empty list and augment. A `uses` satisfies the grammar even if its grouping is empty. Descriptions, `typedef`, `grouping`, `must`, extension statements and, in a list, actions and notifications do not. `EmptyInputOutput` applies to `rpc` and `action`; an `input` or `output` that is not written at all is valid.
 - **`RefineWithoutBlock`:** RFC 6020 §12 allows `refine x;`, so a YANG 1.0 module gets no diagnostic. Braces with nothing between them are valid in both versions.
@@ -141,7 +142,7 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 - **Always `Error`:** unreadable module files, `SyntaxError`, `MissingImport`, unknown type/identity, `DuplicateChildName`, `UnknownChildName`, `InvalidDefault`, identity/leafref cycles, and any failure whose structure would have to be guessed.
 - **`UnknownChildName`** is a `key`, `unique` or choice `default` that names a node that does not exist: a key that is not a child of the list, a `unique` path with a step that is not a child of the node before it, or a default that is not a case of the choice (RFC 7950 §7.8.2, §7.8.3, §7.9.3). A `choice` and a `case` count as steps, so a leaf inside a choice is not a child of the list.
 - **`MissingImport`** is an `import` or `include` whose target the set does not have: no module or submodule with that name, not at the given revision, or a submodule that belongs to another module. A target that is left out because of errors in its own file is not reported again.
-- **`SyntaxError`** covers text that cannot be parsed and every violation of the grammar of the declared YANG version that has no code of its own: unknown, misplaced, missing or repeated statements, and malformed arguments. It also covers arguments that leave a node without a definite meaning: a `key` or `unique` that names an existing node that is not a leaf, a repeated key, `config true` below `config false`, and a `min-elements` or `max-elements` value above 2^64-1. And it covers links that the RFCs forbid in every case:
+- **`SyntaxError`** covers text that cannot be parsed and every violation of the grammar of the declared YANG version that has no code of its own: unknown, misplaced, missing or repeated statements, and malformed arguments. It also covers arguments that leave a node without a definite meaning: a `key` or `unique` that names an existing node that is not a leaf, a repeated key, `config true` below `config false`, and a `min-elements` or `max-elements` value above 2^64-1. For types and typedefs without a dedicated code, it covers builtin-named, duplicate, shadowing and circular typedefs; incompatible, missing or unrestrictable type substatements (including YANG 1.0 restrictions on `enumeration` or `bits` and `empty` or `leafref` union members); invalid, out-of-order or widened `range` or `length` restrictions; and duplicate, out-of-range, exhausted, added or renumbered `enum` or `bit` definitions. And it covers links that the RFCs forbid in every case:
   - an `include` between YANG versions, and an `import` by revision of a YANG 1.1 module from YANG 1.0 (RFC 7950 §12);
   - a prefix that is not declared in the file, or is declared twice (RFC 7950 §7.1.4);
   - a module that imports itself, directly, through its submodules or through other modules (RFC 7950 §5.1);

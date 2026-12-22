@@ -118,7 +118,7 @@ const (
 	CodeXPathFunctionArity
 	CodeSubmoduleCircularInclude // YANG 1.0 only; each submodule is still compiled once
 	CodeOrphanSubmodule          // a submodule that its module does not include; it is skipped
-	CodeTypedefInUnincludedSubmodule
+	CodeTypedefInUnincludedSubmodule // YANG 1.0 only; the typedef is used
 	CodeDuplicateModuleNamespace // import-only modules count too; all modules are compiled
 	CodeDefaultViolatesRestriction
 	CodeEmptyList                    // a list without data nodes
@@ -383,16 +383,16 @@ type Leaf struct { /* unexported immutable fields */ }
 
 func (l *Leaf) Type() *Type
 func (l *Leaf) Mandatory() bool // as declared, also for a key leaf
-func (l *Leaf) Default() (value string, ok bool) // includes a default inherited from the typedef
-func (l *Leaf) Units() string
+func (l *Leaf) Default() (value string, ok bool) // includes a default inherited from the typedef unless mandatory or a key
+func (l *Leaf) Units() string // includes units inherited from the typedef
 func (l *Leaf) IsKey() bool
 func (l *Leaf) ReferencedBy() iter.Seq[Node] // *Leaf or *LeafList
 
 type LeafList struct { /* unexported immutable fields */ }
 
 func (ll *LeafList) Type() *Type
-func (ll *LeafList) Defaults() iter.Seq[string] // includes a default inherited from the typedef
-func (ll *LeafList) Units() string
+func (ll *LeafList) Defaults() iter.Seq[string] // includes a default inherited from the typedef in YANG 1.1 when min-elements is 0
+func (ll *LeafList) Units() string // includes units inherited from the typedef
 func (ll *LeafList) MinElements() uint64
 func (ll *LeafList) MaxElements() (n uint64, bounded bool)
 func (ll *LeafList) OrderedByUser() bool
@@ -474,8 +474,8 @@ func (t *Type) BuiltinKind() BuiltinKind
 func (t *Type) Typedef() *Typedef     // nil if directly written builtin
 func (t *Type) DerivedFrom() *Type    // next level up; nil at builtin root
 func (t *Type) Effective() *Type      // precomputed merged restrictions (and leafref-resolved)
-func (t *Type) Ranges() iter.Seq[Range]
-func (t *Type) Lengths() iter.Seq[Range]
+func (t *Type) Ranges() iter.Seq[Range]  // empty if unrestricted
+func (t *Type) Lengths() iter.Seq[Range] // empty if unrestricted
 func (t *Type) Patterns() iter.Seq[*Pattern]
 func (t *Type) Enums() iter.Seq[*EnumValue]
 func (t *Type) Bits() iter.Seq[*BitValue]
@@ -491,8 +491,8 @@ type Typedef struct { /* unexported immutable fields */ }
 func (td *Typedef) Name() string
 func (td *Typedef) Module() *Module
 func (td *Typedef) Type() *Type
-func (td *Typedef) Default() (value string, ok bool)
-func (td *Typedef) Units() string
+func (td *Typedef) Default() (value string, ok bool) // includes a default inherited from its base typedef
+func (td *Typedef) Units() string // includes units inherited from its base typedef
 func (td *Typedef) Description() string
 func (td *Typedef) Reference() string
 func (td *Typedef) Status() Status
