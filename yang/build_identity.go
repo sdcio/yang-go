@@ -12,6 +12,7 @@ type identity struct {
 	unit      *unit
 	bases     []link[*identity]
 	ambiguous bool // its name is defined twice in the module
+	circular  bool // a circle leads back to it, which is reported
 	state     identityState
 	compiled  *Identity
 	step      int // index in the path that is searched, while in progress
@@ -148,6 +149,7 @@ func (c *compiler) checkIdentityCycles(start *identity) {
 			base.target.state, base.target.step = identityInProgress, len(path)
 			path = append(path, step{identity: base.target, reference: base.statement})
 		case identityInProgress:
+			base.target.circular = true
 			var others []*syntax.Statement
 			steps := path[base.target.step+1:]
 			for _, step := range steps[:min(len(steps), maxCycleSteps)] {

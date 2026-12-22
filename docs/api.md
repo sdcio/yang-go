@@ -122,7 +122,7 @@ const (
 	CodeUnresolvedLeafref  // a leafref path that leads to no leaf or leaf-list; the leaf has no target
 	CodeLeafrefDerefInPath // a leafref path that calls deref(); it is not followed
 	CodeLeafrefToStateData // a leafref in configuration that refers to state data; it keeps its target
-	CodeRequireInstanceOnDerivedType
+	CodeRequireInstanceOnDerivedType // a require-instance that restricts a typedef; it is applied
 	CodePatternLenient   // a pattern that is corrected, read with ^ and $ as anchors or, if nothing helps, not applied
 	CodeUnappliedAugment // its nodes are left out
 	CodeAugmentMandatoryCrossModule // its nodes are kept
@@ -132,7 +132,7 @@ const (
 	CodeOrphanSubmodule          // a submodule that its module does not include; it is skipped
 	CodeTypedefInUnincludedSubmodule // YANG 1.0 only; the typedef is used
 	CodeDuplicateModuleNamespace // import-only modules count too; all modules are compiled
-	CodeDefaultViolatesRestriction
+	CodeDefaultViolatesRestriction // a default outside the range, length or pattern of its type; it is kept
 	CodeEmptyList                    // a list without data nodes
 	CodeEmptyAugment                 // an augment that adds no nodes
 	CodeEmptyInputOutput             // an input or output without data nodes
@@ -153,7 +153,7 @@ const (
 	// Always Info
 	CodeCanonicalStatementOrder // at most one per source file, with the number of statements concerned
 	CodeRevisionStatementOrder
-	CodeKeyLeafHasDefault
+	CodeKeyLeafHasDefault // a default written for a list key, where it has no effect
 	CodeXPathUnprefixedAtRoot
 
 	// Always Error (representative core codes); overrides cannot lower these
@@ -168,8 +168,8 @@ const (
 	CodeUnknownFeature   // an if-feature that names a feature that does not exist or that a YANG 1.0 file cannot use
 	CodeFeatureCycle     // a feature that depends on itself
 	CodeLeafrefCycle     // a leafref that refers to itself, directly or through others
-	CodeInvalidDefault
-	CodeInvalidRequireInstance
+	CodeInvalidDefault         // a default that is no value of its type, whatever the restrictions
+	CodeInvalidRequireInstance // a require-instance in a type that refers to no instance
 	CodeUnreadableFile // a listed module file cannot be read
 )
 

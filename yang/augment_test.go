@@ -391,7 +391,7 @@ func TestBrokenNodesCauseNoFurtherAugmentErrors(t *testing.T) {
 		"augment of a leaf":           {`augment "/m:c/m:d" { leaf a { type string; } } augment "/m:c" { container d; } leaf c { type string; }`, "augment 2:56"},
 		"key":                         {`list l { key k; leaf a { type string; } } augment "/m:l" x { leaf k { type string; } }`, "augment 2:58"},
 		"key in a misspelled augment": {`list l { key k; leaf a { type string; } } augmnt "/m:l" { leaf k { type string; } }`, "augmnt 2:43"},
-		"unique":                      {`list l { unique a/b; container a; } augment "/m:l/m:a" { leaf b x; }`, "leaf 2:65"},
+		"unique":                      {`list l { unique a/b; config false; container a; } augment "/m:l/m:a" { leaf b x; }`, "leaf 2:79"},
 		"default case":                {`choice h { default k; case a; } augment { case k; }`, "augment 2:33"},
 		"swallowed augment":           {`description "d" augment "/m:c" { container d; } container c; augment "/m:c/m:d" { leaf a { type string; } }`, "description 2:17"},
 	} {

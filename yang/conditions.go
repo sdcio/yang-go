@@ -29,6 +29,7 @@ func (c *compiler) addConditions(st *syntax.Statement, nodes []Node) {
 		if sub.Keyword != "when" && sub.Keyword != "if-feature" {
 			continue
 		}
+		c.ofUses[sub] = st.Keyword == "uses"
 		for _, n := range nodes {
 			c.conditions[n] = append(c.conditions[n], origin{sub, c.unit, c.expansion})
 		}

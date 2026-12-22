@@ -65,17 +65,21 @@ func TestEmptyList(t *testing.T) {
 		body      string
 		positions []string
 	}{
-		"no substatements":       {bothVersions, `list l { }`, []string{"list 2:1"}},
-		"without block":          {bothVersions, `list l;`, []string{"list 2:1"}},
+		"no substatements":       {bothVersions, `list l { config false; }`, []string{"list 2:1"}},
+		"without block":          {bothVersions, `container c { config false; list l; }`, []string{"list 2:29"}},
 		"only properties":        {bothVersions, `list l { config false; description "d"; }`, []string{"list 2:1"}},
-		"only local definitions": {bothVersions, `list l { typedef t { type string; } grouping g { leaf a { type string; } } }`, []string{"list 2:1"}},
-		"only an extension":      {bothVersions, `list l { m:x; } extension x;`, []string{"list 2:1"}},
+		"only local definitions": {bothVersions, `list l { config false; typedef t { type string; } grouping g { leaf a { type string; } } }`, []string{"list 2:1"}},
+		"only an extension":      {bothVersions, `list l { config false; m:x; } extension x;`, []string{"list 2:1"}},
 		"only an action":         {[]string{"1.1"}, `list l { key k; action a; } augment "/m:l" { leaf k { type string; } }`, []string{"list 2:1"}},
 		"only a notification":    {[]string{"1.1"}, `list l { key k; notification n; } augment "/m:l" { leaf k { type string; } }`, []string{"list 2:1"}},
-		"several":                {bothVersions, `list l { } container c { list k { } }`, []string{"list 2:1", "list 2:26"}},
+		"several":                {bothVersions, `list l { config false; } container c { config false; list k { } }`, []string{"list 2:1", "list 2:54"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, schema := range checkTolerated(t, tt.versions, tt.body, yang.CodeEmptyList, tt.positions...) {
+				if name == "without block" {
+					mustFind(t, schema, "/m:c/l")
+					continue
+				}
 				mustFind(t, schema, "/m:l")
 			}
 		})
@@ -87,10 +91,10 @@ func TestEmptyListStaysInTree(t *testing.T) {
 container before { leaf a { type string; } }
 container c {
   list l { config false; max-elements 3; description "about l"; }
-  choice pick { case one { list k { } } list j { } }
+  choice pick { case one { list k { config false; } } list j { config false; } }
 }
 leaf after { type string; }`
-	for _, schema := range checkTolerated(t, bothVersions, body, yang.CodeEmptyList, "list 5:3", "list 6:28", "list 6:41") {
+	for _, schema := range checkTolerated(t, bothVersions, body, yang.CodeEmptyList, "list 5:3", "list 6:28", "list 6:55") {
 		if got := names(schema.DataChildren()); got != "before c after" {
 			t.Errorf("top level = %q", got)
 		}
@@ -120,9 +124,9 @@ leaf after { type string; }`
 
 func TestListWithContentIsNotEmpty(t *testing.T) {
 	for _, body := range []string{
-		`grouping g; list l { uses g; }`,
-		`list l { choice c; }`,
-		`list l { anyxml a; }`,
+		`grouping g; list l { config false; uses g; }`,
+		`list l { config false; choice c; }`,
+		`list l { config false; anyxml a; }`,
 	} {
 		for _, version := range bothVersions {
 			for _, mode := range policyModes {

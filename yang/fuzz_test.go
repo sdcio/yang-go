@@ -57,6 +57,9 @@ func FuzzCompile(f *testing.F) {
 				module("m", version, `import s { prefix s; } extension e { argument a; } extension n; m:e x { m:n; s:g { s:x; y:z; } module q { prefix q; q:q; } } grouping g { s:g; leaf a { m:n; m:gone; type string { m:e t; } must "1" { m:n; } } choice c { m:n; leaf b { type string; } } } container t { uses g { m:e u; refine a { m:e r; s:x v; } augment c { m:n; leaf d { type string; } } } } augment /m:t { m:n; uses g { m:n; } } rpc r { input { m:n; } }`),
 				module("s", version, `import m { prefix t; } extension g; extentoin x; deviation /t:t/t:a { deviate delete { t:n; t:gone; } } deviation /t:t/t:c { deviate replace { t:n; } deviate add { t:e "a"; t:e; } } deviation /t:r/t:input { deviate not-supported { t:n; } }`), "", options|options<<4&64)
 			f.Add(
+				module("m", version, `import s { prefix s; } typedef t { type s:u { range "1..2"; } default 0x9; } list l { key "a b"; leaf a { type empty; default ""; } uses s:g { when "c"; refine b { default s:i; mandatory true; } } } leaf-list n { type t; min-elements 3; max-elements 2; } leaf r { type leafref { path "/s:c/s:d"; } default 1.5; }`),
+				module("s", version, `typedef u { type int8; default 5; } identity j; identity i { base j; } grouping g { leaf b { type identityref { base j; } } } container c { config false; leaf d { type decimal64 { fraction-digits 1; } default 1.25; } list e { leaf f { type union { type u; type bits { bit a; } type instance-identifier; } default "a a"; } } } deviation /s:c { deviate replace { config true; } }`), "", options)
+			f.Add(
 				module("m", version, "leaf a { description \"open;\n type string;\n units \"u\"; } leaf b { units one two\"; type string { pattern 'a'  +\n 'b + 'c'; } }"),
 				module("s", version, `usse g; inclde m; yang-version "1.1" + x; list l { key "a b; leaf a x; }`), "", options)
 		}

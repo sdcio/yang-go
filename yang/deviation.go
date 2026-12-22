@@ -340,6 +340,7 @@ func (d *deviations) deleteProperty(sub *syntax.Statement, n Node, target *devia
 	case "default":
 		if ll, ok := n.(*LeafList); ok {
 			i := slices.Index(ll.defaults, sub.Arg)
+			d.removeDefault(ll, i)
 			ll.defaults = slices.Delete(slices.Clone(ll.defaults), i, i+1)
 			return
 		}
@@ -379,11 +380,11 @@ func (d *deviations) rejectProperty(sub *syntax.Statement, n Node, message strin
 
 // isUnknown reports whether an error leaves open which statements with keyword n
 // has.
-func (d *deviations) isUnknown(n Node, keyword string) bool {
-	if changed, ok := d.refined[nodeName{n, keyword}]; ok && changed.statement == nil && changed.unit == nil {
+func (c *compiler) isUnknown(n Node, keyword string) bool {
+	if changed, ok := c.refined[nodeName{n, keyword}]; ok && changed.statement == nil && changed.unit == nil {
 		return true
 	}
-	written := d.origins[n].statement
+	written := c.origins[n].statement
 	return written != nil && written.MayLack(keyword)
 }
 
@@ -464,6 +465,7 @@ func (d *deviations) clear(n Node, keyword string) {
 			n.defaultValue, n.hasDefault = "", false
 		case *LeafList:
 			n.defaults = nil
+			d.defaults[n] = nil
 		}
 	case "units":
 		setUnits(n, "", false)
@@ -493,6 +495,7 @@ func (d *deviations) set(sub *syntax.Statement, n Node, target *deviationTarget)
 			n.defaultValue, n.hasDefault = sub.Arg, true
 		case *LeafList:
 			n.defaults = append(n.defaults, sub.Arg)
+			d.addDefault(n, stated, false)
 		}
 	case "units":
 		setUnits(n, sub.Arg, true)
