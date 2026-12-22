@@ -45,6 +45,9 @@ func FuzzCompile(f *testing.F) {
 				module("m", version, `include s; rpc r { typedef t { type string; } input { uses g; leaf a { type t; config true; } } inptu; } notification n { uses g; list l { key a; } } uses h; choice c { case d { uses h; } } augment /m:r/m:output { uses h; } augment "/m:c/m:d/m:e/m:input" { leaf f { type t; } }`),
 				submodule("s", version, `grouping g { container b { uses h; } } grouping h { action e { output { leaf a; } output; } notification f; list k { action i; } }`), "", options)
 			f.Add(
+				module("m", version, `include s; feature f { if-feature g; } feature not; container c { if-feature "not not or (f and own:g)"; if-feature x:f; } uses h { if-feature f; refine a { if-feature g; } } leaf e { type enumeration { enum a { if-feature f; } } }`),
+				submodule("s", version, `feature g { if-feature "f or g"; } grouping h { leaf a { if-feature "not (f"; type string; } container b { if-feature k; } } identity i { if-feature g; }`), "", options)
+			f.Add(
 				module("m", version, "leaf a { description \"open;\n type string;\n units \"u\"; } leaf b { units one two\"; type string { pattern 'a'  +\n 'b + 'c'; } }"),
 				module("s", version, `usse g; inclde m; yang-version "1.1" + x; list l { key "a b; leaf a x; }`), "", options)
 		}
@@ -90,10 +93,12 @@ func FuzzCompile(f *testing.F) {
 			t.Errorf("diagnostics differ between runs:\n%+v\n%+v", diags, again)
 		}
 		if schema != nil {
+			view := schema.View(everything{})
 			seen := map[*yang.Type]bool{}
 			for _, n := range descendants(schema) {
 				_, _ = schema.FindSchemaPath(n.SchemaPath())
 				_, _ = schema.FindDataPath(n.DataPath())
+				_ = view.IsEnabled(n)
 				switch n := n.(type) {
 				case *yang.Leaf:
 					checkType(t, n.Type(), seen)

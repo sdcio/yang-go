@@ -54,6 +54,8 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 	yang.CodeUnknownGrouping:    oneModule("1.1", `uses g;`),
 	yang.CodeUnknownIdentity:    oneModule("1.1", `identity a { base b; }`),
 	yang.CodeIdentityCycle:      oneModule("1.1", `identity a { base a; }`),
+	yang.CodeUnknownFeature:     oneModule("1.1", `leaf a { if-feature f; type string; }`),
+	yang.CodeFeatureCycle:       oneModule("1.1", `feature f { if-feature f; }`),
 }
 
 // fixedCodes are the codes whose errors leave no schema that is not a guess.
@@ -61,6 +63,7 @@ var fixedCodes = []yang.DiagnosticCode{
 	yang.CodeSyntaxError, yang.CodeMissingImport, yang.CodeUnreadableFile,
 	yang.CodeUnknownType, yang.CodeDuplicateChildName, yang.CodeUnknownChildName,
 	yang.CodeUnknownGrouping, yang.CodeUnknownIdentity, yang.CodeIdentityCycle,
+	yang.CodeUnknownFeature, yang.CodeFeatureCycle,
 }
 
 var ruleActions = map[yang.RuleAction]yang.Severity{

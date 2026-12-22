@@ -111,6 +111,7 @@ func (c *compiler) finishBranch(b *branch, inherited inheritedConfig) {
 			}
 		}
 		n.config = below.config
+		n.ifFeatures = c.nodeConditions(child)
 		if inside := branchOf(child); inside != nil {
 			if !n.inParentScope() {
 				c.checkNames(inside.schema.nodes, names{})

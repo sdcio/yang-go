@@ -161,6 +161,8 @@ const (
 	CodeDuplicateChildName
 	CodeUnknownChildName // a key, unique path, default case or refine that names a node that does not exist
 	CodeIdentityCycle    // an identity that is derived from itself
+	CodeUnknownFeature   // an if-feature that names a feature that does not exist or that a YANG 1.0 file cannot use
+	CodeFeatureCycle     // a feature that depends on itself
 	CodeLeafrefCycle
 	CodeInvalidDefault
 	CodeInvalidRequireInstance
@@ -218,7 +220,9 @@ func (s *Schema) SchemaChildrenByName(local string) []Node
 func (s *Schema) FindDataPath(path string) (Node, error)
 func (s *Schema) FindSchemaPath(path string) (Node, error)
 
-// Feature projection over the unfiltered schema.
+// Feature projection over the unfiltered schema. A feature is enabled if the set
+// has it and its own if-feature conditions hold. A nil set has no features, while
+// the schema itself hides nothing. The set is asked once per feature and not kept.
 func (s *Schema) View(enabled FeatureSet) *View
 
 type AmbiguousPathError struct {
@@ -236,12 +240,13 @@ type FeatureSet interface {
 type View struct { /* *Schema + evaluated condition bitset */ }
 
 func (v *View) Schema() *Schema
-func (v *View) IsEnabled(n Node) bool
-func (v *View) IsEnumEnabled(e *EnumValue) bool
+func (v *View) IsEnabled(n Node) bool // false also if a node around n, such as a case, is not enabled
+func (v *View) IsEnumEnabled(e *EnumValue) bool // includes the conditions in the types that e restricts
 func (v *View) IsBitEnabled(b *BitValue) bool
 func (v *View) IsIdentityEnabled(id *Identity) bool
 
-// A nil parent means the top level of the schema.
+// A nil parent means the top level of the schema. A parent that is not enabled has
+// no children. The arguments of all methods must belong to the schema of the view.
 func (v *View) DataChildren(parent BranchNode) iter.Seq[Node]
 func (v *View) DataChild(parent BranchNode, namespace, local string) Node
 func (v *View) DataChildrenByName(parent BranchNode, local string) []Node
@@ -321,7 +326,7 @@ type Node interface {
 	Status() Status // as declared by the node itself, not its ancestors
 	Config() bool // false for state data, and for RPCs, actions, notifications and all nodes in them
 	Location() Location
-	IfFeatures() iter.Seq[*IfFeatureExpr]
+	IfFeatures() iter.Seq[*IfFeatureExpr] // the node's own, then those of the uses and augment statements that added it
 	When() iter.Seq[*WhenExpr]
 	Must() iter.Seq[*MustExpr]
 	Extensions() iter.Seq[*ExtensionInstance]
@@ -541,7 +546,7 @@ type EnumValue struct { /* unexported immutable fields */ }
 
 func (e *EnumValue) Name() string
 func (e *EnumValue) Value() int32
-func (e *EnumValue) IfFeatures() iter.Seq[*IfFeatureExpr]
+func (e *EnumValue) IfFeatures() iter.Seq[*IfFeatureExpr] // written at this level
 func (e *EnumValue) Description() string
 func (e *EnumValue) Reference() string
 func (e *EnumValue) Status() Status
@@ -550,7 +555,7 @@ type BitValue struct { /* unexported immutable fields */ }
 
 func (b *BitValue) Name() string
 func (b *BitValue) Position() uint32
-func (b *BitValue) IfFeatures() iter.Seq[*IfFeatureExpr]
+func (b *BitValue) IfFeatures() iter.Seq[*IfFeatureExpr] // written at this level
 func (b *BitValue) Description() string
 func (b *BitValue) Reference() string
 func (b *BitValue) Status() Status
@@ -619,6 +624,7 @@ type MustExpr struct {
 	ErrorAppTag  string
 }
 
+// IfFeatureExpr is shared by equal conditions, so its fields must not be changed.
 type IfFeatureExpr struct {
 	Raw  string
 	Expr FeatureExpr // FeatureRef, FeatureNot, FeatureAnd, FeatureOr

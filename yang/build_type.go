@@ -271,7 +271,7 @@ func (c *compiler) restrict(t *Type, typ *syntax.Statement, s *scope) bool {
 	ok := !typ.Incomplete()
 	assign := func(rule numbering) {
 		var assigned bool
-		t.names, assigned = c.assignNames(typ, rule, t.derivedFrom)
+		t.names, assigned = c.assignNames(typ, s.unit, rule, t.derivedFrom)
 		ok = ok && assigned
 	}
 	if typ.Sub("enum") != nil {

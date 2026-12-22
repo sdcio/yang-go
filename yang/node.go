@@ -52,6 +52,7 @@ type Node interface {
 	Status() Status        // as declared by the node itself, not its ancestors
 	Config() bool          // false for state data, and for RPCs, actions, notifications and all nodes in them
 	Location() Location
+	IfFeatures() iter.Seq[*IfFeatureExpr] // the node's own conditions, then those of the uses and augment statements that added it
 	Provenance() Provenance
 }
 
@@ -89,6 +90,8 @@ type node struct {
 
 	expansion *expansion // nil for a node written outside groupings
 
+	ifFeatures []*IfFeatureExpr
+
 	description string
 	reference   string
 }
@@ -105,6 +108,8 @@ func (n *node) Reference() string     { return n.reference }
 func (n *node) Status() Status        { return n.status }
 func (n *node) Config() bool          { return n.config }
 func (n *node) Location() Location    { return n.location }
+
+func (n *node) IfFeatures() iter.Seq[*IfFeatureExpr] { return slices.Values(n.ifFeatures) }
 
 func (n *node) DataParent() Node {
 	parent := n.parent

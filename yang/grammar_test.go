@@ -65,10 +65,10 @@ func TestSubstatementRules(t *testing.T) {
 		{"leaf-list default", `leaf-list a { type string; default "a"; }`, "default 2:28", ok},
 		{"must in input", `rpc r { input { must "a"; leaf a { type string; } } }`, "must 2:17", ok},
 		{"must in notification", `notification n { must "a"; }`, "must 2:18", ok},
-		{"if-feature in identity", `identity i { if-feature f; }`, "if-feature 2:14", ok},
-		{"if-feature in enum", `leaf a { type enumeration { enum e { if-feature f; } } }`, "if-feature 2:38", ok},
-		{"if-feature in bit", `leaf a { type bits { bit e { if-feature f; } } }`, "if-feature 2:30", ok},
-		{"if-feature in refine", `uses g { refine a { if-feature f; } } grouping g { container a; }`, "if-feature 2:21", ok},
+		{"if-feature in identity", `identity i { if-feature f; } feature f;`, "if-feature 2:14", ok},
+		{"if-feature in enum", `leaf a { type enumeration { enum e { if-feature f; } } } feature f;`, "if-feature 2:38", ok},
+		{"if-feature in bit", `leaf a { type bits { bit e { if-feature f; } } } feature f;`, "if-feature 2:30", ok},
+		{"if-feature in refine", `uses g { refine a { if-feature f; } } grouping g { container a; } feature f;`, "if-feature 2:21", ok},
 
 		// Cardinalities that differ.
 		{"two identity bases", `identity i { base a; base b; } identity a; identity b;`, "base 2:22", ok},
@@ -278,6 +278,9 @@ func TestArgumentSyntax(t *testing.T) {
 				t.Run(fmt.Sprintf(tt.statement, tt.argument)+"/"+version+"/"+modeName, func(t *testing.T) {
 					body := fmt.Sprintf(tt.statement, tt.argument)
 					if slices.Contains(tt.accepted, version) {
+						if strings.Contains(tt.statement, "if-feature") {
+							body += " feature f; feature g; feature h; feature a; feature b; feature not; feature and; feature or;"
+						}
 						body += " " + groupings[tt.argument]
 					} else if strings.Contains(tt.statement, "uses g") {
 						body += " grouping g { container a; }"

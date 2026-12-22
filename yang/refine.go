@@ -195,13 +195,13 @@ func (c *compiler) augment(st *syntax.Statement, target, base Node) (nodes []Nod
 	for n := target; n != base; n = n.Parent() {
 		c.depth++
 	}
-	// The when and if-feature statements of st are conditions of these nodes. They
-	// are not compiled yet.
 	if isChoice {
 		nodes = c.buildCases(st, choice)
 	} else {
 		nodes = c.buildNodes(st, target)
 	}
+	c.addConditions(st, nodes)
+	c.buildIfFeatures(st, c.unit) // a uses in st can add no nodes
 	parent.sealedBranch().schema.add(nodes)
 	return nodes, true
 }

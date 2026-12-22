@@ -42,20 +42,21 @@ Compilation runs over the entire Schema Set in nine ordered passes:
 8. **Resolve `leafref` and post-checks:** resolve `leafref` targets in Data View, populate the **Reverse Leafref** index (`ReferencedBy()`), parse and namespace-bind `when`/`must` XPath ASTs, and run `default` and `require-instance` post-checks.
 9. **Freeze:** precompute effective merged type restrictions, build freeze-time child lookup indices on large branches, drop all Statement AST and compile-time scratch references (unless AST retention was opted in), and return the immutable `*Schema`.
 
-`Compile` does not have all passes yet. It runs ten phases:
+`Compile` does not have all passes yet. It runs eleven phases:
 
 - `load` parses the listed files (pass 1). Files are read one after another, because an `fs.FS` need not support concurrent use, and parsed in parallel; diagnostics are collected in schema set order.
 - `link` is pass 2, and parses submodule files when an `include` needs them.
+- `resolveFeatures` collects the features of all modules, resolves their own `if-feature` conditions, detects cycles and sorts the features by their dependencies (part of pass 3). It runs before identities, enums and bits, which can have conditions too.
 - `resolveIdentities` connects identities with their bases and detects cycles (part of pass 4). It runs before typedefs, whose `identityref` types refer to identities.
 - `resolveTypedefs` resolves typedef scopes and compiles typedefs, ranges, lengths, patterns, enums, bits and union members (part of pass 4).
 - `linkGroupings` checks the names of groupings and finds circles among them.
 - `build` turns the data definitions, RPCs, actions and notifications of modules and submodules into nodes, compiling their types, and expands each `uses` on the way (pass 5). Every expansion makes new nodes from the statements of the grouping; only their types are shared.
 - `applyAugments` adds the nodes of the top-level augments of implemented modules (pass 6), before anything looks up or inherits from a finished tree.
-- `finish` checks names, inherits `config`, resolves keys, `unique` and default cases, and builds the views and module indexes (part of passes 8 and 9).
+- `finish` checks names, inherits `config`, resolves keys, `unique` and default cases, attaches the `if-feature` conditions of nodes, and builds the views and module indexes (part of passes 8 and 9).
 - `checkAugments` reports the augments that add mandatory nodes to other modules, once `config` is known (part of pass 8).
 - `checkUnusedGroupings` compiles the groupings that no node came from, only to report what is wrong with them.
 
-Pass 3 (`if-feature`), pass 7 (`deviation`), the conditions on an `augment` or `uses`, and the remaining post-checks in pass 8 (`leafref`, `when`/`must`, `default`, `require-instance`) are missing.
+Conditions are parsed where they are attached and not in a pass of their own, so the rest of pass 3 has no phase. Pass 7 (`deviation`), the `when` conditions on an `augment` or `uses`, and the remaining post-checks in pass 8 (`leafref`, `when`/`must`, `default`, `require-instance`) are missing.
 
 Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node (§4.5). 5517 and 6570 concern XPath evaluation and module revision comparison, which the compiler does not do.
 
@@ -71,7 +72,7 @@ Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node 
 - **Groupings:** names are found like those of typedefs. A YANG 1.0 file sees only its own groupings and those of the submodules that it includes itself (RFC 6020 §5.1, §7.2.2). A grouping that repeats the name of one in the same or a higher scope is a `SyntaxError` (§5.5, §6.2.1 in both RFCs).
 - **Expanded nodes** belong to the module with the outermost `uses`, and so do the nodes that an `augment` inside a `uses` adds (RFC 7950 §7.13). In the names of nodes, such as in `key`, `unique`, `refine` and `augment`, the prefix of the file's own module therefore stands for that module.
 - **Inside a `uses`,** all `refine` statements are applied first, in order, and then the `augment` statements, in any order that lets one add to the nodes of another. A `refine` thus cannot name a node that an `augment` of the same `uses` adds, because that is not a node of the grouping (RFC 7950 §7.13.2).
-- **Refined `must` and `if-feature`** are checked against the kind of node and recorded during compilation. Nodes do not expose them yet, because no `must` or `if-feature` is compiled.
+- **Refined `must` and `if-feature`** are checked against the kind of node and recorded during compilation. A refined `if-feature` adds to the conditions of the node. Nodes do not expose `must` yet, because none is compiled.
 - **Provenance** names the innermost grouping that defines a node and the `uses` statements that led there. A node written in an `augment` inside a `uses` belongs to what is around that `uses`.
 - **Top-level augments** are applied in the order of the lengths of their paths, because a target that another augment adds is always deeper than the target of that augment. Those of equal length follow the order of module names, then that of the statements in the module and its submodules. Added children therefore come after those of the target itself, in an order that does not depend on the Schema Set. A path finds the nodes of the implemented revision of a module, even if the import means another one.
 - **Augmented nodes** belong to the augmenting module, which `Provenance` names for them and all nodes below, also if a module augments itself. An `augment` inside a `uses` is not named there. Shorthand nodes for a choice get an implicit case of the augmenting module, whose YANG version decides what the augment can contain.
@@ -93,8 +94,15 @@ Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node 
   - A union default is valid if any member type accepts it.
 
 ### 4.4 `if-feature` and Feature Views
-- Conditions are never pruned at compile time. Conditions on `uses` and `augment` propagate to created nodes; a disabled parent hides its subtree.
-- `schema.View(enabled FeatureSet) *View` evaluates each interned condition once (honoring feature-on-feature dependencies) into an immutable bitset.
+- Nothing is pruned at compile time. A `uses` or `augment` passes its conditions to the nodes that it adds directly to their parent, for a shorthand node in a choice to its implicit case. A disabled parent hides its subtree, choices and cases included.
+- **Names:** features resolve like identities: a prefix has the meaning that it has in the file of the statement, also inside a grouping, and a YANG 1.0 file uses only its own features and those of the submodules that it includes itself (RFC 6020 §5.1). Conditions are checked wherever they stand, also in import-only modules, in unused groupings and on a `uses` of an empty grouping.
+- **Expressions:** `not` binds more tightly than `and`, and that more tightly than `or`; operators of the same kind are grouped from the left (RFC 7950 §7.20.2, §14). `not`, `and` and `or` can also be names of features. At most one reading of a text is valid, so `not or a` is the feature `not` or the feature `a`. Several `if-feature` statements must all hold.
+- **Interning:** conditions with the same text that name the same features are one `*IfFeatureExpr` per schema.
+- **Order:** `IfFeatures()` of a node has its own statements first, then those that refines add, then those of the `uses` and `augment` statements that added it, innermost first.
+- **Enabled features:** a feature is enabled if the `FeatureSet` has it and its own conditions hold, whatever the set says. The set is asked once per feature when the view is created. Each revision of a module has its own features, which can have different conditions, but all revisions share the answer of the set, and `FeatureRef` has only the module name. A nil set has no features.
+- **Enums and bits:** a type that restricts an enumeration or bits type can only remove values (RFC 7950 §9.6.4, §9.7.4). So a name is enabled if its conditions hold at every level, although `IfFeatures()` has only those of its own level.
+- **Identities:** the conditions of a base have no influence on the identities derived from it, for which the RFC has no rule.
+- `schema.View(enabled FeatureSet) *View` evaluates each interned condition once (honoring feature-on-feature dependencies) into an immutable bitset. Its lookups see only enabled nodes, find nothing below a hidden parent, and do not take a hidden node for a candidate of an ambiguous path.
 - Unfiltered `*Schema` / `Node` accessors hide nothing (distinct from "all features enabled", which hides `not <feature>` nodes).
 
 ### 4.5 Expressions and Patterns
@@ -175,9 +183,11 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 - **`ByteOrderMark`** is U+FEFF at the very start of a file. YANG files are UTF-8 (§6 in both RFCs), where the mark has no function and the ABNF has no place for it (RFC 3629 §6). It is skipped; it counts in byte offsets but not as a column. Anywhere else it is an ordinary character.
 - **Always `Info`:** `CanonicalStatementOrder`, `RevisionStatementOrder`, `KeyLeafHasDefault`, `XPathUnprefixedAtRoot`.
 - **`CanonicalStatementOrder`** (RFC 7950 §14) is reported at most once per module or submodule file, at the first statement that is out of order. The message gives the number of such statements in the file: those that follow, under the same parent, a statement that the canonical order puts after them. Module sections in the wrong order are a `SyntaxError` instead.
-- **Always `Error`:** unreadable module files, `SyntaxError`, `MissingImport`, unknown type/identity, `UnknownGrouping`, `DuplicateChildName`, `UnknownChildName`, `InvalidDefault`, identity/leafref cycles, and any failure whose structure would have to be guessed.
+- **Always `Error`:** unreadable module files, `SyntaxError`, `MissingImport`, unknown type/identity/feature, `UnknownGrouping`, `DuplicateChildName`, `UnknownChildName`, `InvalidDefault`, identity/feature/leafref cycles, and any failure whose structure would have to be guessed.
 - **`UnknownIdentity`** is a `base` that names an identity that does not exist or that the file cannot use. In YANG 1.0 a file uses only its own identities and those of the submodules that it includes, and a submodule cannot use those of its module (RFC 6020 §5.1, §7.16.2). Unlike for typedefs, `Tolerant` does not relax this.
 - **`IdentityCycle`** is reported at the `base` that closes the circle; `Related` has the other `base` statements in it (RFC 7950 §7.18.2). Two identities with one name in a module and its submodules are a `SyntaxError` (§6.2.1).
+- **`UnknownFeature`** is an `if-feature` that names a feature that does not exist or that the file cannot use (§4.4), reported once per name in a statement.
+- **`FeatureCycle`** is reported at the `if-feature` that closes the circle; `Related` has the other `if-feature` statements in it (RFC 6020 §7.18.1, RFC 7950 §7.20.1). Two features with one name in a module and its submodules are a `SyntaxError` (§6.2.1).
 - **`UnknownGrouping`** is a `uses` whose grouping does not exist, or is not visible to a YANG 1.0 file.
 - **`UnknownChildName`** is a `key`, `unique`, choice `default` or `refine` that names a node that does not exist: a key that is not a child of the list, a `unique` path with a step that is not a child of the node before it, a default that is not a case of the choice, or a `refine` whose target is not in the grouping (RFC 7950 §7.8.2, §7.8.3, §7.9.3, §7.13.2). A `choice` and a `case` count as steps, so a leaf inside a choice is not a child of the list.
 - **`MissingImport`** is an `import` or `include` whose target the set does not have: no module or submodule with that name, not at the given revision, or a submodule that belongs to another module. A target that is left out because of errors in its own file is not reported again.

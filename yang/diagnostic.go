@@ -54,6 +54,8 @@ const (
 	CodeDuplicateChildName
 	CodeUnknownChildName // a key, unique path, default case or refine that names a node that does not exist
 	CodeIdentityCycle    // an identity that is derived from itself
+	CodeUnknownFeature   // an if-feature that names a feature that does not exist or that a YANG 1.0 file cannot use
+	CodeFeatureCycle     // a feature that depends on itself
 )
 
 func (c DiagnosticCode) String() string {
@@ -112,6 +114,10 @@ func (c DiagnosticCode) String() string {
 		return "unknown_child_name"
 	case CodeIdentityCycle:
 		return "identity_cycle"
+	case CodeUnknownFeature:
+		return "unknown_feature"
+	case CodeFeatureCycle:
+		return "feature_cycle"
 	}
 	return "unknown_code_" + strconv.Itoa(int(c))
 }

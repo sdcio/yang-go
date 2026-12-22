@@ -289,6 +289,8 @@ func (c *compiler) expandUses(st *syntax.Statement, parent Node) []Node {
 		outer:    c.expansion,
 		depth:    c.expansion.level() + 1,
 	})
+	c.addConditions(st, nodes)
+	c.buildIfFeatures(st, c.unit) // the grouping can be empty
 	for _, sub := range st.Dropped("refine") {
 		c.refineBroken(sub, nodes, parent)
 	}

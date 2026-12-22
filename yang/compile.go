@@ -16,8 +16,9 @@ import (
 // reported. The order of the diagnostics depends only on set and opts. The file
 // system is used by one goroutine at a time.
 //
-// The grammar of every statement is checked, typedefs and identities are resolved,
-// groupings are expanded and augments are applied, but deviations are not.
+// The grammar of every statement is checked, typedefs, identities and features are
+// resolved, groupings are expanded and augments are applied, but deviations are
+// not. No if-feature condition hides anything; see Schema.View.
 func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c := compiler{
 		set:        set,
@@ -32,12 +33,16 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 		uses:       map[*syntax.Statement]*grouping{},
 		reported:   map[string]bool{},
 
-		numbers:      map[*Type]map[string]int64{},
+		ifFeatures:     map[ifFeature]*IfFeatureExpr{},
+		ifFeatureTexts: map[string]*IfFeatureExpr{},
+
+		names:        map[*Type]map[string]*assignedName{},
 		joinedRanges: map[*Range][]Range{},
 	}
 	c.forgetNodes()
 	c.load()
 	c.link()
+	c.resolveFeatures()
 	c.resolveIdentities()
 	c.resolveTypedefs()
 	c.linkGroupings()
@@ -69,13 +74,16 @@ type compiler struct {
 	patterns   patternCache
 	derivation []typedefStep // the typedefs in progress, outermost first
 
-	numbers      map[*Type]map[string]int64 // results of numbersOf
-	joinedRanges map[*Range][]Range         // results of joined, by the first interval
+	names        map[*Type]map[string]*assignedName // results of namesOf
+	joinedRanges map[*Range][]Range                 // results of joined, by the first interval
 
 	types     map[*syntax.Statement]*Type     // of the leaves; nil for one with errors
 	groupings []*grouping                     // of all modules, those with a uses before what they use
 	uses      map[*syntax.Statement]*grouping // what a uses statement refers to; nil if that is not usable
 	reported  map[string]bool                 // findings inside groupings; see reportWithin
+
+	ifFeatures     map[ifFeature]*IfFeatureExpr // nil for one with errors
+	ifFeatureTexts map[string]*IfFeatureExpr    // by text and the features that it names
 
 	augments []*augmentation // of all implemented modules, shallow targets first
 
@@ -92,11 +100,13 @@ type compiler struct {
 
 // nodeRecords holds what is known about nodes only during compilation.
 type nodeRecords struct {
-	origins    map[Node]origin     // of written nodes
-	refined    map[nodeName]origin // properties that a refine replaces, by keyword
-	added      map[Node][]origin   // the must and if-feature statements that refines add
-	incomplete map[place]bool      // places that lack any number of children because of errors
-	absent     map[childName]bool  // children that have errors
+	origins    map[Node]origin                     // of written nodes
+	refined    map[nodeName]origin                 // properties that a refine replaces, by keyword
+	added      map[Node][]origin                   // the must and if-feature statements that refines add
+	removed    map[Node]map[*syntax.Statement]bool // statements that deviations take away
+	conditions map[Node][]origin                   // the when and if-feature statements of each uses or augment that added the node itself, innermost first
+	incomplete map[place]bool                      // places that lack any number of children because of errors
+	absent     map[childName]bool                  // children that have errors
 }
 
 // nodeName is the name of a property of a node.
@@ -127,7 +137,7 @@ type childName struct {
 }
 
 func (c *compiler) forgetNodes() {
-	c.nodeRecords = nodeRecords{map[Node]origin{}, map[nodeName]origin{}, map[Node][]origin{}, map[place]bool{}, map[childName]bool{}}
+	c.nodeRecords = nodeRecords{map[Node]origin{}, map[nodeName]origin{}, map[Node][]origin{}, map[Node]map[*syntax.Statement]bool{}, map[Node][]origin{}, map[place]bool{}, map[childName]bool{}}
 }
 
 // origin is a statement that defines a node or property.
