@@ -371,26 +371,6 @@ augment "/b:c/m:x" { leaf d { type string; mandatory true; } }`)).
 	}
 }
 
-// RPCs, actions and notifications are not compiled yet, which is not the fault
-// of an augment.
-func TestAugmentOfOperationIsNotReported(t *testing.T) {
-	for _, body := range []string{
-		`rpc r { input { leaf a { type string; } } } augment "/m:r/m:input" { leaf b { type string; } }`,
-		`rpc r; augment "/m:r/m:output" { leaf b { type string; } }`,
-		`notification n; augment "/m:n" { container b; } augment "/m:n/m:b" { leaf c { type string; } }`,
-	} {
-		for _, version := range bothVersions {
-			oneModule(version, body).mustCompile(t)
-		}
-	}
-	oneModule("1.1", `container c { action a; notification n; } augment "/m:c/m:a/m:input" { leaf b { type string; } } augment "/m:c/m:n" { leaf b { type string; } }`).mustCompile(t)
-	oneModule("1.1", `container c; augment "/m:c" { action a; } augment "/m:c/m:a/m:input" { leaf b { type string; } }`).mustCompile(t)
-	// An RPC of one module does not excuse the name in another.
-	newSet().implement("n.yang", module("n", "1.1", `rpc r;`)).
-		implement("m.yang", module("m", "1.1", `augment "/m:r" { leaf b { type string; } }`)).
-		check(t, yang.SeverityWarning, "m.yang unapplied_augment augment 2:9")
-}
-
 // What an error leaves open about nodes does not make the augments and names
 // that need them wrong.
 func TestBrokenNodesCauseNoFurtherAugmentErrors(t *testing.T) {

@@ -117,8 +117,8 @@ func TestNamesInListAndChoice(t *testing.T) {
 		{"with uses", `list l { key b; unique c/d; uses g; } grouping g { leaf a { type string; } }`,
 			[]string{"unknown_child_name key 14", "unknown_child_name unique 24"}},
 
-		// The missing nodes may come from statements that have errors or are not
-		// compiled.
+		// The missing nodes may come from statements that have errors, or do come from
+		// an augment.
 		{"with unknown uses", `list l { key b; unique c/d; uses g; }`, []string{"unknown_grouping uses 34"}},
 		{"with augment", `list l { key a; unique b; leaf a { type string; } } augment /m:l { leaf b { type string; } }`, nil},
 	} {

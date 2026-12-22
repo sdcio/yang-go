@@ -303,13 +303,25 @@ func TestPathsOfNodes(t *testing.T) {
 	}
 }
 
+// childrenOf returns the children of n in the Schema View, for an RPC or action
+// its input and output.
+func childrenOf(n yang.Node) []yang.Node {
+	switch n := n.(type) {
+	case yang.BranchNode:
+		return slices.Collect(n.SchemaChildren())
+	case *yang.RPC:
+		return []yang.Node{n.Input(), n.Output()}
+	case *yang.Action:
+		return []yang.Node{n.Input(), n.Output()}
+	}
+	return nil
+}
+
 // descendants returns all nodes of the Schema View in declaration order.
 func descendants(schema *yang.Schema) []yang.Node {
 	nodes := slices.Collect(schema.SchemaChildren())
 	for i := 0; i < len(nodes); i++ {
-		if branch, ok := nodes[i].(yang.BranchNode); ok {
-			nodes = slices.AppendSeq(nodes, branch.SchemaChildren())
-		}
+		nodes = append(nodes, childrenOf(nodes[i])...)
 	}
 	return nodes
 }

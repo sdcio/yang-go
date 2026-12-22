@@ -82,8 +82,8 @@ module every-statement {
     container used;
     leaf used-leaf { type t; }
     leaf-list used-values { type t; }
-    action reset;
-    notification changed;
+    action used-action;
+    notification used-notification;
   }
 
   container everything {

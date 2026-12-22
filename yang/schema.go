@@ -38,7 +38,8 @@ func (s *Schema) FindDataPath(path string) (Node, error) {
 }
 
 // FindSchemaPath is FindDataPath for the Schema View, whose paths name the
-// choices and cases on the way to a node.
+// choices and cases on the way to a node. It also finds RPCs, actions and
+// notifications and the nodes in them, such as "/module-a:reset/input/delay".
 func (s *Schema) FindSchemaPath(path string) (Node, error) {
 	return s.find(path, func(b *branch) *children { return &b.schema })
 }
@@ -75,8 +76,8 @@ func (s *Schema) find(path string, view func(*branch) *children) (Node, error) {
 			return nil, fmt.Errorf("path %q: no node %q", path, segment)
 		}
 		siblings = &children{}
-		if parent, ok := found.(BranchNode); ok {
-			siblings = view(parent.sealedBranch())
+		if inside := branchOf(found); inside != nil {
+			siblings = view(inside)
 		}
 	}
 	return found, nil
@@ -138,6 +139,15 @@ func (m *Module) ResolvePrefix(prefix string) *Module { return m.prefixes[prefix
 func (m *Module) DataChildren() iter.Seq[Node] { return m.top.DataChildren() }
 
 func (m *Module) SchemaChildren() iter.Seq[Node] { return m.top.SchemaChildren() }
+
+// RPCs returns the RPCs of the module, then those of its submodules. An
+// import-only module has none.
+func (m *Module) RPCs() iter.Seq[*RPC] { return ofType[*RPC](m.top.schema.nodes) }
+
+// Notifications returns the top-level notifications in the same order as RPCs.
+func (m *Module) Notifications() iter.Seq[*Notification] {
+	return ofType[*Notification](m.top.schema.nodes)
+}
 
 // Typedefs returns the typedefs at the top level of the module, then those of its
 // submodules. Those inside other statements can only be reached from a Type.

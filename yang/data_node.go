@@ -17,6 +17,14 @@ type Container struct {
 // the container only gives structure to its children.
 func (c *Container) Presence() (meaning string, ok bool) { return c.presence, c.hasPresence }
 
+// Actions returns the actions directly in the container.
+func (c *Container) Actions() iter.Seq[*Action] { return ofType[*Action](c.schema.nodes) }
+
+// Notifications returns the notifications directly in the container.
+func (c *Container) Notifications() iter.Seq[*Notification] {
+	return ofType[*Notification](c.schema.nodes)
+}
+
 // List is an interior node with any number of entries.
 type List struct {
 	node
@@ -34,6 +42,14 @@ func (l *List) Keys() iter.Seq[*Leaf] { return slices.Values(l.keys) }
 func (l *List) Keyless() bool { return l.keyless }
 
 func (l *List) Uniques() iter.Seq[*Unique] { return slices.Values(l.uniques) }
+
+// Actions returns the actions directly in the list.
+func (l *List) Actions() iter.Seq[*Action] { return ofType[*Action](l.schema.nodes) }
+
+// Notifications returns the notifications directly in the list.
+func (l *List) Notifications() iter.Seq[*Notification] {
+	return ofType[*Notification](l.schema.nodes)
+}
 
 // Unique is one unique statement on a list: no two entries have the same
 // combination of values in its leaves.

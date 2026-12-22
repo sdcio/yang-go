@@ -70,8 +70,8 @@ func TestEmptyList(t *testing.T) {
 		"only properties":        {bothVersions, `list l { config false; description "d"; }`, []string{"list 2:1"}},
 		"only local definitions": {bothVersions, `list l { typedef t { type string; } grouping g { leaf a { type string; } } }`, []string{"list 2:1"}},
 		"only an extension":      {bothVersions, `list l { m:x; }`, []string{"list 2:1"}},
-		"only an action":         {[]string{"1.1"}, `list l { action a; }`, []string{"list 2:1"}},
-		"only a notification":    {[]string{"1.1"}, `list l { notification n; }`, []string{"list 2:1"}},
+		"only an action":         {[]string{"1.1"}, `list l { key k; action a; } augment "/m:l" { leaf k { type string; } }`, []string{"list 2:1"}},
+		"only a notification":    {[]string{"1.1"}, `list l { key k; notification n; } augment "/m:l" { leaf k { type string; } }`, []string{"list 2:1"}},
 		"several":                {bothVersions, `list l { } container c { list k { } }`, []string{"list 2:1", "list 2:26"}},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -312,9 +312,9 @@ func (c *compiler) expandUses(st *syntax.Statement, parent Node) []Node {
 // markIncomplete records that any of nodes and those below can lack children.
 func (c *compiler) markIncomplete(nodes []Node) {
 	for _, n := range nodes {
-		if branch, ok := n.(BranchNode); ok {
+		if b := branchOf(n); b != nil {
 			c.incomplete[placeOf(n, nil)] = true
-			c.markIncomplete(branch.sealedBranch().schema.nodes)
+			c.markIncomplete(b.schema.nodes)
 		}
 	}
 }
@@ -343,7 +343,7 @@ func (c *compiler) checkUnusedGroupings() {
 		var top branch
 		top.schema.nodes = c.buildGrouping(g, nil, nil)
 		c.checkNames(top.schema.nodes, names{})
-		c.finishBranch(&top, true, nil)
+		c.finishBranch(&top, configuration)
 	}
 	c.expansion = nil
 }

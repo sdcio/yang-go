@@ -26,34 +26,35 @@ func (c *compiler) build() {
 // buildNodes returns the nodes that the statements directly below st define,
 // complete except for what depends on other nodes.
 func (c *compiler) buildNodes(st *syntax.Statement, parent Node) []Node {
-	if inner := c.unit.scopes[st]; inner != nil {
-		outer := c.scope
-		c.scope = inner
-		defer func() { c.scope = outer }()
-	}
+	defer c.enterScope(st)()
 	c.recordGaps(st, parent)
 	var nodes []Node
 	for _, sub := range st.Subs {
-		switch sub.Keyword {
-		case "uses":
+		if sub.Keyword == "uses" {
 			nodes = append(nodes, c.expandUses(sub, parent)...)
-		case "rpc", "action", "notification":
-			c.absent[childName{placeOf(parent, c.module), sub.Arg}] = true
-		default:
-			if n := c.buildNode(sub, parent); n != nil {
-				nodes = append(nodes, n)
-			}
+		} else if n := c.buildNode(sub, parent); n != nil {
+			nodes = append(nodes, n)
 		}
 	}
 	return nodes
+}
+
+// enterScope makes the definitions directly below st visible until the function
+// that it returns is called.
+func (c *compiler) enterScope(st *syntax.Statement) (leave func()) {
+	outer := c.scope
+	if inner := c.unit.scopes[st]; inner != nil {
+		c.scope = inner
+	}
+	return func() { c.scope = outer }
 }
 
 // recordGaps records which children parent lacks because of errors directly
 // below st, one of the statements that define them.
 func (c *compiler) recordGaps(st *syntax.Statement, parent Node) {
 	canAdd := func(keyword string) bool { return st.Sub(keyword) != nil || st.MayLack(keyword) }
-	if st.Keyword == "list" && c.severity(CodeEmptyList) == SeverityError && !canAdd("uses") && !slices.ContainsFunc(nodeKeywords, canAdd) {
-		c.incomplete[placeOf(parent, c.module)] = true // the list is reported as empty
+	if code, ok := emptyCodes[st.Keyword]; ok && c.severity(code) == SeverityError && !slices.ContainsFunc(dataKeywords, canAdd) {
+		c.incomplete[placeOf(parent, c.module)] = true // st is reported as empty
 	}
 	if !st.Incomplete() {
 		return
@@ -122,7 +123,7 @@ func (c *compiler) buildNode(st *syntax.Statement, parent Node) Node {
 		n.schema.nodes = c.buildNodes(st, n)
 		built = n
 	case KindList:
-		n := &List{node: common, entries: c.buildEntries(st), keyless: st.Sub("key") == nil}
+		n := &List{node: common, entries: c.buildEntries(st), keyless: st.Sub("key") == nil && !c.unit.mayLack(st, "key")}
 		n.schema.nodes = c.buildNodes(st, n)
 		built = n
 	case KindLeaf:
@@ -162,26 +163,52 @@ func (c *compiler) buildNode(st *syntax.Statement, parent Node) Node {
 		built = &AnyData{node: common, mandatory: mandatory}
 	case KindAnyXML:
 		built = &AnyXML{node: common, mandatory: mandatory}
+	case KindRPC:
+		n := &RPC{node: common}
+		n.operation = c.buildOperation(st, n)
+		built = n
+	case KindAction:
+		c.checkPlacement(st, parent)
+		n := &Action{node: common}
+		n.operation = c.buildOperation(st, n)
+		built = n
+	case KindNotification:
+		c.checkPlacement(st, parent)
+		n := &Notification{node: common}
+		n.schema.nodes = c.buildNodes(st, n)
+		built = n
 	}
 	c.origins[built] = origin{st, c.unit, c.expansion}
 	return built
 }
 
+// nodeKinds lacks input and output, which buildOperation compiles.
 var nodeKinds = map[string]NodeKind{
-	"container": KindContainer,
-	"list":      KindList,
-	"leaf":      KindLeaf,
-	"leaf-list": KindLeafList,
-	"choice":    KindChoice,
-	"case":      KindCase,
-	"anydata":   KindAnyData,
-	"anyxml":    KindAnyXML,
+	"container":    KindContainer,
+	"list":         KindList,
+	"leaf":         KindLeaf,
+	"leaf-list":    KindLeafList,
+	"choice":       KindChoice,
+	"case":         KindCase,
+	"anydata":      KindAnyData,
+	"anyxml":       KindAnyXML,
+	"rpc":          KindRPC,
+	"action":       KindAction,
+	"notification": KindNotification,
 }
 
 var (
-	nodeKeywords  = slices.Sorted(maps.Keys(nodeKinds))
-	childKeywords = append([]string{"rpc", "action", "notification"}, nodeKeywords...)
+	childKeywords = slices.Sorted(maps.Keys(nodeKinds))
+	// dataKeywords name the statements of which a list, input or output needs one.
+	dataKeywords = []string{"anydata", "anyxml", "choice", "container", "leaf", "leaf-list", "list", "uses"}
 )
+
+// emptyCodes has the code for each statement that lacks one of dataKeywords.
+var emptyCodes = map[string]DiagnosticCode{
+	"list":   CodeEmptyList,
+	"input":  CodeEmptyInputOutput,
+	"output": CodeEmptyInputOutput,
+}
 
 var statuses = map[string]Status{
 	"current":    StatusCurrent,
