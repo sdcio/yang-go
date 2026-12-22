@@ -68,12 +68,12 @@ func TestSubstatementRules(t *testing.T) {
 		{"if-feature in identity", `identity i { if-feature f; }`, "if-feature 2:14", ok},
 		{"if-feature in enum", `leaf a { type enumeration { enum e { if-feature f; } } }`, "if-feature 2:38", ok},
 		{"if-feature in bit", `leaf a { type bits { bit e { if-feature f; } } }`, "if-feature 2:30", ok},
-		{"if-feature in refine", `uses g { refine a { if-feature f; } }`, "if-feature 2:21", ok},
+		{"if-feature in refine", `uses g { refine a { if-feature f; } } grouping g { container a; }`, "if-feature 2:21", ok},
 
 		// Cardinalities that differ.
 		{"two identity bases", `identity i { base a; base b; }`, "base 2:22", ok},
 		{"two identityref bases", `leaf a { type identityref { base a; base b; } }`, "base 2:37", ok},
-		{"two refined defaults", `uses g { refine a { default a; default b; } }`, "default 2:32", ok},
+		{"two refined defaults", `uses g { refine a { default a; default b; } } grouping g { leaf-list a { type string; } }`, "default 2:32", ok},
 		{"two added defaults", `deviation "/m:a" { deviate add { default a; default b; } }`, "default 2:45", ok},
 		{"two deleted defaults", `deviation "/m:a" { deviate delete { default a; default b; } }`, "default 2:48", ok},
 
@@ -262,11 +262,25 @@ func TestArgumentSyntax(t *testing.T) {
 		{`rpc r { input %s { leaf a { type string; } } }`, `x`, none},
 		{`leaf a { type string { pattern a { description %s; } } }`, `it's`, only1},
 	}
+	// What the accepted arguments refer to.
+	groupings := map[string]string{
+		`m:g`:       `grouping g;`,
+		`m:xmlg`:    `grouping xmlg;`,
+		`"a m:b"`:   `grouping g { leaf a { type string; } leaf b { type string; } }`,
+		`"a xml"`:   `grouping g { leaf a { type string; } leaf xml { type string; } }`,
+		`"a b/m:c"`: `grouping g { leaf a { type string; } container b { leaf c { type string; } } }`,
+		`a/b`:       `grouping g { container a { container b; } }`,
+		`a`:         `grouping g { container a; }`,
+	}
 	for _, tt := range tests {
 		for _, version := range both {
 			for modeName, mode := range policyModes {
 				t.Run(fmt.Sprintf(tt.statement, tt.argument)+"/"+version+"/"+modeName, func(t *testing.T) {
-					schema, diags := compileText(t, mode, moduleText(version, fmt.Sprintf(tt.statement, tt.argument)))
+					body := fmt.Sprintf(tt.statement, tt.argument)
+					if slices.Contains(tt.accepted, version) {
+						body += " " + groupings[tt.argument]
+					}
+					schema, diags := compileText(t, mode, moduleText(version, body))
 					if slices.Contains(tt.accepted, version) {
 						if schema == nil || len(diags) != 0 {
 							t.Errorf("diagnostics = %+v, want none", diags)
@@ -443,7 +457,7 @@ func TestStatementOrder(t *testing.T) {
 		related int    // column of the related statement
 	}{
 		{"canonical", `leaf a { type string; config true; description "d"; }`, 0, "", 0},
-		{"nodes in any order", `container c { leaf a { type string; } container b; uses g; leaf d { type string; } }`, 0, "", 0},
+		{"nodes in any order", `container c { leaf a { type string; } container b; uses g; leaf d { type string; } } grouping g;`, 0, "", 0},
 		{"definitions in any order", `rpc r; container c; feature f; typedef t { type string; }`, 0, "", 0},
 		{"description before type", `leaf a { description "d"; type string; }`, yang.CodeCanonicalStatementOrder, "2:27", 10},
 		{"include before import", `include s; import o { prefix o; }`, yang.CodeCanonicalStatementOrder, "2:12", 1},

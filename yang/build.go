@@ -12,12 +12,9 @@ import (
 // come before those of its submodules.
 func (c *compiler) build() {
 	for _, d := range c.drafts {
+		c.module = d.Module
 		for _, u := range d.units {
-			u.scanDefinitions()
-		}
-	}
-	for _, d := range c.drafts {
-		for _, u := range d.units {
+			d.lacksNodes = d.lacksNodes || u.file.root.Sub("augment") != nil
 			c.unit = u
 			d.top.schema.nodes = append(d.top.schema.nodes, c.buildNodes(u.file.root, nil)...)
 		}
@@ -34,8 +31,15 @@ func (c *compiler) buildNodes(st *syntax.Statement, parent Node) []Node {
 	}
 	var nodes []Node
 	for _, sub := range st.Subs {
-		if n := c.buildNode(sub, parent); n != nil {
-			nodes = append(nodes, n)
+		switch sub.Keyword {
+		case "uses":
+			nodes = append(nodes, c.expandUses(sub, parent)...)
+		case "action", "notification":
+			c.operations[nodeName{parent, sub.Arg}] = true
+		default:
+			if n := c.buildNode(sub, parent); n != nil {
+				nodes = append(nodes, n)
+			}
 		}
 	}
 	return nodes
@@ -51,7 +55,7 @@ func (c *compiler) buildCases(st *syntax.Statement, choice *Choice) []Node {
 			continue
 		}
 		implicit := &Case{implicit: true, node: node{
-			kind: KindCase, name: sub.Arg, module: c.unit.draft.Module, parent: choice, location: Location(sub.Pos),
+			kind: KindCase, name: sub.Arg, module: c.module, parent: choice, location: Location(sub.Pos), expansion: c.expansion,
 		}}
 		if n := c.buildNode(sub, implicit); n != nil {
 			implicit.schema.nodes = []Node{n}
@@ -67,12 +71,15 @@ func (c *compiler) buildNode(st *syntax.Statement, parent Node) Node {
 	if !ok {
 		return nil
 	}
+	c.depth++
+	defer func() { c.depth-- }()
 	common := node{
 		kind:        kind,
 		name:        st.Arg,
-		module:      c.unit.draft.Module,
+		module:      c.module,
 		parent:      parent,
 		location:    Location(st.Pos),
+		expansion:   c.expansion,
 		status:      statuses[argument(st, "status")],
 		description: argument(st, "description"),
 		reference:   argument(st, "reference"),
@@ -92,7 +99,7 @@ func (c *compiler) buildNode(st *syntax.Statement, parent Node) Node {
 	case KindLeaf:
 		built = &Leaf{
 			node:         common,
-			typ:          c.buildType(st.Sub("type"), c.scope),
+			typ:          c.buildLeafType(st),
 			units:        argument(st, "units"),
 			hasUnits:     st.Sub("units") != nil,
 			defaultValue: argument(st, "default"),
@@ -103,7 +110,7 @@ func (c *compiler) buildNode(st *syntax.Statement, parent Node) Node {
 		n := &LeafList{
 			node:            common,
 			entries:         c.buildEntries(st),
-			typ:             c.buildType(st.Sub("type"), c.scope),
+			typ:             c.buildLeafType(st),
 			units:           argument(st, "units"),
 			hasUnits:        st.Sub("units") != nil,
 			inheritsDefault: c.unit.file.version != syntax.Version1,
@@ -127,7 +134,7 @@ func (c *compiler) buildNode(st *syntax.Statement, parent Node) Node {
 	case KindAnyXML:
 		built = &AnyXML{node: common, mandatory: mandatory}
 	}
-	c.origins[built] = origin{st, c.unit}
+	c.origins[built] = origin{st, c.unit, c.expansion}
 	return built
 }
 
@@ -157,15 +164,33 @@ func argument(st *syntax.Statement, keyword string) string {
 	return ""
 }
 
+// buildLeafType returns the type of a leaf or leaf-list statement. All nodes
+// that a statement in a grouping defines share it.
+func (c *compiler) buildLeafType(st *syntax.Statement) *Type {
+	typ, known := c.types[st]
+	if !known {
+		typ = c.buildType(st.Sub("type"), c.scope)
+		c.types[st] = typ
+	}
+	return typ
+}
+
 func (c *compiler) buildEntries(st *syntax.Statement) entries {
 	e := entries{orderedByUser: argument(st, "ordered-by") == "user"}
 	if limit := st.Sub("min-elements"); limit != nil {
 		e.min = c.parseLimit(limit)
 	}
-	if limit := st.Sub("max-elements"); limit != nil && limit.Arg != "unbounded" {
-		e.max, e.bounded = c.parseLimit(limit), true
+	if limit := st.Sub("max-elements"); limit != nil {
+		e.max, e.bounded = c.parseMaximum(limit)
 	}
 	return e
+}
+
+func (c *compiler) parseMaximum(st *syntax.Statement) (n uint64, bounded bool) {
+	if st.Arg == "unbounded" {
+		return 0, false
+	}
+	return c.parseLimit(st), true
 }
 
 func (c *compiler) parseLimit(st *syntax.Statement) uint64 {
@@ -185,20 +210,4 @@ func (c *compiler) resolve(u *unit, st *syntax.Statement, name string) (d *draft
 		c.rejectArgument(st, fmt.Sprintf("the prefix of %q is not declared in this file", name))
 	}
 	return d, local, d != nil
-}
-
-// scanDefinitions records what the statements of u refer to outside the nodes
-// that are built.
-func (u *unit) scanDefinitions() {
-	var scan func(*syntax.Statement)
-	scan = func(st *syntax.Statement) {
-		for _, sub := range st.Subs {
-			switch sub.Keyword {
-			case "uses", "augment":
-				u.draft.lacksNodes = true
-			}
-			scan(sub)
-		}
-	}
-	scan(u.file.root)
 }

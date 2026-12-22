@@ -47,6 +47,7 @@ type Node interface {
 	Status() Status        // as declared by the node itself, not its ancestors
 	Config() bool          // false for state data
 	Location() Location
+	Provenance() Provenance
 }
 
 // BranchNode is a Node that can have children. The Schema View has every
@@ -76,6 +77,8 @@ type node struct {
 	module   *Module
 	parent   Node
 	location Location
+
+	expansion *expansion // nil for a node written outside groupings
 
 	description string
 	reference   string

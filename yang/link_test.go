@@ -170,7 +170,7 @@ func TestPrefixesInListReferences(t *testing.T) {
 		{"own prefix", "m:a", "m:c/m:b", "", nil},
 		{"imported prefix", "x:a", "c/x:b", "", []string{"m.yang unknown_child_name key 3:14", "m.yang unknown_child_name unique 3:28"}},
 		{"undeclared prefix", "n:a", "c/n:b", "", []string{"m.yang syntax_error key 3:14", "m.yang syntax_error unique 3:28"}},
-		{"undeclared prefix beside uses", "n:a", "a", "uses g;", []string{"m.yang syntax_error key 3:14"}},
+		{"undeclared prefix beside uses", "n:a", "a", "uses g;", []string{"m.yang unknown_grouping uses 3:102", "m.yang syntax_error key 3:14"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			newSet().

@@ -78,7 +78,9 @@ module every-statement {
     reference "r";
     typedef inner { type t; }
     grouping empty;
-    container c;
+    container used;
+    leaf used-leaf { type t; }
+    leaf-list used-values { type t; }
     action reset;
     notification changed;
   }
@@ -101,7 +103,7 @@ module every-statement {
     description "d";
     reference "r";
     typedef inner { type t; }
-    grouping empty;
+    grouping local;
 
     leaf value {
       when "a";
@@ -163,7 +165,7 @@ module every-statement {
       description "d";
       reference "r";
       typedef entry-type { type t; }
-      grouping empty;
+      grouping in-list;
       leaf name { type es:t; }
       leaf ref {
         type leafref {
@@ -237,20 +239,25 @@ module every-statement {
       status current;
       description "d";
       reference "r";
-      refine c {
+      refine used {
         if-feature f;
         must "b";
         presence "p";
-        default "x";
-        default "y";
         config true;
-        mandatory true;
-        min-elements 1;
-        max-elements 2;
         description "d";
         reference "r";
       }
-      augment "c" {
+      refine used-leaf {
+        default "xyz";
+        mandatory false;
+      }
+      refine used-values {
+        default "x";
+        default "y";
+        min-elements 0;
+        max-elements 2;
+      }
+      augment "used" {
         when "a";
         if-feature f;
         status current;
@@ -265,11 +272,11 @@ module every-statement {
       description "d";
       reference "r";
       typedef action-type { type t; }
-      grouping empty;
+      grouping in-action;
       input {
         must "b";
         typedef input-type { type t; }
-        grouping empty;
+        grouping in-input;
         leaf delay { type uint32; }
       }
       output {
@@ -284,7 +291,7 @@ module every-statement {
       description "d";
       reference "r";
       typedef notification-type { type t; }
-      grouping empty;
+      grouping in-notification;
       leaf what { type string; }
     }
   }

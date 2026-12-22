@@ -23,6 +23,7 @@ const (
 	// Errors under PolicyStrict, warnings under PolicyTolerant.
 	CodeDuplicateImplementedRevision DiagnosticCode = iota + 1 // the newest revision is kept
 	CodeSubmoduleCircularInclude                               // YANG 1.0 only; each submodule is still compiled once
+	CodeUnappliedAugment                                       // an augment whose target does not exist; its nodes are left out
 	CodeOrphanSubmodule                                        // a submodule that its module does not include; it is skipped
 	CodeTypedefInUnincludedSubmodule                           // YANG 1.0 only; the typedef is used
 	CodeDuplicateModuleNamespace                               // all modules are compiled
@@ -46,8 +47,9 @@ const (
 	CodeMissingImport // an imported module or included submodule that the set does not have
 	CodeUnreadableFile
 	CodeUnknownType
+	CodeUnknownGrouping
 	CodeDuplicateChildName
-	CodeUnknownChildName // a key, unique path or default case that names a node that does not exist
+	CodeUnknownChildName // a key, unique path, default case or refine that names a node that does not exist
 )
 
 func (c DiagnosticCode) String() string {
@@ -56,6 +58,8 @@ func (c DiagnosticCode) String() string {
 		return "duplicate_implemented_revision"
 	case CodeSubmoduleCircularInclude:
 		return "submodule_circular_include"
+	case CodeUnappliedAugment:
+		return "unapplied_augment"
 	case CodeOrphanSubmodule:
 		return "orphan_submodule"
 	case CodeTypedefInUnincludedSubmodule:
@@ -90,6 +94,8 @@ func (c DiagnosticCode) String() string {
 		return "unreadable_file"
 	case CodeUnknownType:
 		return "unknown_type"
+	case CodeUnknownGrouping:
+		return "unknown_grouping"
 	case CodeDuplicateChildName:
 		return "duplicate_child_name"
 	case CodeUnknownChildName:
@@ -100,7 +106,7 @@ func (c DiagnosticCode) String() string {
 
 func (c DiagnosticCode) severity(mode PolicyMode) Severity {
 	switch c {
-	case CodeDuplicateImplementedRevision, CodeSubmoduleCircularInclude, CodeOrphanSubmodule,
+	case CodeDuplicateImplementedRevision, CodeSubmoduleCircularInclude, CodeUnappliedAugment, CodeOrphanSubmodule,
 		CodeTypedefInUnincludedSubmodule, CodeDuplicateModuleNamespace, CodeEmptyList, CodeEmptyAugment, CodeEmptyInputOutput,
 		CodeRefineWithoutBlock, CodeMisplacedDeviateSubstatement:
 		if mode == PolicyTolerant {
@@ -133,6 +139,7 @@ type Diagnostic struct {
 	Message   string
 	Location  Location
 	Statement string     // keyword of the statement concerned, if known
+	UsesChain []Location // uses statements that led to a finding inside a grouping, innermost first
 	Related   []Location // other positions that explain the finding
 }
 

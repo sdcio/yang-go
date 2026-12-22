@@ -2,17 +2,20 @@
 // concurrent reads. Problems are returned as diagnostics; nothing is logged.
 package yang
 
-import "github.com/sdcio/yang-go/internal/syntax"
+import (
+	"fmt"
+
+	"github.com/sdcio/yang-go/internal/syntax"
+)
 
 // Compile compiles set into a schema. The schema is nil if any diagnostic has
 // SeverityError; other diagnostics accompany a usable schema.
 //
-// The grammar of every statement is checked and typedefs are resolved, but only
-// the data nodes, choices and cases written directly in a module or its
-// submodules become nodes. Nothing is added by uses, augment, rpc, action or
-// notification, and deviations are not applied. In a module with uses or
-// augment, a key, unique leaf or default case that cannot be found is left out
-// without a diagnostic.
+// The grammar of every statement is checked, typedefs are resolved and groupings
+// are expanded, but only data nodes, choices and cases become nodes. Nothing is
+// added by rpc, action, notification or an augment at the top level of a module,
+// and deviations are not applied. In a module with such an augment, a key, unique
+// leaf or default case that cannot be found is left out without a diagnostic.
 func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c := compiler{
 		set:        set,
@@ -22,13 +25,18 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 		byName:     map[string][]*draft{},
 		broken:     map[string]bool{},
 		plainTypes: map[typeName]*Type{},
-		origins:    map[Node]origin{},
+		types:      map[*syntax.Statement]*Type{},
+		uses:       map[*syntax.Statement]*grouping{},
+		reported:   map[string]bool{},
 	}
+	c.forgetNodes()
 	c.load()
 	c.link()
 	c.resolveTypedefs()
+	c.linkGroupings()
 	c.build()
 	c.finish()
+	c.checkUnusedGroupings()
 	for _, d := range c.diags {
 		if d.Severity == SeverityError {
 			return nil, c.diags
@@ -51,20 +59,68 @@ type compiler struct {
 	plainTypes map[typeName]*Type // shared by all type statements without substatements
 	derivation []typedefStep      // the typedefs in progress, outermost first
 
-	origins map[Node]origin
-	unit    *unit  // whose statements are being compiled
-	scope   *scope // around those statements
+	types     map[*syntax.Statement]*Type     // of the leaves; nil for one with errors
+	groupings []*grouping                     // of all modules, those with a uses before what they use
+	uses      map[*syntax.Statement]*grouping // what a uses statement refers to; nil if that is not usable
+	reported  map[string]bool                 // findings inside groupings; see reportWithin
+
+	nodeRecords
+
+	unit      *unit      // whose statements are being compiled
+	scope     *scope     // around those statements
+	module    *Module    // that the nodes become part of
+	expansion *expansion // that the statements are expanded in, or nil
+	unused    bool       // the nodes are those of an unused grouping, which no augment can reach
+	tooDeep   bool       // a finding about depth is reported
+	depth     int        // of nested nodes and uses statements
 }
 
-// origin is where a written node comes from.
+// nodeRecords holds what is known about nodes only during compilation.
+type nodeRecords struct {
+	origins    map[Node]origin     // of written nodes
+	refined    map[nodeName]origin // properties that a refine replaces, by keyword
+	added      map[Node][]origin   // the must and if-feature statements that refines add
+	incomplete map[Node]bool       // nodes without those of a uses statement that has errors
+	operations map[nodeName]bool   // actions and notifications, which do not become nodes yet
+}
+
+// nodeName is the name of a property or child of a node. The node is nil at the
+// top level.
+type nodeName struct {
+	node Node
+	name string
+}
+
+func (c *compiler) forgetNodes() {
+	c.nodeRecords = nodeRecords{map[Node]origin{}, map[nodeName]origin{}, map[Node][]origin{}, map[Node]bool{}, map[nodeName]bool{}}
+}
+
+// origin is a statement that defines a node or property.
 type origin struct {
 	statement *syntax.Statement
 	unit      *unit
+	expansion *expansion // nil outside groupings
 }
 
-// report adds d with the severity that the policy gives its code.
+// report adds d with the severity that the policy gives its code. A finding
+// inside a grouping is reported for its first use only.
 func (c *compiler) report(d Diagnostic) Severity {
+	return c.reportWithin(d, c.expansion)
+}
+
+// reportWithin is report for a finding whose cause lies within the expansion
+// cause, which is the current one or around it. It is reported again for each
+// other use on the way there, because each of them can be wrong on its own.
+func (c *compiler) reportWithin(d Diagnostic, cause *expansion) Severity {
 	d.Severity = d.Code.severity(c.mode)
+	if c.expansion != nil {
+		d.UsesChain = c.expansion.usesChain()
+		key := fmt.Sprint(d.Code, d.Location, d.Message, d.Related, d.UsesChain[:c.expansion.depth-cause.level()])
+		if c.reported[key] {
+			return d.Severity
+		}
+		c.reported[key] = true
+	}
 	c.diags = append(c.diags, d)
 	return d.Severity
 }
