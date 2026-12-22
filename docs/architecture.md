@@ -46,11 +46,11 @@ Compilation runs over the entire Schema Set in nine ordered passes:
 
 - `load` parses the listed files (pass 1).
 - `link` is pass 2, and parses submodule files when an `include` needs them.
-- `resolveTypedefs` resolves typedef scopes and compiles typedefs, ranges, lengths, enums, bits and union members (part of pass 4).
+- `resolveTypedefs` resolves typedef scopes and compiles typedefs, ranges, lengths, patterns, enums, bits and union members (part of pass 4).
 - `build` turns the data definitions written directly in modules and submodules into nodes, compiling their types.
 - `finish` checks names, inherits `config`, resolves keys, `unique` and default cases, and builds the views and module indexes (part of passes 8 and 9).
 
-Pass 3 (`if-feature`), identities and patterns in pass 4, passes 5 to 7 (`uses`, `augment`, `deviation`) and the remaining post-checks in pass 8 (`leafref`, `when`/`must`, `default`, `require-instance`) are missing.
+Pass 3 (`if-feature`), identities in pass 4, passes 5 to 7 (`uses`, `augment`, `deviation`) and the remaining post-checks in pass 8 (`leafref`, `when`/`must`, `default`, `require-instance`) are missing.
 
 Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node (§4.5). 5517 and 6570 concern XPath evaluation and module revision comparison, which the compiler does not do.
 
@@ -85,6 +85,9 @@ Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node 
 - `when` and `must` parse into an immutable XPath 1.0 AST (`xpath` subpackage) with QNames bound to `(namespace, prefix, local)` and function names validated against XPath 1.0 + YANG 1.1 functions. Location steps are not statically validated; expressions are never evaluated.
 - Unprefixed XPath names inherit the context node's namespace (RFC 7950 §6.4.1 / §7.21.5, errata 4794 and 5807). When the context node is the document root (undefined by RFC), fallback uses the defining/target module plus `Info` diagnostic `XPathUnprefixedAtRoot`.
 - `pattern` statements translate eagerly to RE2 via `internal/xsd2re2`. Each compiled `*Pattern` exposes `Raw`, `RE2`, `Regexp`, `InvertMatch`, `Active`, `ErrorMessage`, `ErrorAppTag`, and `MatchString`.
+- An Effective Type has the patterns of all levels, the builtin type's first. A valid string satisfies every one of them (RFC 7950 §9.4.5).
+- The translation follows XSD 1.0 Second Edition, appendix F: the whole string has to match, `^` and `$` are ordinary characters, and `\d`, `\w` and the categories cover all of Unicode, in the version of the Go toolchain. `\i` and `\c` are the name characters of XML 1.0 Second Edition. The blocks are the 84 in the table of appendix F.1.1. Where its grammar and its text disagree, the text counts: `{` and `}` have to be escaped.
+- RE2 limits a repeat, multiplied by the repeats inside it, to 1000. Higher counts are split into several repeats. A pattern that needs more than 3,355,443 instructions, such as `a{10000000}`, or that nests deeper than RE2 allows cannot be translated.
 
 ### 4.6 Extensions and Ecosystem RFCs
 - Extension definitions are exposed on `*Module`. Extension instances on `Node`, `*Module`, `*Type`, `*Identity`, and `*Feature` are preserved as immutable `*ExtensionInstance` values (resolved `*ExtensionDef`, optional argument, raw parsed substatements, `Location`).
@@ -127,6 +130,7 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 - **`SubmoduleCircularInclude`** applies to YANG 1.0 only. RFC 6020 §5.1 forbids circular chains of imports and includes; RFC 7950 §5.1 forbids only those of imports. A submodule that includes itself is a circle of one. RFC 7950 speaks of including "other" submodules, but has no rule against this, so YANG 1.1 gets no diagnostic for it either.
 - **`OrphanSubmodule`** is a listed submodule whose module is not in the set or does not include it, and a YANG 1.1 submodule, listed or not, that is included only by another submodule: in YANG 1.1 a module includes all its submodules itself (RFC 7950 §5.1). In YANG 1.0 a submodule that another submodule includes is part of the module.
 - **`TypedefInUnincludedSubmodule`** applies to YANG 1.0 only: a module or submodule uses a typedef defined at the top level of a submodule of its module that it does not directly include (RFC 6020 §5.1, §7.1.6). Under `Tolerant`, the typedef is resolved from the module's flat YANG 1.1 submodule scope. A YANG 1.0 submodule referencing a typedef of its parent module is `UnknownType` under both policies (RFC 6020 §7.2.2).
+- **`PatternLenient`** is a `pattern` that is not a valid XSD regular expression or is beyond the limits of RE2, reported once per statement. Under `Tolerant` a leading `^` and a trailing `$` are removed, `\/` becomes `/`, and the result is tried once. If it works, `RE2` and `Regexp` hold it and `Raw` stays as written. If not, the pattern is inactive: `MatchString` accepts every string, also with `invert-match`. A pattern that is valid as written is never changed, so `^a$` matches only the string `^a$` under both policies.
 - **`DuplicateModuleNamespace`** covers every module in the set, import-only ones too. Revisions of one module share a namespace without a diagnostic. A name that two implemented modules define in a shared namespace is still `DuplicateChildName`.
 - **`EmptyList`, `EmptyAugment` and `EmptyInputOutput`:** the ABNF requires at least one data definition, or for an augment also a `case` or, in YANG 1.1, an `action` or `notification`. The substatement tables contradict it with `0..n` for each kind (RFC 6020 §7.8.1, §7.13.2.1, §7.13.3.1, §7.15.1; RFC 7950 §7.8.1, §7.14.2.1, §7.14.3.1, §7.17.1), and libyang, pyang, ConfD, goyang, yangson and OpenDaylight YANG Tools accept an empty list and augment. A `uses` satisfies the grammar even if its grouping is empty. Descriptions, `typedef`, `grouping`, `must`, extension statements and, in a list, actions and notifications do not. `EmptyInputOutput` applies to `rpc` and `action`; an `input` or `output` that is not written at all is valid.
 - **`RefineWithoutBlock`:** RFC 6020 §12 allows `refine x;`, so a YANG 1.0 module gets no diagnostic. Braces with nothing between them are valid in both versions.
