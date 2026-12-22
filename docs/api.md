@@ -112,7 +112,7 @@ const (
 	CodeLeafrefDerefInPath
 	CodeRequireInstanceOnDerivedType
 	CodePatternLenient
-	CodeUnappliedAugment
+	CodeUnappliedAugment // its nodes are left out
 	CodeAugmentMandatoryCrossModule
 	CodeXPathNonStandardFunction
 	CodeXPathFunctionArity
@@ -146,9 +146,10 @@ const (
 	CodeSyntaxError   // unreadable text, or a violation of a statement's rules without its own code, forbidden links included
 	CodeMissingImport // an imported module or included submodule that the set does not have
 	CodeUnknownType
+	CodeUnknownGrouping
 	CodeUnknownIdentity
 	CodeDuplicateChildName
-	CodeUnknownChildName // a key, unique path or default case that names a node that does not exist
+	CodeUnknownChildName // a key, unique path, default case or refine that names a node that does not exist
 	CodeIdentityCycle
 	CodeLeafrefCycle
 	CodeInvalidDefault
@@ -172,7 +173,7 @@ type Diagnostic struct {
 	Location  Location
 	Statement string
 	Path      string
-	UsesChain []Location
+	UsesChain []Location // uses statements that led to a finding inside a grouping, innermost first
 	Related   []Location
 }
 ```
@@ -321,7 +322,7 @@ type Node interface {
 
 // Provenance records how a node entered the tree. Zero fields mean not applicable.
 type Provenance struct {
-	Grouping         string     // name of the grouping the node was expanded from
+	Grouping         string     // innermost grouping that defines the node; not set by an augment inside uses
 	GroupingModule   *Module    // module defining that grouping
 	UsesChain        []Location // uses sites, innermost first
 	AugmentingModule *Module

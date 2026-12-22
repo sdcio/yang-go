@@ -22,7 +22,7 @@ Where the model sets are on this machine (checked 2026-12-22). Treat them all as
 
 ## Known model faults
 
-Faults in the models themselves, found by an earlier throwaway scan of the Juniper, Arista EOS, SR OS and SR Linux files above. yang-go does not report them yet, because it does not compile groupings or RPC content. Once it does, they are errors under both policies.
+Faults in the models themselves, found by an earlier throwaway scan of the Juniper, Arista EOS, SR OS and SR Linux files above. yang-go reports the missing key leaves. It does not report the others yet, because it does not compile RPC content. Once it does, they are errors under both policies.
 
 | Fault | Count | Example | Code |
 |---|---|---|---|
@@ -33,7 +33,7 @@ Faults in the models themselves, found by an earlier throwaway scan of the Junip
 
 - The four examples were confirmed in the source files. The counts were not recounted from the models: they are tallies of the scan's saved output.
 - The scan looked at one file at a time and expanded only groupings defined in that file, so faults that need several files are not included.
-- No module in those three EOS releases uses the groupings with the missing key leaves, so these errors appear only if unused groupings are checked.
+- No module in those three EOS releases uses the groupings with the missing key leaves, so these errors appear only because yang-go also checks unused groupings. It reports all 6.
 
 ### Reported by yang-go
 
