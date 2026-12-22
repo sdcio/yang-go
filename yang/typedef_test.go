@@ -1,6 +1,7 @@
 package yang_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -348,4 +349,81 @@ func TestTypedefOfModuleInSubmodule(t *testing.T) {
 	}
 	set("1.1").mustCompile(t)
 	set("1").checkErrors(t, "s.yang unknown_type type 2:15", "s.yang unknown_type type 2:34")
+}
+
+func TestInheritedUnitsAndDefault(t *testing.T) {
+	schema := newSet().
+		implement("m.yang", module("m", "1.1", `import n { prefix x; }
+typedef mine { type x:base; }
+typedef own { type mine; units minutes; default 7; }
+typedef bare { type int8; }
+typedef either { type union { type x:base; type string; } }
+leaf inherits { type mine; }
+leaf restricted { type mine { range "1..10"; } }
+leaf overrides { type mine; units hours; default 9; }
+leaf empty-units { type mine; units ""; default ""; }
+leaf from-own { type own; }
+leaf nothing { type bare; }
+leaf union { type either; }
+leaf needed { type mine; mandatory true; }
+leaf optional { type mine; mandatory false; }
+leaf-list many { type mine; }
+leaf-list many-own { type mine; units hours; default 1; default 2; }
+leaf-list zero-or-more { type mine; min-elements 0; }
+leaf-list at-least-one { type mine; min-elements 1; }
+leaf-list many-bare { type bare; }`)).
+		importOnly("n.yang", module("n", "1", `typedef base { type int8; units seconds; default 5; }`)).
+		mustCompile(t)
+	for path, want := range map[string]struct{ units, defaults string }{
+		"/m:inherits":     {"seconds", "5"},
+		"/m:restricted":   {"seconds", "5"},
+		"/m:overrides":    {"hours", "9"},
+		"/m:from-own":     {"minutes", "7"},
+		"/m:nothing":      {"", "none"},
+		"/m:union":        {"", "none"},
+		"/m:needed":       {"seconds", "none"},
+		"/m:optional":     {"seconds", "5"},
+		"/m:empty-units":  {"", ""},
+		"/m:many":         {"seconds", "5"},
+		"/m:many-own":     {"hours", "1 2"},
+		"/m:zero-or-more": {"seconds", "5"},
+		"/m:at-least-one": {"seconds", "none"},
+		"/m:many-bare":    {"", "none"},
+	} {
+		var units string
+		var defaults []string
+		switch n := mustFind(t, schema, path).(type) {
+		case *yang.Leaf:
+			units = n.Units()
+			if value, ok := n.Default(); ok {
+				defaults = append(defaults, value)
+			}
+		case *yang.LeafList:
+			units, defaults = n.Units(), slices.Collect(n.Defaults())
+		}
+		got := strings.Join(defaults, " ")
+		if defaults == nil {
+			got = "none"
+		}
+		if units != want.units || got != want.defaults {
+			t.Errorf("%s: units %q and defaults %q, want %q and %q", path, units, got, want.units, want.defaults)
+		}
+	}
+
+	mine := leafType(t, schema, "/m:inherits").Typedef()
+	if value, ok := mine.Default(); value != "5" || !ok || mine.Units() != "seconds" {
+		t.Errorf("typedef mine has default %q, %v and units %q; want those of base", value, ok, mine.Units())
+	}
+}
+
+// In YANG 1.0 the default of a type has no effect in a leaf-list.
+func TestLeafListOfYang10HasNoDefault(t *testing.T) {
+	schema := mustCompile(t, yang.PolicyStrict, moduleText("1", `typedef t { type int8; units seconds; default 5; } leaf-list a { type t; } leaf b { type t; }`))
+	a := mustFindSchema[*yang.LeafList](t, schema, "/m:a")
+	if got := slices.Collect(a.Defaults()); len(got) != 0 || a.Units() != "seconds" {
+		t.Errorf("leaf-list has defaults %q and units %q, want none and seconds", got, a.Units())
+	}
+	if value, ok := mustFindSchema[*yang.Leaf](t, schema, "/m:b").Default(); value != "5" || !ok {
+		t.Errorf("leaf has default %q, %v; want 5", value, ok)
+	}
 }

@@ -67,6 +67,7 @@ type Leaf struct {
 	node
 	typ          *Type
 	units        string
+	hasUnits     bool
 	defaultValue string
 	hasDefault   bool
 	mandatory    bool
@@ -79,9 +80,24 @@ func (l *Leaf) Type() *Type { return l.typ }
 // whatever it declares.
 func (l *Leaf) Mandatory() bool { return l.mandatory }
 
-func (l *Leaf) Default() (value string, ok bool) { return l.defaultValue, l.hasDefault }
+// Default returns the leaf's own default or else, unless the leaf is mandatory,
+// the one of its typedef.
+func (l *Leaf) Default() (value string, ok bool) {
+	if td := l.typ.typedef; !l.hasDefault && !l.mandatory && td != nil {
+		return td.Default()
+	}
+	return l.defaultValue, l.hasDefault
+}
 
-func (l *Leaf) Units() string { return l.units }
+// Units returns the leaf's own units, or else those of its typedef.
+func (l *Leaf) Units() string { return unitsOf(l.units, l.hasUnits, l.typ) }
+
+func unitsOf(own string, hasOwn bool, typ *Type) string {
+	if !hasOwn && typ.typedef != nil {
+		return typ.typedef.units
+	}
+	return own
+}
 
 // IsKey reports whether the leaf is a key of its parent list.
 func (l *Leaf) IsKey() bool { return l.key }
@@ -92,15 +108,26 @@ type LeafList struct {
 	entries
 	typ      *Type
 	units    string
+	hasUnits bool
 	defaults []string
+
+	inheritsDefault bool // false in YANG 1.0
 }
 
 func (ll *LeafList) Type() *Type { return ll.typ }
 
-// Defaults returns the default values in declaration order.
-func (ll *LeafList) Defaults() iter.Seq[string] { return slices.Values(ll.defaults) }
+// Defaults returns the default values in declaration order. If there are none
+// and the leaf-list can be empty, it returns the default of the typedef; not so
+// in YANG 1.0, where a leaf-list has no defaults.
+func (ll *LeafList) Defaults() iter.Seq[string] {
+	if td := ll.typ.typedef; len(ll.defaults) == 0 && ll.min == 0 && ll.inheritsDefault && td != nil && td.hasDefault {
+		return slices.Values([]string{td.defaultValue})
+	}
+	return slices.Values(ll.defaults)
+}
 
-func (ll *LeafList) Units() string { return ll.units }
+// Units returns the leaf-list's own units, or else those of its typedef.
+func (ll *LeafList) Units() string { return unitsOf(ll.units, ll.hasUnits, ll.typ) }
 
 // Choice is a set of alternative cases, of which at most one has data.
 type Choice struct {

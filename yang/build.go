@@ -94,12 +94,20 @@ func (c *compiler) buildNode(st *syntax.Statement, parent Node) Node {
 			node:         common,
 			typ:          c.buildType(st.Sub("type"), c.scope),
 			units:        argument(st, "units"),
+			hasUnits:     st.Sub("units") != nil,
 			defaultValue: argument(st, "default"),
 			hasDefault:   st.Sub("default") != nil,
 			mandatory:    mandatory,
 		}
 	case KindLeafList:
-		n := &LeafList{node: common, entries: c.buildEntries(st), typ: c.buildType(st.Sub("type"), c.scope), units: argument(st, "units")}
+		n := &LeafList{
+			node:            common,
+			entries:         c.buildEntries(st),
+			typ:             c.buildType(st.Sub("type"), c.scope),
+			units:           argument(st, "units"),
+			hasUnits:        st.Sub("units") != nil,
+			inheritsDefault: c.unit.file.version != syntax.Version1,
+		}
 		for _, sub := range st.Subs {
 			if sub.Keyword == "default" {
 				n.defaults = append(n.defaults, sub.Arg)
