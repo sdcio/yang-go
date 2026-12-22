@@ -11,6 +11,7 @@ The repository root holds no Go files. Public packages live under `yang/`, every
 - `internal/syntax` — YANG text to statements with exact positions, under the lexical rules of the version the file declares; nesting is limited to 1000 levels. It can also read only the header of a file, which tells modules from submodules.
 - `internal/grammar` — the statements of YANG 1.0 and 1.1: substatements, cardinality, argument syntax and statement order.
 - `internal/xsd2re2` — internal pure-Go XSD 1.0 to RE2 pattern translator (not exported in v1).
+- `internal/conformance` — tests and benchmarks that compile external model sets, built only with the `conformance` tag.
 
 ---
 
