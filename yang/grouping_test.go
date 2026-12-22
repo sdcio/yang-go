@@ -716,3 +716,45 @@ func TestRefineInsideOperation(t *testing.T) {
 	checkFindings(t, `grouping g { container c { action a { input { leaf b { type string; } } } } notification n { leaf d { type string; } } }
 container u { uses g { refine c/a/input/b { mandatory true; } augment n { leaf e { type string; } } } }`)
 }
+
+// The using module has other definitions with the same names.
+func TestPatternsAndIdentitiesInGrouping(t *testing.T) {
+	for _, version := range bothVersions {
+		schema := newSet().
+			implement("m.yang", module("m", version, `import n { prefix x; }
+identity kind; typedef name { type string { pattern 'm+'; } }
+container a { uses x:g; } container b { uses x:g; }`)).
+			importOnly("n.yang", module("n", version, `identity kind;
+typedef name { type string { pattern 'n+'; } }
+grouping g { leaf id { type identityref { base kind; } } leaf text { type name { pattern '..'; } } }`)).
+			mustCompile(t)
+		for _, parent := range []string{"/m:a", "/m:b"} {
+			bases := slices.Collect(leafType(t, schema, parent+"/id").Effective().IdentityBases())
+			if len(bases) != 1 || bases[0].Name() != "kind" || bases[0].Module().Name() != "n" {
+				t.Errorf("YANG %s: %s/id has the bases %v, want n:kind", version, parent, bases)
+			}
+			if got := raws(leafType(t, schema, parent+"/text").Effective()); !slices.Equal(got, []string{"n+", ".."}) {
+				t.Errorf("YANG %s: %s/text has the patterns %q", version, parent, got)
+			}
+		}
+	}
+}
+
+// A fault in a type inside a grouping is reported once, with the first use.
+func TestTypeFaultsInGrouping(t *testing.T) {
+	newSet().implement("m.yang", module("m", "1.1", `grouping g {
+leaf id { type identityref { base gone; } }
+}
+container a { uses g; }
+container b { uses g; }`)).
+		checkChains(t, "m.yang:3 unknown_identity [m.yang:5] <- ")
+
+	_, diags := newSet().implement("m.yang", module("m", "1.1", `grouping g {
+leaf text { type string { pattern '('; } }
+}
+container a { uses g; }
+container b { uses g; }`)).compile(yang.PolicyTolerant)
+	if len(diags) != 1 || diags[0].Code != yang.CodePatternLenient || diags[0].Severity != yang.SeverityWarning || lines(diags[0].UsesChain) != "m.yang:5" {
+		t.Errorf("findings = %+v, want one pattern_lenient warning with the first use", diags)
+	}
+}
