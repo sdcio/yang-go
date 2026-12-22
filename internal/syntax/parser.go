@@ -19,9 +19,14 @@ const maxDepth = 1000
 // that governs it. The statement is nil if a syntax error makes the rest of the
 // file unreadable; otherwise it is usable despite the findings.
 func Parse(file string, src []byte) (*Statement, Version, []Finding) {
-	p := &parser{scanner: scanner{src: src, file: file, line: 1, column: 1}}
+	p := newParser(file, src)
+	mark := p.skipByteOrderMark()
 	root, err := p.parseFile()
 	findings, readable := p.settle()
+	if mark != nil {
+		mark.Pos.Module = p.module
+		findings = append([]Finding{*mark}, findings...)
+	}
 	switch {
 	case !readable:
 		root = nil
@@ -30,6 +35,10 @@ func Parse(file string, src []byte) (*Statement, Version, []Finding) {
 		findings = append(findings, *err)
 	}
 	return root, p.version, findings
+}
+
+func newParser(file string, src []byte) *parser {
+	return &parser{scanner: scanner{src: src, file: file, line: 1, column: 1}}
 }
 
 func (p *parser) parseFile() (*Statement, *Finding) {
@@ -53,7 +62,8 @@ func (p *parser) parseFile() (*Statement, *Finding) {
 // without reading further. Both are empty if the text does not start with a
 // statement that has an argument.
 func Header(src []byte) (keyword, arg string) {
-	p := &parser{scanner: scanner{src: src, line: 1, column: 1}}
+	p := newParser("", src)
+	p.skipByteOrderMark()
 	if p.skipSeparators() != nil {
 		return "", ""
 	}

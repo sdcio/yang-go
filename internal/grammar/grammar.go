@@ -5,6 +5,7 @@ package grammar
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/sdcio/yang-go/internal/syntax"
 )
@@ -47,16 +48,28 @@ func (c *checker) check(st *syntax.Statement, rules *statement) {
 			c.checkExtension(sub)
 			continue
 		}
-		rule := rules.sub(sub.Keyword)
-		if rule == nil || rule.count(c.version) == never {
+		inGrammar := rules.sub(sub.Keyword).count(c.version)
+		inTable := find(rules.tableSubs, sub.Keyword).count(c.version)
+		if inGrammar == never && inTable == never {
 			c.reject(sub, fmt.Sprintf("statement %q is not allowed in %q in YANG %s", sub.Keyword, st.Keyword, c.version))
 			unknown = true
 			continue
 		}
-		if previous := first[sub.Keyword]; previous == nil {
-			first[sub.Keyword] = sub
-		} else if rule.count(c.version) != many {
+		previous := first[sub.Keyword]
+		switch {
+		case inGrammar.permits(previous):
+		case inTable.permits(previous):
+			var related []*syntax.Statement
+			if previous != nil {
+				related = append(related, previous)
+			}
+			c.report(rules.tableRule, sub.Pos, sub.Keyword, fmt.Sprintf("the grammar of YANG %s does not allow this %q in \"%s %s\"",
+				c.version, sub.Keyword, st.Keyword, st.Arg), related...)
+		default:
 			c.reject(sub, fmt.Sprintf("statement %q occurs more than once in %q", sub.Keyword, st.Keyword), previous)
+		}
+		if previous == nil {
+			first[sub.Keyword] = sub
 		}
 		if subRules := c.rulesFor(sub, st); subRules != nil {
 			c.check(sub, subRules)
@@ -145,6 +158,8 @@ func (c *checker) checkArgument(st *syntax.Statement, arg *argument) {
 		c.reject(st, fmt.Sprintf("statement %q requires an argument", st.Keyword))
 	case arg != nil && !arg.valid(c.version, st.Arg):
 		c.rejectArgument(st, fmt.Sprintf("%q is not a valid %s in YANG %s", st.Arg, arg.name, c.version))
+	case arg == rangeExpression && strings.Contains(st.Arg, "+"):
+		c.report(syntax.RulePlusSign, st.ArgPos, st.Keyword, fmt.Sprintf("the grammar does not allow the plus sign in range %q", st.Arg))
 	}
 }
 

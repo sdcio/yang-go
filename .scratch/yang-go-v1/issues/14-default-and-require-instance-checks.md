@@ -18,15 +18,15 @@
 - [ ] A list that represents configuration and has no `key` is an error; a state data list may have none (RFC 6020 §7.8.2, RFC 7950 §7.8.2)
 - [ ] A key leaf whose `config` differs from that of its list is an error, whether the value is written or inherited (RFC 6020 §7.8.2, RFC 7950 §7.8.2)
 - [ ] A `default` on a leaf or choice with `mandatory true` is an error (RFC 6020 §7.6.4, §7.9.3; RFC 7950 §7.6.4, §7.9.3); a default that a mandatory leaf would only inherit from its typedef is not, and the leaf then has no default (RFC 6020 §7.6.1, RFC 7950 §7.6.1)
+- [ ] In YANG 1.1, a `default` on a leaf-list with `min-elements` of 1 or more is an error (RFC 7950 §7.7.4); a default that such a leaf-list would only inherit from its typedef is not, and the leaf-list then has no default (RFC 7950 §7.7.2)
 - [ ] In YANG 1.1, a `when` or `if-feature` on a key leaf is an error, and so is a `when` on a `uses` that supplies a key leaf (RFC 7950 §7.20.2, §7.21.5); RFC 6020 has no such rule, so YANG 1.0 gets no diagnostic
-- [ ] `min-elements` above `max-elements` is not an error: neither RFC forbids it, although no number of entries satisfies both (RFC 6020 §7.7.3, §7.7.4; RFC 7950 §7.7.5, §7.7.6)
+- [ ] `min-elements` above `max-elements` is a warning under both policies: neither RFC forbids it, although no number of entries satisfies both (RFC 6020 §7.7.3, §7.7.4; RFC 7950 §7.7.5, §7.7.6)
 - [ ] These rules hold for the nodes as they are after `uses`, `refine`, augments and deviations, with a fixture for a grouping that is valid in one place and not in another; rules that depend on `config` are not checked in an unused grouping
 - [ ] In RPC, action and notification content, where `config` is ignored, the two rules on `config` do not apply and the others do (RFC 6020 §7.13.2, §7.13.3, §7.14; RFC 7950 §7.14.2, §7.14.3, §7.15, §7.16)
 
 **To decide:**
 
-- The diagnostic code of each new error, and its severity under `Tolerant`: `SyntaxError`, as for `config true` below `config false`, or codes of their own
-- Whether `min-elements` above `max-elements` gets a `Warning` or `Info`; pyang and libyang reject it
+- The diagnostic code of each new finding, and the severity of each new error under `Tolerant`: `SyntaxError`, as for `config true` below `config false`, or codes of their own
 - Whether a key leaf may have both `default` and `mandatory true`, since both are ignored on a key leaf (RFC 6020 §7.8.2, RFC 7950 §7.8.2)
 
 RPC, action and notification content comes with ticket 12 and deviations with ticket 11. If one of them is done after this ticket, it applies these rules to its nodes.

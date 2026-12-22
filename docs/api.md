@@ -119,18 +119,22 @@ const (
 	CodeSubmoduleCircularInclude // YANG 1.0 only; each submodule is still compiled once
 	CodeOrphanSubmodule          // a submodule that its module does not include; it is skipped
 	CodeTypedefInUnincludedSubmodule
-	CodeYang10UnknownStringEscape
 	CodeDuplicateModuleNamespace // import-only modules count too; all modules are compiled
 	CodeDefaultViolatesRestriction
-	CodeEmptyList          // a list without data nodes
-	CodeEmptyAugment       // an augment that adds no nodes
-	CodeRefineWithoutBlock // YANG 1.1 only: a refine without braces
+	CodeEmptyList                    // a list without data nodes
+	CodeEmptyAugment                 // an augment that adds no nodes
+	CodeEmptyInputOutput             // an input or output without data nodes
+	CodeRefineWithoutBlock           // YANG 1.1 only: a refine without braces
+	CodeMisplacedDeviateSubstatement // a substatement of deviate that its kind of deviation does not take; it has no effect
 
 	// Warning in Tolerant; never emitted in Strict
 	CodeDeviateNotSupportedRetained
 
 	// Always Warning
 	CodeXPathFunctionRequiresYang11
+	CodeYang10UnknownStringEscape // YANG 1.0 only; the backslash stands for itself
+	CodeRangePlusSign             // a range boundary such as +5, which means the same as 5
+	CodeByteOrderMark             // a file that starts with a byte order mark, which is skipped
 
 	// Always Info
 	CodeCanonicalStatementOrder // at most one per source file, with the number of statements concerned

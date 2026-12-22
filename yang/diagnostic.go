@@ -24,11 +24,17 @@ const (
 	CodeDuplicateImplementedRevision DiagnosticCode = iota + 1 // the newest revision is kept
 	CodeSubmoduleCircularInclude                               // YANG 1.0 only; each submodule is still compiled once
 	CodeOrphanSubmodule                                        // a submodule that its module does not include; it is skipped
-	CodeYang10UnknownStringEscape
-	CodeDuplicateModuleNamespace // all modules are compiled
-	CodeEmptyList                // a list without data nodes
-	CodeEmptyAugment             // an augment that adds no nodes
-	CodeRefineWithoutBlock       // YANG 1.1 only: a refine without braces
+	CodeDuplicateModuleNamespace                               // all modules are compiled
+	CodeEmptyList                                              // a list without data nodes
+	CodeEmptyAugment                                           // an augment that adds no nodes
+	CodeEmptyInputOutput                                       // an input or output without data nodes
+	CodeRefineWithoutBlock                                     // YANG 1.1 only: a refine without braces
+	CodeMisplacedDeviateSubstatement                           // a substatement of deviate that its kind of deviation does not take; it has no effect
+
+	// Always warnings.
+	CodeYang10UnknownStringEscape // YANG 1.0 only; the backslash stands for itself
+	CodeRangePlusSign             // a range boundary such as +5, which means the same as 5
+	CodeByteOrderMark             // a file that starts with a byte order mark, which is skipped
 
 	// Always informational.
 	CodeCanonicalStatementOrder
@@ -61,8 +67,16 @@ func (c DiagnosticCode) String() string {
 		return "empty_list"
 	case CodeEmptyAugment:
 		return "empty_augment"
+	case CodeEmptyInputOutput:
+		return "empty_input_output"
 	case CodeRefineWithoutBlock:
 		return "refine_without_block"
+	case CodeMisplacedDeviateSubstatement:
+		return "misplaced_deviate_substatement"
+	case CodeRangePlusSign:
+		return "range_plus_sign"
+	case CodeByteOrderMark:
+		return "byte_order_mark"
 	case CodeCanonicalStatementOrder:
 		return "canonical_statement_order"
 	case CodeRevisionStatementOrder:
@@ -83,11 +97,14 @@ func (c DiagnosticCode) String() string {
 
 func (c DiagnosticCode) severity(mode PolicyMode) Severity {
 	switch c {
-	case CodeDuplicateImplementedRevision, CodeSubmoduleCircularInclude, CodeOrphanSubmodule, CodeYang10UnknownStringEscape,
-		CodeDuplicateModuleNamespace, CodeEmptyList, CodeEmptyAugment, CodeRefineWithoutBlock:
+	case CodeDuplicateImplementedRevision, CodeSubmoduleCircularInclude, CodeOrphanSubmodule,
+		CodeDuplicateModuleNamespace, CodeEmptyList, CodeEmptyAugment, CodeEmptyInputOutput,
+		CodeRefineWithoutBlock, CodeMisplacedDeviateSubstatement:
 		if mode == PolicyTolerant {
 			return SeverityWarning
 		}
+	case CodeYang10UnknownStringEscape, CodeRangePlusSign, CodeByteOrderMark:
+		return SeverityWarning
 	case CodeCanonicalStatementOrder, CodeRevisionStatementOrder:
 		return SeverityInfo
 	}
@@ -127,13 +144,17 @@ func diagnosticAt(code DiagnosticCode, loc Location, statement, message string) 
 }
 
 var ruleCodes = map[syntax.Rule]DiagnosticCode{
-	syntax.RuleGrammar:        CodeSyntaxError,
-	syntax.RuleEscape:         CodeYang10UnknownStringEscape,
-	syntax.RuleCanonicalOrder: CodeCanonicalStatementOrder,
-	syntax.RuleRevisionOrder:  CodeRevisionStatementOrder,
-	syntax.RuleEmptyList:      CodeEmptyList,
-	syntax.RuleEmptyAugment:   CodeEmptyAugment,
-	syntax.RuleRefineBlock:    CodeRefineWithoutBlock,
+	syntax.RuleGrammar:          CodeSyntaxError,
+	syntax.RuleEscape:           CodeYang10UnknownStringEscape,
+	syntax.RuleCanonicalOrder:   CodeCanonicalStatementOrder,
+	syntax.RuleRevisionOrder:    CodeRevisionStatementOrder,
+	syntax.RuleEmptyList:        CodeEmptyList,
+	syntax.RuleEmptyAugment:     CodeEmptyAugment,
+	syntax.RuleEmptyInputOutput: CodeEmptyInputOutput,
+	syntax.RuleRefineBlock:      CodeRefineWithoutBlock,
+	syntax.RuleDeviate:          CodeMisplacedDeviateSubstatement,
+	syntax.RulePlusSign:         CodeRangePlusSign,
+	syntax.RuleByteOrderMark:    CodeByteOrderMark,
 }
 
 func findingDiagnostic(f syntax.Finding) Diagnostic {

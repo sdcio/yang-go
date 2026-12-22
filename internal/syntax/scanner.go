@@ -44,6 +44,19 @@ func (s *scanner) deferIllegal(size int, message string) {
 	}
 }
 
+const byteOrderMark = "\uFEFF"
+
+// skipByteOrderMark skips a byte order mark at the start of the file and
+// returns a finding for it, or nil if there is none. The mark takes no column.
+func (s *scanner) skipByteOrderMark() *Finding {
+	if !s.at(byteOrderMark) {
+		return nil
+	}
+	mark := s.span(len(byteOrderMark))
+	s.pos = mark.ByteEnd
+	return &Finding{Rule: RuleByteOrderMark, Pos: mark, Message: "the file starts with a byte order mark"}
+}
+
 func (s *scanner) checkEncoding() *Finding {
 	if utf8.Valid(s.src) {
 		return nil

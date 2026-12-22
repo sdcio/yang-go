@@ -1,6 +1,7 @@
 package yang_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -165,25 +166,16 @@ func TestVersionStatementAfterItsEffect(t *testing.T) {
 
 func TestYang10UnknownStringEscape(t *testing.T) {
 	text := header + " description \"a\\q\\. b\\\\ c\\n\";\n container c;\n}\n"
-	for name, want := range map[string]struct {
-		severity yang.Severity
-		schema   bool
-	}{
-		"Strict":   {yang.SeverityError, false},
-		"Tolerant": {yang.SeverityWarning, true},
-	} {
+	for name, mode := range policyModes {
 		t.Run(name, func(t *testing.T) {
-			schema, diags := compileText(t, policyModes[name], text)
-			if (schema != nil) != want.schema {
-				t.Errorf("schema = %v, want one: %v", schema, want.schema)
-			}
-			if len(diags) != 2 {
-				t.Fatalf("diagnostics = %+v, want one per unknown escape", diags)
+			schema, diags := compileText(t, mode, text)
+			if schema == nil || len(diags) != 2 {
+				t.Fatalf("Compile() = %v, %+v; want a schema and one diagnostic per unknown escape", schema, diags)
 			}
 			for i, column := range []int{16, 18} {
 				d := diags[i]
-				if d.Code != yang.CodeYang10UnknownStringEscape || d.Severity != want.severity || d.Statement != "description" {
-					t.Errorf("diagnostic = %+v, want CodeYang10UnknownStringEscape with severity %v", d, want.severity)
+				if d.Code != yang.CodeYang10UnknownStringEscape || d.Severity != yang.SeverityWarning || d.Statement != "description" {
+					t.Errorf("diagnostic = %+v, want CodeYang10UnknownStringEscape as a warning", d)
 				}
 				if loc := d.Location; loc.Line != 4 || loc.Column != column || loc.ByteEnd-loc.ByteStart != 2 {
 					t.Errorf("location = %+v, want two bytes at 4:%d", loc, column)
@@ -194,12 +186,14 @@ func TestYang10UnknownStringEscape(t *testing.T) {
 }
 
 func TestUnknownEscapeKeepsBackslash(t *testing.T) {
-	schema, _ := compileText(t, yang.PolicyTolerant, header+" container c { description \"a\\.b\\ \n c\"; }\n}\n")
-	if schema == nil {
-		t.Fatal("Compile() returned no schema")
-	}
-	if got, want := mustFind(t, schema, "/m:c").Description(), "a\\.b\\\nc"; got != want {
-		t.Errorf("Description() = %q, want %q", got, want)
+	for name, mode := range policyModes {
+		schema, diags := compileText(t, mode, header+" container c { description \"a\\.b\\ \n c\"; }\n}\n")
+		if schema == nil {
+			t.Fatalf("%s: Compile() returned no schema: %+v", name, diags)
+		}
+		if got, want := mustFind(t, schema, "/m:c").Description(), "a\\.b\\\nc"; got != want {
+			t.Errorf("%s: Description() = %q, want %q", name, got, want)
+		}
 	}
 }
 
@@ -207,5 +201,108 @@ func TestQuotesInUnquotedYang10String(t *testing.T) {
 	schema := mustCompile(t, yang.PolicyStrict, header+" container c { description it's\"; }\n}\n")
 	if got, want := mustFind(t, schema, "/m:c").Description(), `it's"`; got != want {
 		t.Errorf("Description() = %q, want %q", got, want)
+	}
+}
+
+const byteOrderMark = "\uFEFF"
+
+func TestByteOrderMark(t *testing.T) {
+	for _, version := range bothVersions {
+		for modeName, mode := range policyModes {
+			t.Run(version+"/"+modeName, func(t *testing.T) {
+				schema, diags := compileText(t, mode, byteOrderMark+moduleText(version, `container c { leaf a { type string; } }`))
+				if schema == nil || len(diags) != 1 {
+					t.Fatalf("Compile() = %v, %+v; want a schema and one diagnostic", schema, diags)
+				}
+				if d := diags[0]; d.Code != yang.CodeByteOrderMark || d.Severity != yang.SeverityWarning {
+					t.Errorf("diagnostic = %+v, want CodeByteOrderMark as a warning", d)
+				}
+				want := yang.Location{File: "test.yang", Module: "m", Line: 1, Column: 1, ByteStart: 0, ByteEnd: 3}
+				if got := diags[0].Location; got != want {
+					t.Errorf("location = %+v, want %+v", got, want)
+				}
+				if got := schema.Module("m").Name(); got != "m" {
+					t.Errorf("the module is %q", got)
+				}
+				mustFind(t, schema, "/m:c/a")
+			})
+		}
+	}
+}
+
+// The mark takes three bytes and no column.
+func TestPositionsAfterByteOrderMark(t *testing.T) {
+	for name, tt := range map[string]struct {
+		text  string
+		want  string
+		token string
+	}{
+		"first line":    {`module m { namespace "urn:m"; prefix m; container é; }`, "syntax_error container 1:51", "é"},
+		"later line":    {header + " leaf a { type strin; }\n}\n", "unknown_type type 4:16", "strin"},
+		"first token":   {`; module m { }`, "syntax_error  1:1", ";"},
+		"end of file":   {``, "syntax_error  1:1", ""},
+		"invalid UTF-8": {"module m\xff { }", "syntax_error  1:9", "\xff"},
+		"second mark":   {byteOrderMark + `module m { }`, "syntax_error  1:1", byteOrderMark + "module"},
+	} {
+		for modeName, mode := range policyModes {
+			t.Run(name+"/"+modeName, func(t *testing.T) {
+				text := byteOrderMark + tt.text
+				schema, diags := compileText(t, mode, text)
+				if schema != nil || len(diags) != 2 || finding(diags[0]) != "byte_order_mark  1:1" || finding(diags[1]) != tt.want {
+					t.Fatalf("Compile() = %v, %+v; want one for the mark and %s", schema, diags, tt.want)
+				}
+				if loc := diags[1].Location; text[loc.ByteStart:loc.ByteEnd] != tt.token {
+					t.Errorf("byte span covers %q, want %q", text[loc.ByteStart:loc.ByteEnd], tt.token)
+				}
+			})
+		}
+	}
+}
+
+func TestByteOrderMarkDoesNotIndent(t *testing.T) {
+	text := `module m { namespace "urn:m"; prefix m; container c { description "a` + "\n" + strings.Repeat(" ", 68) + `b"; } }`
+	for _, prefix := range []string{"", byteOrderMark} {
+		schema, diags := compileText(t, yang.PolicyStrict, prefix+text)
+		if schema == nil {
+			t.Fatalf("diagnostics = %+v, want a schema", diags)
+		}
+		if got, want := mustFind(t, schema, "/m:c").Description(), "a\n b"; got != want {
+			t.Errorf("Description() = %q, want %q", got, want)
+		}
+	}
+}
+
+// Elsewhere the mark is an ordinary character.
+func TestByteOrderMarkInsideFile(t *testing.T) {
+	for _, version := range bothVersions {
+		for _, mode := range policyModes {
+			schema := mustCompile(t, mode, moduleText(version, `container c { description "`+byteOrderMark+`a"; }`))
+			if got := mustFind(t, schema, "/m:c").Description(); got != byteOrderMark+"a" {
+				t.Errorf("Description() = %q, want the mark kept", got)
+			}
+			schema, diags := compileText(t, mode, moduleText(version, byteOrderMark+`container c;`))
+			if schema != nil || len(diags) != 1 || finding(diags[0]) != "syntax_error module 2:1" {
+				t.Errorf("before a keyword: diagnostics = %+v, want one SyntaxError at 2:1", diags)
+			}
+		}
+	}
+}
+
+func TestByteOrderMarkInSubmodule(t *testing.T) {
+	for _, path := range []string{"s.yang", "other-name.yang"} {
+		set := newSet().
+			implement("m.yang", module("m", "1.1", `include s;`)).
+			unlisted(path, byteOrderMark+submodule("s", "1.1", `leaf a { type string; }`))
+		discovered, err := yang.DiscoverSchemaSet(set.files, yang.ConformanceImplemented)
+		if err != nil || !slices.Equal(discovered.Modules, set.inputs) {
+			t.Errorf("%s: DiscoverSchemaSet() = %v, %v; want only m.yang", path, discovered.Modules, err)
+		}
+		for modeName, mode := range policyModes {
+			schema, diags := set.compile(mode)
+			if schema == nil || len(diags) != 1 || located(diags[0]) != path+" byte_order_mark  1:1" || diags[0].Location.Module != "m" {
+				t.Fatalf("%s/%s: diagnostics = %+v, want one for the mark", path, modeName, diags)
+			}
+			mustFind(t, schema, "/m:a")
+		}
 	}
 }

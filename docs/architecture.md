@@ -15,6 +15,8 @@ Compilation takes an explicit **Schema Set** backed by `fs.FS` (with a directory
 - Each module entry in the Schema Set is tagged either **Implemented Module** or **Import-Only Module** (aligned with RFC 8525).
 - **One implemented revision per module:** several implemented revisions of one module are `DuplicateImplementedRevision` in both YANG versions (RFC 7950 §5.6.5, RFC 8525 §4): an `Error` in `Strict`, a `Warning` in `Tolerant`. The newest revision stays implemented. The others become import-only, so an import by revision still finds them.
 - **Import without `revision-date`:** resolves to the newest revision in the Schema Set, even if an older one is the implemented one (RFC 7950 §5.6.5). If the same revision is present twice, the implemented module is used.
+- **Several imports of one module in a YANG 1.0 file:** RFC 6020 §7.1.5 allows one revision per file. If one of the imports gives a revision, those without `revision-date` use it too, in any order; two different explicit revisions are a `SyntaxError`. YANG 1.1 allows several revisions (RFC 7950 §7.1.5), so there each import is resolved alone.
+- **Imports of a module and its submodules** are independent in both versions, and may use different revisions. The rule in RFC 6020 §7.1.5 is about the imports of one "importing module or submodule", and neither RFC asks a module and its submodules to agree; RFC 7950 §5.1 asks that only for includes.
 - **Import with `revision-date`:** needs a module whose newest `revision` statement has that date (RFC 6020 §7.1.5.1). An import never adds a module that is not listed.
 - **One YANG version per module:** a module and every submodule it includes share a single `yang-version` (RFC 7950 §7.1.2, §12). A Schema Set may mix 1.0 and 1.1 modules subject to RFC 7950 §12 cross-version import/include rules.
 - **Deviation modules:** must be tagged implemented (RFC 8525 §4).
@@ -113,22 +115,27 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 | `SubmoduleCircularInclude` | RFC 6020 §5.1 | YANG 1.0 only: break cycle; process each submodule once |
 | `OrphanSubmodule` | RFC 7950 §5.1, §7.2.2 | Skip submodule |
 | `TypedefInUnincludedSubmodule` | RFC 7950 §5.1 | Resolve from flat YANG 1.1 submodule scope |
-| `Yang10UnknownStringEscape` | RFC 6020 §6.1.3 | YANG 1.0 only: literal backslash |
 | `DuplicateModuleNamespace` | Unique namespace per module | Compile all modules; flag incoherent set |
 | `DefaultViolatesRestriction` | RFC 7950 §7.3.4, §7.6.4, §7.7.4 | Keep the default as written |
 | `EmptyList` | `list-stmt` in RFC 6020 §12; RFC 7950 §14 | Keep the list without data nodes |
 | `EmptyAugment` | `augment-stmt` and `uses-augment-stmt` in RFC 6020 §12; RFC 7950 §14 | Accept the augment; it has no effect |
+| `EmptyInputOutput` | `input-stmt` and `output-stmt` in RFC 6020 §12; RFC 7950 §14 | Accept the `input` or `output`; it has no children |
 | `RefineWithoutBlock` | `refine-stmt` in RFC 7950 §14 | YANG 1.1 only: accept `refine x;` as a refine that changes nothing |
+| `MisplacedDeviateSubstatement` | `deviate-*-stmt` in RFC 6020 §12, RFC 7950 §14; RFC 6020 §7.18.3.2, RFC 7950 §7.20.3.2 | Keep the substatement in the source statements; it has no effect on the target |
 
 - **`SubmoduleCircularInclude`** applies to YANG 1.0 only. RFC 6020 §5.1 forbids circular chains of imports and includes; RFC 7950 §5.1 forbids only those of imports. A submodule that includes itself is a circle of one. RFC 7950 speaks of including "other" submodules, but has no rule against this, so YANG 1.1 gets no diagnostic for it either.
 - **`OrphanSubmodule`** is a listed submodule whose module is not in the set or does not include it, and a YANG 1.1 submodule, listed or not, that is included only by another submodule: in YANG 1.1 a module includes all its submodules itself (RFC 7950 §5.1). In YANG 1.0 a submodule that another submodule includes is part of the module.
 - **`TypedefInUnincludedSubmodule`** is not reported yet: a YANG 1.0 submodule can use a typedef of another submodule of its module without including it, and gets no diagnostic.
 - **`DuplicateModuleNamespace`** covers every module in the set, import-only ones too. Revisions of one module share a namespace without a diagnostic. A name that two implemented modules define in a shared namespace is still `DuplicateChildName`.
-- **`EmptyList` and `EmptyAugment`:** the ABNF requires at least one data definition, or for an augment also a `case` or, in YANG 1.1, an `action` or `notification`. The substatement tables contradict it with `0..n` for each kind (RFC 6020 §7.8.1, §7.15.1; RFC 7950 §7.8.1, §7.17.1), and libyang, pyang, ConfD, goyang, yangson and OpenDaylight YANG Tools accept both. A `uses` satisfies the grammar even if its grouping is empty. Descriptions, extension statements and, in a list, actions and notifications do not. The ABNF has the same rule for `input` and `output`, whose violation stays a `SyntaxError`.
+- **`EmptyList`, `EmptyAugment` and `EmptyInputOutput`:** the ABNF requires at least one data definition, or for an augment also a `case` or, in YANG 1.1, an `action` or `notification`. The substatement tables contradict it with `0..n` for each kind (RFC 6020 §7.8.1, §7.13.2.1, §7.13.3.1, §7.15.1; RFC 7950 §7.8.1, §7.14.2.1, §7.14.3.1, §7.17.1), and libyang, pyang, ConfD, goyang, yangson and OpenDaylight YANG Tools accept an empty list and augment. A `uses` satisfies the grammar even if its grouping is empty. Descriptions, `typedef`, `grouping`, `must`, extension statements and, in a list, actions and notifications do not. `EmptyInputOutput` applies to `rpc` and `action`; an `input` or `output` that is not written at all is valid.
 - **`RefineWithoutBlock`:** RFC 6020 §12 allows `refine x;`, so a YANG 1.0 module gets no diagnostic. Braces with nothing between them are valid in both versions.
+- **`MisplacedDeviateSubstatement`:** both RFCs have one substatement table for all kinds of deviation, but an ABNF rule for each kind that permits less: `type` only in `replace`; `config`, `mandatory`, `min-elements` and `max-elements` only in `add` and `replace`; `must` and `unique` only in `add` and `delete`; nothing in `not-supported`; and in YANG 1.1 one `default` in `replace`, where the table has `0..n`. Each substatement beyond the ABNF is reported and ignored, so of several defaults in `replace` the first counts; the permitted substatements beside it still apply. What the table does not permit either, such as a second `type`, is a `SyntaxError`.
 
 - **`Tolerant` only, `Warning`:** `DeviateNotSupportedRetained` (RFC 7950 §7.20.3) keeps nodes annotated `DeviatedNotSupported`. `Strict` removes them and emits no diagnostic, because `deviate not-supported` is valid YANG.
-- **Always `Warning`:** `XPathFunctionRequiresYang11`.
+- **Always `Warning`:** `XPathFunctionRequiresYang11`, `Yang10UnknownStringEscape`, `RangePlusSign`, `ByteOrderMark`.
+- **`Yang10UnknownStringEscape`** is a backslash in a double-quoted string that starts no known sequence. In YANG 1.0 its meaning is undefined (RFC 6020 §6.1.3, erratum 4911); the backslash is kept as written. In YANG 1.1 it is a `SyntaxError` (RFC 7950 §6.1.3).
+- **`RangePlusSign`** is a `range` with a boundary such as `+5`, reported once per `range`. The ABNF of `range-boundary` has no plus sign, but a boundary must match the type (§9.2.4 in both RFCs), and integers and decimal64 values may start with one (§9.2.1, §9.3.1). The boundary means the same as without the sign. `length` has no such text: its values are non-negative integers (§9.4.4), so a sign there is a `SyntaxError`.
+- **`ByteOrderMark`** is U+FEFF at the very start of a file. YANG files are UTF-8 (§6 in both RFCs), where the mark has no function and the ABNF has no place for it (RFC 3629 §6). It is skipped; it counts in byte offsets but not as a column. Anywhere else it is an ordinary character.
 - **Always `Info`:** `CanonicalStatementOrder`, `RevisionStatementOrder`, `KeyLeafHasDefault`, `XPathUnprefixedAtRoot`.
 - **`CanonicalStatementOrder`** (RFC 7950 §14) is reported at most once per module or submodule file, at the first statement that is out of order. The message gives the number of such statements in the file: those that follow, under the same parent, a statement that the canonical order puts after them. Module sections in the wrong order are a `SyntaxError` instead.
 - **Always `Error`:** unreadable module files, `SyntaxError`, `MissingImport`, unknown type/identity, `DuplicateChildName`, `UnknownChildName`, `InvalidDefault`, identity/leafref cycles, and any failure whose structure would have to be guessed.
@@ -138,7 +145,7 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
   - an `include` between YANG versions, and an `import` by revision of a YANG 1.1 module from YANG 1.0 (RFC 7950 §12);
   - a prefix that is not declared in the file, or is declared twice (RFC 7950 §7.1.4);
   - a module that imports itself, directly, through its submodules or through other modules (RFC 7950 §5.1);
-  - imports of several revisions of one module in one YANG 1.0 file (RFC 6020 §7.1.5);
+  - imports of several explicit revisions of one module in one YANG 1.0 file (RFC 6020 §7.1.5);
   - includes of several revisions of one submodule within a module (RFC 6020 §7.1.6; RFC 7950 §5.1, §7.1.6).
 
 ## 6. Performance Budgets and Memory Layout

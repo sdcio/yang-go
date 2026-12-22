@@ -81,13 +81,17 @@ func ParseVersion(arg string) (Version, bool) {
 type Rule uint8
 
 const (
-	RuleGrammar        Rule = iota // YANG syntax or grammar
-	RuleEscape                     // backslash sequences YANG 1.0 leaves undefined
-	RuleCanonicalOrder             // recommended order of substatements
-	RuleRevisionOrder              // newest revision first
-	RuleEmptyList                  // a list has data nodes
-	RuleEmptyAugment               // an augment adds nodes
-	RuleRefineBlock                // braces around the content of a refine
+	RuleGrammar          Rule = iota // YANG syntax or grammar
+	RuleEscape                       // backslash sequences YANG 1.0 leaves undefined
+	RuleCanonicalOrder               // recommended order of substatements
+	RuleRevisionOrder                // newest revision first
+	RuleEmptyList                    // a list has data nodes
+	RuleEmptyAugment                 // an augment adds nodes
+	RuleEmptyInputOutput             // an operation's input or output has data nodes
+	RuleRefineBlock                  // braces around the content of a refine
+	RuleDeviate                      // substatements that a kind of deviation takes
+	RulePlusSign                     // no plus sign in a range
+	RuleByteOrderMark                // no byte order mark
 )
 
 // Finding is a violation of a syntax or grammar rule.

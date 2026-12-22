@@ -12,6 +12,12 @@ const (
 	many
 )
 
+// permits reports whether a substatement may occur after previous, the first one
+// with the same keyword, or nil.
+func (c cardinality) permits(previous *syntax.Statement) bool {
+	return c == many || c != never && previous == nil
+}
+
 // substatement is one permitted substatement of a statement.
 type substatement struct {
 	keyword string
@@ -19,7 +25,13 @@ type substatement struct {
 	counts  [2]cardinality
 }
 
-func (s *substatement) count(v syntax.Version) cardinality { return s.counts[v] }
+// count returns never if s is nil.
+func (s *substatement) count(v syntax.Version) cardinality {
+	if s == nil {
+		return never
+	}
+	return s.counts[v]
+}
 
 // statement describes the argument and substatements of one YANG statement.
 type statement struct {
@@ -30,12 +42,19 @@ type statement struct {
 	oneOf []string
 	// emptyRule is the rule broken by a statement without any of oneOf.
 	emptyRule syntax.Rule
+
+	// tableSubs is the substatement table of the RFC where it permits more than
+	// the grammar in subs. What only the table permits breaks tableRule.
+	tableSubs []substatement
+	tableRule syntax.Rule
 }
 
-func (s *statement) sub(keyword string) *substatement {
-	for i := range s.subs {
-		if s.subs[i].keyword == keyword {
-			return &s.subs[i]
+func (s *statement) sub(keyword string) *substatement { return find(s.subs, keyword) }
+
+func find(subs []substatement, keyword string) *substatement {
+	for i := range subs {
+		if subs[i].keyword == keyword {
+			return &subs[i]
 		}
 	}
 	return nil
@@ -138,7 +157,7 @@ func operation() *statement {
 func operationData() *statement {
 	return &statement{
 		subs:  order(in11(multi("must")), definitions(), dataDefinitions()),
-		oneOf: dataKeywords,
+		oneOf: dataKeywords, emptyRule: syntax.RuleEmptyInputOutput,
 	}
 }
 
@@ -315,17 +334,25 @@ var statements = map[string]*statement{
 
 // deviations holds the rules of the deviate statement by its argument.
 var deviations = map[string]*statement{
-	"not-supported": text,
-	"add": {argument: anyString, subs: order(
+	"not-supported": deviate(nil),
+	"add": deviate(order(
 		opt("units"), multi("must", "unique"), in10(optional, multi("default")),
 		opt("config", "mandatory", "min-elements", "max-elements"),
-	)},
-	"delete": {argument: anyString, subs: order(
+	)),
+	"delete": deviate(order(
 		opt("units"), multi("must", "unique"), in10(optional, multi("default")),
-	)},
-	"replace": {argument: anyString, subs: opt(
+	)),
+	"replace": deviate(opt(
 		"type", "units", "default", "config", "mandatory", "min-elements", "max-elements",
-	)},
+	)),
+}
+
+// deviate adds the substatement table that all kinds of deviation share.
+func deviate(subs []substatement) *statement {
+	return &statement{argument: anyString, subs: subs, tableRule: syntax.RuleDeviate, tableSubs: order(
+		opt("config", "mandatory", "max-elements", "min-elements", "type", "units"),
+		multi("must", "unique"), in10(optional, multi("default")),
+	)}
 }
 
 // typeFamilies groups the substatements of type. One type statement uses

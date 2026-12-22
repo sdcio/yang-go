@@ -423,8 +423,15 @@ func (d *draft) publishPrefixes() {
 
 // linkImport returns the module that the import statement st in u refers to:
 // the given revision, or else the newest one. It returns nil if there is none.
+//
+// A YANG 1.0 file imports only one revision of a module. If any of its imports
+// of the module gives a revision, it holds for those that give none.
 func (c *compiler) linkImport(st *syntax.Statement, u *unit) *draft {
 	revision := argument(st, "revision-date")
+	explicit := revision != ""
+	if !explicit && u.file.version == syntax.Version1 {
+		revision = importedRevision(u.file.root, st.Arg)
+	}
 	var target *draft
 	for _, d := range c.byName[st.Arg] {
 		if (revision == "" || d.revision == revision) && (target == nil || d.preferredTo(target)) {
@@ -432,11 +439,13 @@ func (c *compiler) linkImport(st *syntax.Statement, u *unit) *draft {
 		}
 	}
 	if target == nil {
-		c.rejectMissingModule(st, revision)
+		if explicit || revision == "" {
+			c.rejectMissingModule(st, revision)
+		}
 		return nil
 	}
 
-	if revision != "" && u.file.version == syntax.Version1 && target.units[0].file.version == syntax.Version11 {
+	if explicit && u.file.version == syntax.Version1 && target.units[0].file.version == syntax.Version11 {
 		c.rejectLink(CodeSyntaxError, st, fmt.Sprintf("a YANG 1 %s cannot import the YANG 1.1 module %q by revision",
 			u.file.root.Keyword, st.Arg), target.statement())
 	}
@@ -444,15 +453,28 @@ func (c *compiler) linkImport(st *syntax.Statement, u *unit) *draft {
 		c.rejectLink(CodeSyntaxError, st, fmt.Sprintf("module %q cannot import itself", target.name))
 		return target
 	}
-	for _, other := range u.imports {
-		if u.file.version == syntax.Version1 && other.target != target && other.target.name == target.name {
-			c.rejectLink(CodeSyntaxError, st, fmt.Sprintf("a YANG 1 %s cannot import several revisions of module %q",
-				u.file.root.Keyword, st.Arg), other.statement)
-			break
+	if explicit && u.file.version == syntax.Version1 {
+		for _, other := range u.imports {
+			if other.target != target && other.target.name == target.name && other.statement.Sub("revision-date") != nil {
+				c.rejectLink(CodeSyntaxError, st, fmt.Sprintf("a YANG 1 %s cannot import several revisions of module %q",
+					u.file.root.Keyword, st.Arg), other.statement)
+				break
+			}
 		}
 	}
 	u.imports = append(u.imports, link[*draft]{st, target})
 	return target
+}
+
+// importedRevision returns the first revision that an import of module in root
+// gives, or an empty string.
+func importedRevision(root *syntax.Statement, module string) string {
+	for _, st := range root.Subs {
+		if st.Keyword == "import" && st.Arg == module && st.Sub("revision-date") != nil {
+			return argument(st, "revision-date")
+		}
+	}
+	return ""
 }
 
 func (c *compiler) rejectMissingModule(st *syntax.Statement, revision string) {

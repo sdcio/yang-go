@@ -88,23 +88,17 @@ func TestSubstatementRules(t *testing.T) {
 		{"substatement of a simple statement", `container c { config true { description "d"; } }`, "description 2:29", "description 2:29"},
 		{"two types", `leaf a { type string; type string; }`, "type 2:23", "type 2:23"},
 		{"two keys", `list l { key a; key a; leaf a { type string; } }`, "key 2:17", "key 2:17"},
-		{"two replaced defaults", `deviation "/m:a" { deviate replace { default a; default b; } }`, "default 2:49", "default 2:49"},
-		{"type in deviate add", `deviation "/m:a" { deviate add { type string; } }`, "type 2:34", "type 2:34"},
-		{"config in deviate delete", `deviation "/m:a" { deviate delete { config true; } }`, "config 2:37", "config 2:37"},
-		{"must in deviate replace", `deviation "/m:a" { deviate replace { must "a"; } }`, "must 2:38", "must 2:38"},
-		{"units in deviate not-supported", `deviation "/m:a" { deviate not-supported { units "a"; } }`, "units 2:44", "units 2:44"},
+		{"description in deviate", `deviation "/m:a" { deviate add { description "d"; } }`, "description 2:34", "description 2:34"},
+		{"presence in deviate not-supported", `deviation "/m:a" { deviate not-supported { presence "a"; } }`, "presence 2:44", "presence 2:44"},
+		{"two units in deviate add", `deviation "/m:a" { deviate add { units "a"; units "b"; } }`, "units 2:45", "units 2:45"},
 		{"not-supported with another deviate", `deviation "/m:a" { deviate add; deviate not-supported; }`, "deviate 2:33", "deviate 2:33"},
 		{"deviation without deviate", `deviation "/m:a" { description "d"; }`, "deviation 2:1", "deviation 2:1"},
 		{"only an unknown node", `list l { leef a; }`, "leef 2:10", "leef 2:10"},
 		{"import without prefix", `import o;`, "import 2:1", "import 2:1"},
 		{"typedef without type", `typedef t;`, "typedef 2:1", "typedef 2:1"},
 		{"leaf-list without type", `leaf-list a { units "a"; }`, "leaf-list 2:1", "leaf-list 2:1"},
-		{"input without nodes", `rpc r { input { } }`, "input 2:9", "input 2:9"},
-		{"output without nodes", `rpc r { output; }`, "output 2:9", "output 2:9"},
-		{"input with only a definition", `rpc r { input { typedef t { type string; } } }`, "input 2:9", "input 2:9"},
-		{"output with only an extension", `rpc r { output { m:x; } }`, "output 2:9", "output 2:9"},
-		{"action input without nodes", `container c { action a { input { } } }`, "action 2:15", "input 2:26"},
-		{"action output without nodes", `container c { action a { output { } } }`, "action 2:15", "output 2:26"},
+		{"input with an unknown node", `rpc r { input { leef a; } }`, "leef 2:17", "leef 2:17"},
+		{"two inputs", `rpc r { input { uses g; } input { uses g; } }`, "input 2:27", "input 2:27"},
 		{"mixed type restrictions", `leaf a { type string { length 1; range 1; } }`, "range 2:34", "range 2:34"},
 		{"pattern with enum", `leaf a { type string { enum a; pattern a; } }`, "pattern 2:32", "pattern 2:32"},
 		{"import after a definition", `container c; import o { prefix o; }`, "import 2:14", "import 2:14"},
@@ -199,6 +193,35 @@ func TestArgumentSyntax(t *testing.T) {
 		{`leaf a { if-feature %s; type string; }`, `"f)"`, none},
 		{`leaf a { if-feature %s; type string; }`, `"(f)or(g)"`, none},
 		{`leaf a { if-feature %s; type string; }`, `"not(f)"`, none},
+		{`leaf a { if-feature %s; type string; }`, `"not or a"`, []string{v11}},
+		{`leaf a { if-feature %s; type string; }`, `"( not )"`, []string{v11}},
+		{`leaf a { if-feature %s; type string; }`, `"not and not"`, []string{v11}},
+		{`leaf a { if-feature %s; type string; }`, `"not not"`, []string{v11}},
+		{`leaf a { if-feature %s; type string; }`, `"not not not"`, []string{v11}},
+		{`leaf a { if-feature %s; type string; }`, `"not and and b"`, []string{v11}},
+		{`leaf a { if-feature %s; type string; }`, `"not or or b"`, []string{v11}},
+		{`leaf a { if-feature %s; type string; }`, `"or or or"`, []string{v11}},
+		{`leaf a { if-feature %s; type string; }`, `"and and and"`, []string{v11}},
+		{`leaf a { if-feature %s; type string; }`, `"not (not)"`, []string{v11}},
+		{`leaf a { if-feature %s; type string; }`, `"not m:not"`, []string{v11}},
+		{`leaf a { if-feature %s; type string; }`, `"(or) and not (and)"`, []string{v11}},
+		{`leaf a { if-feature %s; type string; }`, `"a or not or b"`, []string{v11}},
+		{`leaf a { if-feature %s; type string; }`, `"not or"`, []string{v11}},
+		{`leaf a { if-feature %s; type string; }`, `"or a"`, none},
+		{`leaf a { if-feature %s; type string; }`, `"a or or"`, []string{v11}},
+		{`leaf a { if-feature %s; type string; }`, `"not a b"`, none},
+		{`leaf a { if-feature %s; type string; }`, `"not not and"`, []string{v11}},
+		{`leaf a { if-feature %s; type string; }`, `"(not"`, none},
+		{`leaf a { if-feature %s; type string; }`, `"not (a) b"`, none},
+		{`leaf a { if-feature %s; type string; }`, `"(a)or b"`, none},
+		{`leaf a { if-feature %s; type string; }`, `"a or(b)"`, none},
+		{`leaf a { if-feature %s; type string; }`, `"( )"`, none},
+		{`leaf a { if-feature %s; type string; }`, `"a or"`, none},
+		{`leaf a { if-feature %s; type string; }`, "\"a\r\n or\tb\"", []string{v11}},
+		{`leaf a { if-feature %s; type string; }`, "\"a or\rb\"", none},
+		{`leaf a { if-feature %s; type string; }`, `not`, both},
+		{`leaf a { if-feature %s; type string; }`, `and`, both},
+		{`leaf a { if-feature %s; type string; }`, `or`, both},
 		{`leaf a { if-feature %s; type string; }`, `""`, none},
 
 		{`leaf a { type decimal64 { fraction-digits %s; } }`, `18`, both},
@@ -207,9 +230,14 @@ func TestArgumentSyntax(t *testing.T) {
 		{`leaf a { type int8 { range %s; } }`, `"-1.50..2.0"`, both},
 		{`leaf a { type int8 { range %s; } }`, `"1...2"`, none},
 		{`leaf a { type int8 { range %s; } }`, `"1..2|"`, none},
-		{`leaf a { type int8 { range %s; } }`, `"+1"`, none},
+		{`leaf a { type int8 { range %s; } }`, `"+ 1"`, none},
+		{`leaf a { type int8 { range %s; } }`, `"++1"`, none},
+		{`leaf a { type int8 { range %s; } }`, `"+-1"`, none},
+		{`leaf a { type int8 { range %s; } }`, `"+01"`, none},
+		{`leaf a { type int8 { range %s; } }`, `"+max"`, none},
 		{`leaf a { type string { length %s; } }`, `"0..255 | max"`, both},
 		{`leaf a { type string { length %s; } }`, `"-1..5"`, none},
+		{`leaf a { type string { length %s; } }`, `"+1"`, none},
 		{`leaf a { type string { length %s; } }`, `"1.5"`, none},
 		{`leaf a { type enumeration { enum %s; } }`, `"a b"`, both},
 		{`leaf a { type enumeration { enum %s; } }`, `""`, none},
@@ -217,6 +245,7 @@ func TestArgumentSyntax(t *testing.T) {
 		{`leaf a { type enumeration { enum %s; } }`, "\"a\u00a0\"", none},
 		{`leaf a { type enumeration { enum a { value %s; } } }`, `-5`, both},
 		{`leaf a { type enumeration { enum a { value %s; } } }`, `0x5`, none},
+		{`leaf a { type enumeration { enum a { value %s; } } }`, `+5`, none},
 		{`leaf a { type bits { bit a { position %s; } } }`, `-5`, none},
 
 		{`leaf a { type leafref { path %s; } }`, `"/m:a/b"`, both},
@@ -235,28 +264,28 @@ func TestArgumentSyntax(t *testing.T) {
 	}
 	for _, tt := range tests {
 		for _, version := range both {
-			t.Run(fmt.Sprintf(tt.statement, tt.argument)+"/"+version, func(t *testing.T) {
-				schema, diags := compileText(t, yang.PolicyStrict, moduleText(version, fmt.Sprintf(tt.statement, tt.argument)))
-				for _, accepted := range tt.accepted {
-					if accepted == version {
-						if len(diags) != 0 {
+			for modeName, mode := range policyModes {
+				t.Run(fmt.Sprintf(tt.statement, tt.argument)+"/"+version+"/"+modeName, func(t *testing.T) {
+					schema, diags := compileText(t, mode, moduleText(version, fmt.Sprintf(tt.statement, tt.argument)))
+					if slices.Contains(tt.accepted, version) {
+						if schema == nil || len(diags) != 0 {
 							t.Errorf("diagnostics = %+v, want none", diags)
 						}
 						return
 					}
-				}
-				if schema != nil || len(diags) != 1 {
-					t.Fatalf("Compile() = %v, %+v; want one error", schema, diags)
-				}
-				want := strings.Index(tt.statement, "%s") + 1
-				d := diags[0]
-				if version == v11 && len(tt.accepted) == 1 {
-					want = d.Location.Column // a lexical error inside the argument
-				}
-				if d.Code != yang.CodeSyntaxError || d.Location.Line != 2 || d.Location.Column != want {
-					t.Errorf("got %s, want a SyntaxError at the argument, 2:%d", finding(d), want)
-				}
-			})
+					if schema != nil || len(diags) != 1 {
+						t.Fatalf("Compile() = %v, %+v; want one error", schema, diags)
+					}
+					want := strings.Index(tt.statement, "%s") + 1
+					d := diags[0]
+					if version == v11 && len(tt.accepted) == 1 {
+						want = d.Location.Column // a lexical error inside the argument
+					}
+					if d.Code != yang.CodeSyntaxError || d.Location.Line != 2 || d.Location.Column != want {
+						t.Errorf("got %s, want a SyntaxError at the argument, 2:%d", finding(d), want)
+					}
+				})
+			}
 		}
 	}
 }
@@ -343,7 +372,6 @@ func TestExtensionStatements(t *testing.T) {
 		{"in input", `rpc r { input { x:e; leaf a { type string; } } }`, "", ""},
 		{"between header parts", `x:e; import o { prefix o; } x:e; revision 2020-01-01; x:e;`, "", ""},
 		{"repeated", `leaf a { x:e; type string; x:e; }`, "", ""},
-		{"does not count as a node", `rpc r { input { x:e; } }`, "input 2:9", "input 2:9"},
 		{"containing nodes", `x:e { container c { leaf a { type string; } } augment "/a" { leaf b { type string; } } augment a { case c; } }`, "", ""},
 		{"containing a module", `x:e { module n { yang-version 1.1; namespace "urn:n"; prefix n; } }`, "", ""},
 		{"containing deviate", `x:e { deviate add { units "a"; } }`, "", ""},

@@ -25,7 +25,7 @@ const (
 	descendantID = nameRef + `(?:` + absoluteID + `)?`
 
 	natural = `(?:0|[1-9][0-9]*)`
-	bound   = `(?:min|max|-?` + natural + `(?:\.[0-9]+)?)`
+	bound   = `(?:min|max|[+-]?` + natural + `(?:\.[0-9]+)?)`
 	size    = `(?:min|max|` + natural + `)`
 
 	keyPath      = `current` + blank + `\(` + blank + `\)` + blank + `/` + blank + `(?:\.\.` + blank + `/` + blank + `)+(?:` + nameRef + blank + `/` + blank + `)*` + nameRef
@@ -124,43 +124,51 @@ func isLeafrefPath(v syntax.Version, s string) bool {
 
 // isFeatureExpression accepts one feature name in YANG 1.0 and a boolean
 // expression over feature names in YANG 1.1.
+//
+// The operators are also valid feature names, so a word can have two meanings.
+// Both are followed until the rest of the expression rules one out.
 func isFeatureExpression(v syntax.Version, s string) bool {
 	if v == syntax.Version1 {
 		return identifierRef.valid(v, s)
 	}
-	open := 0
-	operand := true // an operand comes next, not an operator
-	for i := 0; i < len(s); {
-		switch c := s[i]; {
-		case isSpace(c):
-			i++
-		case c == '(' && operand:
-			open++
-			i++
-		case c == ')' && !operand && open > 0:
-			open--
-			i++
-		default:
-			end := i
-			for end < len(s) && !isSpace(s[end]) && s[end] != '(' && s[end] != ')' {
-				end++
-			}
-			word := s[i:end]
-			spaceBefore := i > 0 && isSpace(s[i-1])
-			spaceAfter := end < len(s) && isSpace(s[end])
-			switch {
-			case operand && word == "not" && spaceAfter:
-			case operand && identifierRef.valid(v, word):
-				operand = false
-			case !operand && (word == "and" || word == "or") && spaceBefore && spaceAfter:
-				operand = true
-			default:
-				return false
-			}
-			i = end
-		}
+	if s == "" || isSpace(s[0]) || isSpace(s[len(s)-1]) {
+		return false
 	}
-	return !operand && open == 0 && !isSpace(s[0]) && !isSpace(s[len(s)-1])
+	open := 0
+	operand, operator := true, false // what can come next
+	spaceBefore := false
+	for len(s) > 0 {
+		token := featureToken.FindString(s)
+		if token == "" {
+			return false
+		}
+		s = s[len(token):]
+		if isSpace(token[0]) {
+			spaceBefore = true
+			continue
+		}
+		switch token {
+		case "(":
+			open++
+			operator = false
+		case ")":
+			open--
+			operand, operator = false, operator && open >= 0
+		default:
+			spaceAfter := s != "" && isSpace(s[0])
+			not := operand && token == "not" && spaceAfter
+			infix := operator && (token == "and" || token == "or") && spaceBefore && spaceAfter
+			operand, operator = not || infix, operand && identifierRef.valid(v, token)
+		}
+		if !operand && !operator {
+			return false
+		}
+		spaceBefore = false
+	}
+	return operator && open == 0
 }
+
+// featureToken matches whitespace, a parenthesis or a word.
+var featureToken = regexp.MustCompile(`^(?:(?:[ \t\n]|\r\n)+|[()]|[^ \t\r\n()]+)`)
 
 func isSpace(c byte) bool { return strings.IndexByte(" \t\r\n", c) >= 0 }

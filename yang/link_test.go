@@ -373,16 +373,85 @@ func TestImportRules(t *testing.T) {
 			implement("c.yang", module("c", "1", `import a { prefix a; }`)),
 			[]string{"c.yang syntax_error import 2:8"}},
 		{"several revisions in YANG 1.0", newSet().
-			implement("m.yang", module("m", "1", `import n { prefix x; revision-date 2020-01-01; } import n { prefix y; }`)).
+			implement("m.yang", module("m", "1", `import n { prefix x; revision-date 2020-01-01; } import n { prefix y; revision-date 2021-01-01; }`)).
 			importOnly("n1.yang", revised("2020-01-01", "1")).
 			importOnly("n2.yang", revised("2021-01-01", "1")),
 			[]string{"m.yang syntax_error import 2:57"}},
+		{"several revisions beside an import without one in YANG 1.0", newSet().
+			implement("m.yang", module("m", "1", `import n { prefix z; } import n { prefix x; revision-date 2020-01-01; } import n { prefix y; revision-date 2021-01-01; }`)).
+			importOnly("n1.yang", revised("2020-01-01", "1")).
+			importOnly("n2.yang", revised("2021-01-01", "1")),
+			[]string{"m.yang syntax_error import 2:80"}},
+		{"absent revision beside an import without one in YANG 1.0", newSet().
+			implement("m.yang", module("m", "1", `import n { prefix x; } import n { prefix y; revision-date 2020-01-01; } leaf a { type x:t; }`)).
+			importOnly("n.yang", revised("2021-01-01", "1")),
+			[]string{"m.yang missing_import import 2:31"}},
 		{"one revision twice in YANG 1.0", newSet().
 			implement("m.yang", module("m", "1", `import n { prefix x; revision-date 2021-01-01; } import n { prefix y; }`)).
 			importOnly("n.yang", revised("2021-01-01", "1")),
 			nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) { tt.set.checkErrors(t, tt.want...) })
+	}
+}
+
+func TestSeveralImportedRevisionsShowTheOtherRevision(t *testing.T) {
+	_, diags := newSet().
+		implement("m.yang", module("m", "1", "import n { prefix z; }\nimport n { prefix x; revision-date 2020-01-01; }\nimport n { prefix y; revision-date 2021-01-01; }")).
+		importOnly("n1.yang", revised("2020-01-01", "1")).
+		importOnly("n2.yang", revised("2021-01-01", "1")).
+		compile(yang.PolicyStrict)
+	if len(diags) != 1 || located(diags[0]) != "m.yang syntax_error import 4:8" || len(diags[0].Related) != 1 || diags[0].Related[0].Line != 3 {
+		t.Errorf("diagnostics = %+v, want one on line 4 related to the import on line 3", diags)
+	}
+}
+
+// In YANG 1.0 an import without a revision takes the one that another import in
+// the same file gives. YANG 1.1 allows several revisions, so it takes the newest.
+func TestImportWithoutRevisionBesideOneWith(t *testing.T) {
+	const pinned, open = `import n { prefix x; revision-date 2020-01-01; } `, `import n { prefix y; } `
+	for _, imports := range []string{pinned + open, open + pinned} {
+		for version, want := range map[string]string{"1": "2020-01-01", "1.1": "2022-01-01"} {
+			t.Run(imports+version, func(t *testing.T) {
+				set := newSet().
+					importOnly("n1.yang", revised("2022-01-01", "1")).
+					importOnly("n2.yang", revised("2020-01-01", "1")).
+					implement("m.yang", module("m", version, imports+fmt.Sprintf("leaf a { type x:t2020; } leaf b { type y:t%.4s; }", want)))
+				for modeName, mode := range policyModes {
+					schema, diags := set.compile(mode)
+					if schema == nil || len(diags) != 0 {
+						t.Fatalf("%s: diagnostics = %+v, want none", modeName, diags)
+					}
+					m := schema.Module("m")
+					if x, y := m.ResolvePrefix("x").Revision(), m.ResolvePrefix("y").Revision(); x != "2020-01-01" || y != want {
+						t.Errorf("%s: x and y are revisions %s and %s, want 2020-01-01 and %s", modeName, x, y, want)
+					}
+				}
+			})
+		}
+	}
+}
+
+// The imports of a module and of each of its submodules are independent.
+func TestImportRevisionsPerFile(t *testing.T) {
+	for _, tt := range []struct{ name, module, submodule string }{
+		{"different revisions", `import n { prefix x; revision-date 2020-01-01; } include s; leaf a { type x:t2020; }`,
+			`import n { prefix x; revision-date 2021-01-01; } leaf b { type x:t2021; }`},
+		{"revision only in the module", `import n { prefix x; revision-date 2020-01-01; } include s; leaf a { type x:t2020; }`,
+			`import n { prefix x; } leaf b { type x:t2021; }`},
+		{"revision only in the submodule", `import n { prefix x; } include s; leaf a { type x:t2021; }`,
+			`import n { prefix x; revision-date 2020-01-01; } leaf b { type x:t2020; }`},
+	} {
+		for _, version := range bothVersions {
+			t.Run(tt.name+"/"+version, func(t *testing.T) {
+				newSet().
+					implement("m.yang", module("m", version, tt.module)).
+					unlisted("s.yang", submodule("s", version, tt.submodule)).
+					importOnly("n1.yang", revised("2020-01-01", "1")).
+					importOnly("n2.yang", revised("2021-01-01", "1")).
+					mustCompile(t)
+			})
+		}
 	}
 }
 

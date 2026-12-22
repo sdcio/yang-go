@@ -15,3 +15,4 @@
 - [ ] A deviation in one expansion of a grouping does not affect another
 - [ ] A deviation module tagged import-only is reported
 - [ ] Nodes list the deviations applied to them
+- [ ] A substatement reported as `MisplacedDeviateSubstatement` has no effect on the target; the others in the same `deviate` still apply
