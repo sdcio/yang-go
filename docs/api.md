@@ -1,0 +1,644 @@
+# yang-go Public Go API Specification
+
+Requires Go 1.23+ (`iter.Seq`). All compiled types are deeply immutable and safe for unlimited concurrent reads with zero locking once `Compile` returns.
+
+## Package Layout
+
+- `yang` — root package: input schema set, compiler, `CompilePolicy`, diagnostics, `*Schema`, `*Module`, `Node` hierarchy, `*Type`, `*Identity`, `*Feature`, `*View`, `LeafrefPath`, `*Pattern`, `*ExtensionDef`/`*ExtensionInstance`.
+- `yang/xpath` — immutable, namespace-bound XPath 1.0 AST for `when` and `must` expressions.
+- `internal/xsd2re2` — internal pure-Go XSD 1.0 to RE2 pattern translator (not exported in v1).
+
+---
+
+## 1. Input Model & Compiler (`package yang`)
+
+```go
+package yang
+
+import (
+	"io/fs"
+	"iter"
+	"regexp"
+
+	"github.com/sdcio/yang-go/xpath"
+)
+
+type Conformance uint8
+
+const (
+	ConformanceImplemented Conformance = iota
+	ConformanceImportOnly
+)
+
+type ModuleInput struct {
+	Path        string      // path within FS
+	Conformance Conformance // Implemented or ImportOnly
+}
+
+type SchemaSet struct {
+	FS      fs.FS
+	Modules []ModuleInput
+}
+
+// DiscoverSchemaSet scans fsys for .yang files and builds a SchemaSet
+// tagging non-submodule files with the given default conformance.
+func DiscoverSchemaSet(fsys fs.FS, defaultConformance Conformance) (SchemaSet, error)
+
+type PolicyMode uint8
+
+const (
+	PolicyStrict PolicyMode = iota // library default
+	PolicyTolerant                 // vendor-quirk preset
+)
+
+type RuleAction uint8
+
+const (
+	RuleDefault RuleAction = iota
+	RuleForceError
+	RuleForceWarning
+	RuleForceInfo
+)
+
+type CompilePolicy struct {
+	Mode      PolicyMode
+	Overrides map[DiagnosticCode]RuleAction
+}
+
+type CompileOptions struct {
+	Policy    CompilePolicy
+	RetainAST bool // default false; when false, Statement AST is dropped at freeze
+}
+
+// Compile compiles the SchemaSet into an immutable *Schema.
+// Returns (nil, diags) if any Error-severity diagnostic remains after policy.
+// The library never logs; callers inspect or log diags.
+func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic)
+```
+
+---
+
+## 2. Diagnostics
+
+```go
+type Severity uint8
+
+const (
+	SeverityInfo Severity = iota
+	SeverityWarning
+	SeverityError
+)
+
+type DiagnosticCode uint16
+
+func (c DiagnosticCode) String() string // stable snake_case serialization
+
+const (
+	// Tolerant preset codes (Error in Strict, Warning in Tolerant)
+	CodeDuplicateImplementedRevision DiagnosticCode = iota + 1
+	CodeUnresolvedLeafref
+	CodeLeafrefDerefInPath
+	CodeRequireInstanceOnDerivedType
+	CodePatternLenient
+	CodeUnappliedAugment
+	CodeAugmentMandatoryCrossModule
+	CodeXPathNonStandardFunction
+	CodeXPathFunctionArity
+	CodeSubmoduleCircularInclude
+	CodeOrphanSubmodule
+	CodeTypedefInUnincludedSubmodule
+	CodeYang10UnknownStringEscape
+	CodeDuplicateModuleNamespace
+	CodeDefaultViolatesRestriction
+
+	// Warning in Tolerant; never emitted in Strict
+	CodeDeviateNotSupportedRetained
+
+	// Always Warning
+	CodeXPathFunctionRequiresYang11
+
+	// Always Info
+	CodeCanonicalStatementOrder
+	CodeRevisionStatementOrder
+	CodeKeyLeafHasDefault
+	CodeXPathUnprefixedAtRoot
+
+	// Always Error (representative core codes)
+	CodeSyntaxError
+	CodeMissingImport
+	CodeUnknownType
+	CodeUnknownIdentity
+	CodeDuplicateChildName
+	CodeIdentityCycle
+	CodeLeafrefCycle
+	CodeInvalidDefault
+	CodeInvalidRequireInstance
+)
+
+type Location struct {
+	File      string
+	Module    string
+	Line      int // 1-based
+	Column    int // 1-based Unicode code points
+	ByteStart int // -1 if unavailable
+	ByteEnd   int // -1 if unavailable
+}
+
+type Diagnostic struct {
+	Severity  Severity
+	Code      DiagnosticCode
+	Message   string
+	Location  Location
+	Statement string
+	Path      string
+	UsesChain []Location
+	Related   []Location
+}
+```
+
+---
+
+## 3. Root `*Schema`, `*Module`, and `*View`
+
+```go
+type Schema struct { /* unexported immutable fields */ }
+
+func (s *Schema) Modules() iter.Seq[*Module]
+func (s *Schema) Module(name string) *Module
+func (s *Schema) ModuleByNamespace(ns string) *Module
+
+// Top-level lookup across implemented modules.
+func (s *Schema) DataChildren() iter.Seq[Node]
+func (s *Schema) DataChild(namespace, local string) Node
+func (s *Schema) DataChildrenByName(local string) []Node
+func (s *Schema) SchemaChildren() iter.Seq[Node]
+func (s *Schema) SchemaChild(namespace, local string) Node
+func (s *Schema) SchemaChildrenByName(local string) []Node
+
+// RFC 7951 module-qualified path lookup (/mod:a/b/other:c).
+// Returns *AmbiguousPathError if an unprefixed root segment matches >1 module.
+func (s *Schema) FindDataPath(path string) (Node, error)
+func (s *Schema) FindSchemaPath(path string) (Node, error)
+
+// Feature projection over the unfiltered schema.
+func (s *Schema) View(enabled FeatureSet) *View
+
+type AmbiguousPathError struct {
+	Path       string
+	Segment    string
+	Candidates []Node
+}
+
+func (e *AmbiguousPathError) Error() string
+
+type FeatureSet interface {
+	Enabled(moduleName, featureName string) bool
+}
+
+type View struct { /* *Schema + evaluated condition bitset */ }
+
+func (v *View) Schema() *Schema
+func (v *View) IsEnabled(n Node) bool
+func (v *View) IsEnumEnabled(e *EnumValue) bool
+func (v *View) IsBitEnabled(b *BitValue) bool
+func (v *View) IsIdentityEnabled(id *Identity) bool
+
+// A nil parent means the top level of the schema.
+func (v *View) DataChildren(parent BranchNode) iter.Seq[Node]
+func (v *View) DataChild(parent BranchNode, namespace, local string) Node
+func (v *View) DataChildrenByName(parent BranchNode, local string) []Node
+func (v *View) FindDataPath(path string) (Node, error)
+
+type Module struct { /* unexported immutable fields */ }
+
+func (m *Module) Name() string
+func (m *Module) Namespace() string
+func (m *Module) Prefix() string
+func (m *Module) YangVersion() string // "1" or "1.1"
+func (m *Module) Revision() string
+func (m *Module) Conformance() Conformance
+func (m *Module) ResolvePrefix(prefix string) *Module
+func (m *Module) DataChildren() iter.Seq[Node]
+func (m *Module) SchemaChildren() iter.Seq[Node]
+func (m *Module) RPCs() iter.Seq[*RPC]
+func (m *Module) Notifications() iter.Seq[*Notification]
+func (m *Module) Typedefs() iter.Seq[*Typedef]
+func (m *Module) Identities() iter.Seq[*Identity]
+func (m *Module) Features() iter.Seq[*Feature]
+func (m *Module) ExtensionDefs() iter.Seq[*ExtensionDef]
+func (m *Module) Extensions() iter.Seq[*ExtensionInstance]
+```
+
+---
+
+## 4. Sealed `Node` Hierarchy
+
+```go
+type NodeKind uint8
+
+const (
+	KindContainer NodeKind = iota + 1
+	KindList
+	KindLeaf
+	KindLeafList
+	KindChoice
+	KindCase
+	KindAnyData
+	KindAnyXML
+	KindRPC
+	KindAction
+	KindInput
+	KindOutput
+	KindNotification
+)
+
+type Status uint8
+
+const (
+	StatusCurrent Status = iota
+	StatusDeprecated
+	StatusObsolete
+)
+
+// Node is a sealed interface implemented only by the concrete node types below.
+type Node interface {
+	sealedNode()
+	Kind() NodeKind
+	Name() string
+	Namespace() string
+	Module() *Module
+	Parent() Node // schema parent; nil at top level
+	DataParent() Node
+	QualifiedName() string // RFC 7951 "<module>:<local>"
+	DataPath() string      // canonical RFC 7951 minimal-prefix data path
+	SchemaPath() string    // canonical RFC 7951 minimal-prefix schema path
+	Description() string
+	Reference() string
+	Status() Status
+	Config() bool
+	Location() Location
+	IfFeatures() iter.Seq[*IfFeatureExpr]
+	When() iter.Seq[*WhenExpr]
+	Must() iter.Seq[*MustExpr]
+	Extensions() iter.Seq[*ExtensionInstance]
+	DeviatedNotSupported() bool
+	Provenance() Provenance
+	Statement() *RawStatement // nil unless CompileOptions.RetainAST
+}
+
+// Provenance records how a node entered the tree. Zero fields mean not applicable.
+type Provenance struct {
+	Grouping         string     // name of the grouping the node was expanded from
+	GroupingModule   *Module    // module defining that grouping
+	UsesChain        []Location // uses sites, innermost first
+	AugmentingModule *Module
+	Deviations       []AppliedDeviation
+}
+
+type AppliedDeviation struct {
+	Module   *Module
+	Location Location
+}
+
+// BranchNode is implemented by Container, List, Choice, Case, Input, Output, Notification.
+type BranchNode interface {
+	Node
+	DataChildren() iter.Seq[Node]
+	DataChild(namespace, local string) Node
+	DataChildrenByName(local string) []Node
+	SchemaChildren() iter.Seq[Node]
+	SchemaChild(namespace, local string) Node
+	SchemaChildrenByName(local string) []Node
+}
+
+// Concrete node types. Each has the interface methods asserted here, plus the
+// kind-specific methods below.
+var (
+	_ BranchNode = (*Container)(nil)
+	_ BranchNode = (*List)(nil)
+	_ BranchNode = (*Choice)(nil)
+	_ BranchNode = (*Case)(nil)
+	_ BranchNode = (*Input)(nil)
+	_ BranchNode = (*Output)(nil)
+	_ BranchNode = (*Notification)(nil)
+	_ Node = (*Leaf)(nil)
+	_ Node = (*LeafList)(nil)
+	_ Node = (*AnyData)(nil)
+	_ Node = (*AnyXML)(nil)
+	_ Node = (*RPC)(nil)
+	_ Node = (*Action)(nil)
+)
+
+type Container struct { /* unexported immutable fields */ }
+
+func (c *Container) Presence() (meaning string, ok bool)
+func (c *Container) Actions() iter.Seq[*Action]
+func (c *Container) Notifications() iter.Seq[*Notification]
+
+type List struct { /* unexported immutable fields */ }
+
+func (l *List) Keys() iter.Seq[*Leaf] // in key-statement order; empty when keyless
+func (l *List) Keyless() bool
+func (l *List) Uniques() iter.Seq[*Unique]
+func (l *List) MinElements() uint64
+func (l *List) MaxElements() (n uint64, bounded bool)
+func (l *List) OrderedByUser() bool
+func (l *List) Actions() iter.Seq[*Action]
+func (l *List) Notifications() iter.Seq[*Notification]
+
+type Leaf struct { /* unexported immutable fields */ }
+
+func (l *Leaf) Type() *Type
+func (l *Leaf) Mandatory() bool
+func (l *Leaf) Default() (value string, ok bool) // includes a default inherited from the typedef
+func (l *Leaf) Units() string
+func (l *Leaf) IsKey() bool
+func (l *Leaf) ReferencedBy() iter.Seq[Node] // *Leaf or *LeafList
+
+type LeafList struct { /* unexported immutable fields */ }
+
+func (ll *LeafList) Type() *Type
+func (ll *LeafList) Defaults() iter.Seq[string] // includes a default inherited from the typedef
+func (ll *LeafList) Units() string
+func (ll *LeafList) MinElements() uint64
+func (ll *LeafList) MaxElements() (n uint64, bounded bool)
+func (ll *LeafList) OrderedByUser() bool
+func (ll *LeafList) ReferencedBy() iter.Seq[Node] // *Leaf or *LeafList
+
+type Choice struct { /* unexported immutable fields */ }
+
+func (c *Choice) Mandatory() bool
+func (c *Choice) DefaultCase() *Case // nil if none
+func (c *Choice) Cases() iter.Seq[*Case]
+
+type Case struct { /* unexported immutable fields */ }
+
+func (c *Case) Implicit() bool // true for a shorthand case
+
+type AnyData struct { /* unexported immutable fields */ }
+
+func (ad *AnyData) Mandatory() bool
+
+type AnyXML struct { /* unexported immutable fields */ }
+
+func (axml *AnyXML) Mandatory() bool
+
+type RPC struct { /* unexported immutable fields */ }
+
+func (rpc *RPC) Input() *Input // never nil
+func (rpc *RPC) Output() *Output // never nil
+
+type Action struct { /* unexported immutable fields */ }
+
+func (a *Action) Input() *Input // never nil
+func (a *Action) Output() *Output // never nil
+
+type Input struct { /* unexported immutable fields */ }
+
+type Output struct { /* unexported immutable fields */ }
+
+type Notification struct { /* unexported immutable fields */ }
+
+// Unique is one unique statement on a list.
+type Unique struct { /* unexported immutable fields */ }
+
+func (u *Unique) Raw() string
+func (u *Unique) Leaves() iter.Seq[*Leaf]
+```
+
+---
+
+## 5. Types, Identities, Leafrefs, Patterns, Expressions, and Extensions
+
+```go
+type BuiltinKind uint8
+
+const (
+	BuiltinBinary BuiltinKind = iota + 1
+	BuiltinBits
+	BuiltinBoolean
+	BuiltinDecimal64
+	BuiltinEmpty
+	BuiltinEnumeration
+	BuiltinIdentityRef
+	BuiltinInstanceIdentifier
+	BuiltinInt8
+	BuiltinInt16
+	BuiltinInt32
+	BuiltinInt64
+	BuiltinLeafRef
+	BuiltinString
+	BuiltinUint8
+	BuiltinUint16
+	BuiltinUint32
+	BuiltinUint64
+	BuiltinUnion
+)
+
+type Type struct { /* interned, immutable per-level type */ }
+
+func (t *Type) BuiltinKind() BuiltinKind
+func (t *Type) Typedef() *Typedef     // nil if directly written builtin
+func (t *Type) DerivedFrom() *Type    // next level up; nil at builtin root
+func (t *Type) Effective() *Type      // precomputed merged restrictions (and leafref-resolved)
+func (t *Type) Ranges() iter.Seq[Range]
+func (t *Type) Lengths() iter.Seq[Range]
+func (t *Type) Patterns() iter.Seq[*Pattern]
+func (t *Type) Enums() iter.Seq[*EnumValue]
+func (t *Type) Bits() iter.Seq[*BitValue]
+func (t *Type) FractionDigits() uint8
+func (t *Type) UnionMembers() iter.Seq[*Type]
+func (t *Type) IdentityBases() iter.Seq[*Identity]
+func (t *Type) LeafrefPath() *LeafrefPath
+func (t *Type) RequireInstance() bool
+func (t *Type) Extensions() iter.Seq[*ExtensionInstance]
+
+type Typedef struct { /* unexported immutable fields */ }
+
+func (td *Typedef) Name() string
+func (td *Typedef) Module() *Module
+func (td *Typedef) Type() *Type
+func (td *Typedef) Default() (value string, ok bool)
+func (td *Typedef) Units() string
+func (td *Typedef) Description() string
+func (td *Typedef) Reference() string
+func (td *Typedef) Status() Status
+func (td *Typedef) Location() Location
+func (td *Typedef) Extensions() iter.Seq[*ExtensionInstance]
+
+type Feature struct { /* unexported immutable fields */ }
+
+func (f *Feature) Name() string
+func (f *Feature) Module() *Module
+func (f *Feature) IfFeatures() iter.Seq[*IfFeatureExpr]
+func (f *Feature) Description() string
+func (f *Feature) Reference() string
+func (f *Feature) Status() Status
+func (f *Feature) Location() Location
+func (f *Feature) Extensions() iter.Seq[*ExtensionInstance]
+
+// Number is an exact integer or decimal64 bound: (-1 if Negative) * Value / 10^FractionDigits.
+type Number struct {
+	Negative       bool
+	Value          uint64
+	FractionDigits uint8 // 0 for integers and lengths
+}
+
+// Range is one inclusive interval; "min" and "max" are resolved to concrete bounds.
+type Range struct {
+	Min, Max Number
+}
+
+type EnumValue struct { /* unexported immutable fields */ }
+
+func (e *EnumValue) Name() string
+func (e *EnumValue) Value() int32
+func (e *EnumValue) IfFeatures() iter.Seq[*IfFeatureExpr]
+func (e *EnumValue) Description() string
+func (e *EnumValue) Reference() string
+func (e *EnumValue) Status() Status
+
+type BitValue struct { /* unexported immutable fields */ }
+
+func (b *BitValue) Name() string
+func (b *BitValue) Position() uint32
+func (b *BitValue) IfFeatures() iter.Seq[*IfFeatureExpr]
+func (b *BitValue) Description() string
+func (b *BitValue) Reference() string
+func (b *BitValue) Status() Status
+
+type Identity struct { /* unexported immutable fields */ }
+
+func (id *Identity) Name() string
+func (id *Identity) Module() *Module
+func (id *Identity) Bases() iter.Seq[*Identity]
+
+// IsDerivedFrom is transitive and false when id == base.
+func (id *Identity) IsDerivedFrom(base *Identity) bool
+
+// IsDerivedFromOrSelf is true when id == base or IsDerivedFrom(base).
+func (id *Identity) IsDerivedFromOrSelf(base *Identity) bool
+func (id *Identity) Description() string
+func (id *Identity) Reference() string
+func (id *Identity) Status() Status
+func (id *Identity) Location() Location
+func (id *Identity) IfFeatures() iter.Seq[*IfFeatureExpr]
+func (id *Identity) Extensions() iter.Seq[*ExtensionInstance]
+
+type LeafrefPath struct {
+	Raw      string
+	Absolute bool
+	Steps    []LeafrefStep
+	Target   Node // *Leaf or *LeafList; nil if unresolved in Tolerant mode
+}
+
+type LeafrefStep struct {
+	Parent     bool // true for ".."
+	Namespace  string
+	Prefix     string
+	Local      string
+	Predicates []LeafrefPredicate
+}
+
+type LeafrefPredicate struct {
+	KeyNamespace string
+	KeyLocal     string
+	CurrentPath  []LeafrefStep
+}
+
+type Pattern struct {
+	Raw          string
+	RE2          string
+	Regexp       *regexp.Regexp
+	InvertMatch  bool
+	Active       bool
+	ErrorMessage string
+	ErrorAppTag  string
+}
+
+func (p *Pattern) MatchString(s string) bool
+
+type WhenExpr struct {
+	Raw  string
+	Expr xpath.Expr
+}
+
+type MustExpr struct {
+	Raw          string
+	Expr         xpath.Expr
+	ErrorMessage string
+	ErrorAppTag  string
+}
+
+type IfFeatureExpr struct {
+	Raw  string
+	Expr FeatureExpr // FeatureRef, FeatureNot, FeatureAnd, FeatureOr
+}
+
+// FeatureExpr is a closed interface over the if-feature boolean AST.
+type FeatureExpr interface{ sealedFeatureExpr() }
+
+type FeatureRef struct {
+	Module string // resolved module name
+	Name   string
+}
+type FeatureNot struct{ Operand FeatureExpr }
+type FeatureAnd struct{ Left, Right FeatureExpr }
+type FeatureOr struct{ Left, Right FeatureExpr }
+
+// RawStatement is a parsed statement as written, without semantic resolution.
+type RawStatement struct {
+	Prefix        string // empty for a core YANG statement
+	Keyword       string
+	Argument      string
+	HasArgument   bool
+	Substatements []RawStatement
+	Location      Location
+}
+
+type ExtensionDef struct {
+	Name        string
+	Module      *Module
+	Argument    string // empty if no argument substatement
+	YinElement  bool
+	Description string
+	Reference   string
+	Status      Status
+	Location    Location
+}
+
+type ExtensionInstance struct {
+	Def           *ExtensionDef // nil if unknown extension tolerated
+	Argument      string
+	HasArgument   bool
+	Substatements []RawStatement
+	Location      Location
+}
+```
+
+---
+
+## 6. XPath AST (`package xpath`)
+
+```go
+package xpath
+
+type QName struct {
+	Namespace string
+	Prefix    string // empty when unprefixed
+	Local     string
+}
+
+// Expr is a closed interface for immutable XPath 1.0 AST nodes.
+type Expr interface{ sealedExpr() }
+
+type BinaryExpr struct { Op string; Left, Right Expr }
+type UnaryExpr  struct { Op string; Operand Expr }
+type PathExpr   struct { Absolute bool; Steps []Step }
+type Step       struct { Axis string; Name QName; Predicates []Predicate }
+type Predicate  struct { Expr Expr }
+type FuncCall   struct { Name QName; Args []Expr }
+type Literal    struct { Value string }
+type Number     struct { Value float64 }
+type VarRef     struct { Name QName }
+```
