@@ -276,8 +276,8 @@ func (d *deviations) deviate(st *syntax.Statement, n Node, target *deviationTarg
 			continue // see deviateExtensions
 		}
 		if !d.hasProperty(n, sub.Keyword) {
-			d.rejectStatement(sub, fmt.Sprintf("statement %q cannot apply to %q, which is %s in YANG %s",
-				sub.Keyword, n.Name(), kindOf(n), d.unit.file.version))
+			d.report(d.about(n, diagnosticAt(CodeSyntaxError, Location(sub.Pos), sub.Keyword,
+				fmt.Sprintf("statement %q cannot apply to %q, which is %s in YANG %s", sub.Keyword, n.Name(), kindOf(n), d.unit.file.version))))
 			continue
 		}
 		d.deviating[sub] = true
@@ -375,7 +375,7 @@ func (d *deviations) rejectProperty(sub *syntax.Statement, n Node, message strin
 	}
 	diag := diagnosticAt(CodeSyntaxError, Location(sub.Pos), sub.Keyword, message)
 	diag.Related = []Location{n.Location()}
-	d.report(diag)
+	d.report(d.about(n, diag))
 }
 
 // isUnknown reports whether an error leaves open which statements with keyword n
@@ -551,7 +551,7 @@ func (d *deviations) complete(n Node, target *deviationTarget) {
 	if st := target.typeDeleted; st != nil && len(target.notSupported) == 0 && !d.unclear && !d.isUnknown(n, "type") {
 		diag := diagnosticAt(CodeSyntaxError, Location(st.Pos), st.Keyword, fmt.Sprintf("the deviations leave %q without a type", n.Name()))
 		diag.Related = []Location{n.Location()}
-		d.report(diag)
+		d.report(d.about(n, diag))
 	}
 	if len(target.notSupported) == 0 {
 		return
@@ -570,7 +570,7 @@ func (d *deviations) complete(n Node, target *deviationTarget) {
 		diag := diagnosticAt(CodeDeviateNotSupportedRetained, Location(st.Pos), st.Keyword,
 			fmt.Sprintf("node %q is not supported, but stays in the schema", n.SchemaPath()))
 		diag.Related = []Location{n.Location()}
-		d.report(diag)
+		d.report(d.about(n, diag))
 	}
 }
 

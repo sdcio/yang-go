@@ -223,6 +223,7 @@ type Diagnostic struct {
 	Message   string
 	Location  Location
 	Statement string     // keyword of the statement concerned, if known
+	Path      string     // schema path of the node that the finding is about; empty if it is not about a node
 	UsesChain []Location // uses statements that led to a finding inside a grouping, innermost first
 	Related   []Location // other positions that explain the finding
 }
@@ -235,6 +236,15 @@ func diagnosticAt(code DiagnosticCode, loc Location, statement, message string) 
 		Location:  loc,
 		Statement: statement,
 	}
+}
+
+// about names n, which can be nil, as the node that d is about. The nodes of an
+// unused grouping have no path.
+func (c *compiler) about(n Node, d Diagnostic) Diagnostic {
+	if n != nil && !c.unused {
+		d.Path = n.SchemaPath()
+	}
+	return d
 }
 
 var ruleCodes = map[syntax.Rule]DiagnosticCode{

@@ -546,6 +546,7 @@ func (w *pathWalk) reject(problem string, related ...Location) {
 		d.Related = []Location{w.leaf.Location()}
 	}
 	d.Related = append(d.Related, related...)
+	d = c.about(w.leaf, d)
 	c.expansion = w.leaf.sealedNode().expansion
 	cause := c.expansion
 	if !w.path.Absolute {
@@ -648,7 +649,7 @@ func (r *leafrefResolver) rejectCycle(closing, target Node, references []referen
 		d.Related = append(d.Related, Location(other.statement.Pos))
 	}
 	r.c.expansion = closing.sealedNode().expansion
-	r.c.reportWithin(d, cause)
+	r.c.reportWithin(r.c.about(closing, d), cause)
 }
 
 // settle computes the Effective Type of t, a bound type, whose targets have

@@ -188,7 +188,7 @@ type Diagnostic struct {
 	Message   string
 	Location  Location
 	Statement string
-	Path      string
+	Path      string // schema path of the node that the finding is about; empty if it is about something else or a node of an unused grouping
 	UsesChain []Location // uses statements that led to a finding inside a grouping, innermost first
 	Related   []Location
 }

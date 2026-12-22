@@ -29,7 +29,7 @@ func TestPyang(t *testing.T) {
 		t.Run(m.name, func(t *testing.T) {
 			set := m.load(t)
 			var ours []string
-			for n := range nodes(mustCompile(t, set, yang.PolicyStrict).SchemaChildren()) {
+			for n := range nodes(mustCompile(t, set, m.options(yang.PolicyStrict)).SchemaChildren()) {
 				ours = append(ours, describe(n))
 			}
 

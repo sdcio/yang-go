@@ -85,7 +85,7 @@ func (c *compiler) checkTypedefDefaults() {
 					continue
 				}
 				if value.statement != td.statement.Sub("default") {
-					c.checkNarrowedDefault(origin{statement: td.statement.Sub("type"), unit: u}, td.compiled.typ, value)
+					c.checkNarrowedDefault(origin{statement: td.statement.Sub("type"), unit: u}, td.compiled.typ, value, nil)
 				} else if fault := c.checkValue(value, u.file.version, td.compiled.typ); fault.code != 0 {
 					c.report(faultyDefault(fault, value.statement))
 				}
@@ -100,8 +100,9 @@ func faultyDefault(fault defaultFault, st *syntax.Statement) Diagnostic {
 
 // checkNarrowedDefault reports the type statement at, which defines t, if it
 // excludes value, the default of the typedef that it names. A default that is not
-// valid for that typedef either is reported there.
-func (c *compiler) checkNarrowedDefault(at origin, t *Type, value placed) {
+// valid for that typedef either is reported there. n has the type; it is nil for the
+// type of a typedef.
+func (c *compiler) checkNarrowedDefault(at origin, t *Type, value placed, n Node) {
 	if len(at.statement.Subs) == 0 {
 		return
 	}
@@ -114,7 +115,7 @@ func (c *compiler) checkNarrowedDefault(at origin, t *Type, value placed) {
 		fmt.Sprintf("default %.100q of type %q is not valid for the restricted type: %s", value.statement.Arg, at.statement.Arg, fault.problem))
 	d.Related = []Location{Location(value.statement.Pos)}
 	c.expansion = at.expansion
-	c.report(d)
+	c.report(c.about(n, d))
 }
 
 // checkDefaults reports the defaults of n, a leaf or leaf-list, that are not valid
@@ -153,7 +154,7 @@ func (c *compiler) checkInheritedDefault(n Node, t *Type, typ origin) {
 		return
 	}
 	if t.placement == anywhere {
-		c.checkNarrowedDefault(typ, t, value)
+		c.checkNarrowedDefault(typ, t, value, n)
 		return
 	}
 	fault := c.checkValue(value, value.unit.file.version, t)
@@ -207,7 +208,7 @@ func (c *compiler) reportDefault(d Diagnostic, st origin, typ *syntax.Statement,
 		c.badDefaults[key] = true
 	}
 	c.expansion = st.expansion
-	c.reportWithin(d, cause)
+	c.reportWithin(c.about(n, d), cause)
 }
 
 // foundLeafref is a leafref in a type.

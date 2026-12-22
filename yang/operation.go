@@ -97,6 +97,7 @@ func (c *compiler) checkPlacement(st *syntax.Statement, parent Node) {
 		var cause *expansion
 		if around != nil {
 			d.Related = []Location{around.Location()}
+			d = c.about(around, d)
 			cause = commonExpansion(c.expansion, around.sealedNode().expansion)
 		}
 		c.reportWithin(d, cause)

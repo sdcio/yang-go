@@ -194,7 +194,7 @@ func (c *compiler) checkAugments() {
 		d := diagnosticAt(CodeAugmentMandatoryCrossModule, Location(a.statement.ArgPos), a.statement.Keyword,
 			fmt.Sprintf("the augment adds mandatory nodes to %q, which belongs to module %q", a.target.Name(), a.target.Module().name))
 		d.Related = related
-		c.report(d)
+		c.report(c.about(a.target, d))
 	}
 }
 

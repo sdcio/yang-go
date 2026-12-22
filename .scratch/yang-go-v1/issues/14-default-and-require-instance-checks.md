@@ -30,7 +30,7 @@
 **Decided:**
 
 - The errors on lists, keys and `mandatory` or `min-elements` with a default are `SyntaxError`, an error under both policies. No scanned vendor model breaks these rules; if one does, that rule can get a code of its own.
-- `LeafrefToStateData` is an error under `Strict` and a warning under `Tolerant`, because SR OS and Arista models have such leafrefs.
+- `LeafrefToStateData` is an error under `Strict` and a warning under `Tolerant`, because Arista models have such leafrefs, as in `openconfig-lldp` of 4.22.0F. The one in `openconfig-terminal-device` of SR OS is on a node that a deviation marks as not supported.
 - `min-elements` above `max-elements` is `MinElementsAboveMax`, always a warning.
 - A key leaf may have both `default` and `mandatory true`, since both are ignored on a key leaf (RFC 6020 §7.8.2, RFC 7950 §7.8.2). It only gets `KeyLeafHasDefault`.
 - A default written on a leaf is checked even if it has no effect, as on a key leaf. A default that would only be inherited from a typedef and has no effect is not reported at the leaf. A typedef's default is always checked at the typedef, also an inherited one that the typedef makes invalid.

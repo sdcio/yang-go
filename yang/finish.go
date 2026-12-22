@@ -106,8 +106,8 @@ func (c *compiler) finishBranch(b *branch, inherited inheritedConfig) {
 			below.config = property.statement.Arg == "true"
 			if below.config && !inherited.config {
 				c.expansion = property.expansion
-				c.reportWithin(diagnosticAt(CodeSyntaxError, Location(property.statement.ArgPos), "config",
-					"a node below state data cannot be configuration"), commonExpansion(property.expansion, inherited.state))
+				c.reportWithin(c.about(child, diagnosticAt(CodeSyntaxError, Location(property.statement.ArgPos), "config",
+					"a node below state data cannot be configuration")), commonExpansion(property.expansion, inherited.state))
 			}
 			if !below.config && inherited.config {
 				below.state = property.expansion
@@ -182,6 +182,7 @@ func (c *compiler) claimName(n Node, scope names) bool {
 	c.expansion = n.sealedNode().expansion
 	other := first.sealedNode().expansion
 	cause := commonExpansion(c.expansion, other)
+	d = c.about(n, d)
 	d.Related = append([]Location{first.Location()}, other.usesChain()[:other.level()-cause.level()]...)
 	c.reportWithin(d, cause)
 	return false
@@ -204,7 +205,7 @@ func (c *compiler) resolveKeys(list *List) {
 		case !ok:
 			c.rejectName(st, name, list, found, fmt.Sprintf("key %q is not a child leaf of list %q", name, list.name))
 		case leaf.key:
-			c.rejectArgument(st, fmt.Sprintf("key %q is repeated", name))
+			c.report(c.about(list, diagnosticAt(CodeSyntaxError, Location(st.ArgPos), st.Keyword, fmt.Sprintf("key %q is repeated", name))))
 		default:
 			leaf.key = true
 			list.keys = append(list.keys, leaf)
@@ -251,12 +252,12 @@ func (c *compiler) rejectName(st *syntax.Statement, path string, n, found Node, 
 	if d := c.draftOf(n.Module()); d.lacksNodes && !c.unused || d.lacksUnit {
 		return
 	}
+	d := c.about(n, diagnosticAt(CodeUnknownChildName, Location(st.ArgPos), st.Keyword, message))
 	if found != nil {
-		c.rejectArgument(st, message)
-		return
+		d.Code = CodeSyntaxError
+	} else {
+		d.Related = c.removalsOnPath(n, path)
 	}
-	d := diagnosticAt(CodeUnknownChildName, Location(st.ArgPos), st.Keyword, message)
-	d.Related = c.removalsOnPath(n, path)
 	c.report(d)
 }
 

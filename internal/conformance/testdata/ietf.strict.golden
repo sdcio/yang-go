@@ -66,6 +66,7 @@ ietf-sip-auto-peering info canonical_statement_order 1
 ietf-snmp info canonical_statement_order 1
 ietf-ssh-common info canonical_statement_order 1
 ietf-subscribed-notifications info canonical_statement_order 1
+ietf-subscribed-notifications warning require_instance_on_derived_type 1
 ietf-syslog info canonical_statement_order 1
 ietf-tcp info canonical_statement_order 1
 ietf-tcp-client info canonical_statement_order 1

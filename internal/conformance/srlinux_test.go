@@ -31,7 +31,7 @@ func TestSRLinuxTree(t *testing.T) {
 	set := srlinux.load(t)
 	for _, policy := range policies {
 		t.Run(policy.name, func(t *testing.T) {
-			schema := mustCompile(t, set, policy.mode)
+			schema := mustCompile(t, set, srlinux.options(policy.mode))
 			kinds := map[yang.NodeKind]int{}
 			total, whens, musts, leafrefs := 0, 0, 0, 0
 			for n := range nodes(schema.SchemaChildren()) {
@@ -89,7 +89,7 @@ func BenchmarkSRLinux(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
-				schema = mustCompile(b, set, policy.mode)
+				schema = mustCompile(b, set, srlinux.options(policy.mode))
 			}
 			b.StopTimer()
 			b.ReportMetric(float64(liveHeap()-before)/1e6, "live-MB")
@@ -98,9 +98,9 @@ func BenchmarkSRLinux(b *testing.B) {
 	}
 }
 
-func mustCompile(tb testing.TB, set yang.SchemaSet, mode yang.PolicyMode) *yang.Schema {
+func mustCompile(tb testing.TB, set yang.SchemaSet, options yang.CompileOptions) *yang.Schema {
 	tb.Helper()
-	schema, diags := yang.Compile(set, yang.CompileOptions{Policy: yang.CompilePolicy{Mode: mode}})
+	schema, diags := yang.Compile(set, options)
 	if schema == nil {
 		tb.Fatalf("no schema\n%s", inventory(slices.DeleteFunc(diags, func(d yang.Diagnostic) bool { return !isError(d) })))
 	}

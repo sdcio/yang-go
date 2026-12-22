@@ -17,7 +17,7 @@ func (allFeatures) Enabled(string, string) bool { return true }
 // BenchmarkSRLinuxRead measures reading the schema. Each operation does what its
 // name says for all nodes of the Data View. nodes/op is their number.
 func BenchmarkSRLinuxRead(b *testing.B) {
-	schema := mustCompile(b, srlinux.load(b), yang.PolicyTolerant)
+	schema := mustCompile(b, srlinux.load(b), srlinux.options(yang.PolicyTolerant))
 	view := schema.View(allFeatures{})
 
 	type child struct {

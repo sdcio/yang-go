@@ -49,15 +49,15 @@ func (c *compiler) checkNodes(nodes []Node) {
 	c.expansion = nil
 }
 
-// reportNode reports d, about a statement in the expansion at, which is wrong only
+// reportNode reports d about n, whose statement in the expansion at is wrong only
 // together with what the expansions in others add.
-func (c *compiler) reportNode(d Diagnostic, at *expansion, others ...*expansion) {
+func (c *compiler) reportNode(n Node, d Diagnostic, at *expansion, others ...*expansion) {
 	cause := at
 	for _, other := range others {
 		cause = commonExpansion(cause, other)
 	}
 	c.expansion = at
-	c.reportWithin(d, cause)
+	c.reportWithin(c.about(n, d), cause)
 }
 
 // conflict returns a diagnostic about the statement at because of another one.
@@ -80,7 +80,7 @@ func (c *compiler) checkMandatoryDefault(n Node) {
 	value, hasDefault := c.known(n, "default")
 	mandatory, ok := c.known(n, "mandatory")
 	if hasDefault && ok && mandatory.statement.Arg == "true" {
-		c.reportNode(conflict(CodeSyntaxError, value, mandatory, fmt.Sprintf("%q is mandatory and cannot have a default", n.Name())),
+		c.reportNode(n, conflict(CodeSyntaxError, value, mandatory, fmt.Sprintf("%q is mandatory and cannot have a default", n.Name())),
 			value.expansion, mandatory.expansion)
 	}
 }
@@ -109,14 +109,14 @@ func (c *compiler) checkLimits(n Node) {
 	}
 	limits := entriesOf(n)
 	if most, ok := c.known(n, "max-elements"); ok && isLimit(most.statement) && limits.min > limits.max {
-		c.reportNode(conflict(CodeMinElementsAboveMax, least, most,
+		c.reportNode(n, conflict(CodeMinElementsAboveMax, least, most,
 			fmt.Sprintf("%q has a min-elements of %d, which is above its max-elements of %d", n.Name(), limits.min, limits.max)), least.expansion, most.expansion)
 	}
 	if n.Kind() != KindLeafList || c.isUnknown(n, "default") {
 		return
 	}
 	if defaults := c.defaultsOf(n); len(defaults) > 0 {
-		c.reportNode(conflict(CodeSyntaxError, defaults[0], least,
+		c.reportNode(n, conflict(CodeSyntaxError, defaults[0], least,
 			fmt.Sprintf("%q must have at least one entry and cannot have a default", n.Name())), defaults[0].expansion, least.expansion)
 	}
 }
@@ -141,7 +141,7 @@ func (c *compiler) checkKeys(list *List) {
 		if config.statement != nil {
 			d.Related = []Location{Location(config.statement.Pos)}
 		}
-		c.reportNode(d, at.expansion, config.expansion)
+		c.reportNode(list, d, at.expansion, config.expansion)
 	}
 	key := c.property(list, "key")
 	reported := map[*syntax.Statement]bool{} // conditions of a uses statement that supplies several keys
@@ -150,29 +150,29 @@ func (c *compiler) checkKeys(list *List) {
 			continue
 		}
 		if own, ok := c.known(leaf, "config"); ok && isConfig && !leaf.config {
-			c.reportNode(conflict(CodeSyntaxError, own, key, fmt.Sprintf("key %q of list %q must be configuration like the list", leaf.name, list.name)),
+			c.reportNode(leaf, conflict(CodeSyntaxError, own, key, fmt.Sprintf("key %q of list %q must be configuration like the list", leaf.name, list.name)),
 				own.expansion, key.expansion, config.expansion)
 		}
 		if typ, ok := c.known(leaf, "type"); ok && leaf.typ != nil && leaf.typ.kind == BuiltinEmpty && key.unit.file.version == syntax.Version1 {
 			d := conflict(CodeSyntaxError, key, typ, fmt.Sprintf("key %q cannot have the type empty in YANG 1", leaf.name))
 			d.Location = Location(key.statement.ArgPos)
-			c.reportNode(d, key.expansion, typ.expansion)
+			c.reportNode(leaf, d, key.expansion, typ.expansion)
 		}
 		if value, ok := c.known(leaf, "default"); ok {
-			c.reportNode(conflict(CodeKeyLeafHasDefault, value, key, fmt.Sprintf("the default of key %q has no effect", leaf.name)),
+			c.reportNode(leaf, conflict(CodeKeyLeafHasDefault, value, key, fmt.Sprintf("the default of key %q has no effect", leaf.name)),
 				value.expansion, key.expansion)
 		}
 		for _, keyword := range []string{"when", "if-feature"} {
 			for _, st := range c.statementsOf(leaf, keyword) {
 				if st.unit.file.version != syntax.Version1 {
-					c.reportNode(conflict(CodeSyntaxError, st, key, fmt.Sprintf("key %q cannot have a condition", leaf.name)), st.expansion, key.expansion)
+					c.reportNode(leaf, conflict(CodeSyntaxError, st, key, fmt.Sprintf("key %q cannot have a condition", leaf.name)), st.expansion, key.expansion)
 				}
 			}
 		}
 		for _, st := range c.conditions[leaf] {
 			if st.statement.Keyword == "when" && c.ofUses[st.statement] && !reported[st.statement] && st.unit.file.version != syntax.Version1 {
 				reported[st.statement] = true
-				c.reportNode(conflict(CodeSyntaxError, st, key, fmt.Sprintf("a uses that supplies key %q cannot have a condition", leaf.name)),
+				c.reportNode(leaf, conflict(CodeSyntaxError, st, key, fmt.Sprintf("a uses that supplies key %q cannot have a condition", leaf.name)),
 					st.expansion, key.expansion)
 			}
 		}
@@ -239,6 +239,6 @@ func (c *compiler) checkStateReferences(n Node) {
 			d.Related = []Location{n.Location()}
 		}
 		d.Related = append(d.Related, path.Target.Location())
-		c.reportNode(d, n.sealedNode().expansion, path.Target.sealedNode().expansion, config.expansion, state.expansion)
+		c.reportNode(n, d, n.sealedNode().expansion, path.Target.sealedNode().expansion, config.expansion, state.expansion)
 	}
 }
