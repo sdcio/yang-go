@@ -317,17 +317,13 @@ module every-statement {
     reference "r";
     deviate not-supported;
   }
-  deviation "/o:top/o:list" {
+  deviation "/o:top/o:leaf" {
     deviate add {
       units "u";
       must "b";
-      unique "a";
       default "x";
-      default "y";
       config false;
       mandatory true;
-      min-elements 1;
-      max-elements 2;
     }
     deviate replace {
       type string;
@@ -335,13 +331,33 @@ module every-statement {
       default "x";
       config false;
       mandatory true;
-      min-elements 1;
-      max-elements 2;
     }
     deviate delete {
       units "u";
       must "b";
+      default "x";
+    }
+  }
+  deviation "/o:top/o:list" {
+    deviate add {
       unique "a";
+      min-elements 1;
+      max-elements 2;
+    }
+    deviate replace {
+      min-elements 1;
+      max-elements 2;
+    }
+    deviate delete {
+      unique "a";
+    }
+  }
+  deviation "/o:top/o:values" {
+    deviate add {
+      default "x";
+      default "y";
+    }
+    deviate delete {
       default "x";
       default "y";
     }

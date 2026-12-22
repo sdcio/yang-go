@@ -17,7 +17,7 @@ import (
 // system is used by one goroutine at a time.
 //
 // The grammar of every statement is checked, typedefs and identities are resolved,
-// groupings are expanded and augments are applied, but deviations are not.
+// groupings are expanded, and augments and deviations are applied.
 func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c := compiler{
 		set:        set,
@@ -31,6 +31,7 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 		types:      map[*syntax.Statement]*Type{},
 		uses:       map[*syntax.Statement]*grouping{},
 		reported:   map[string]bool{},
+		deviating:  map[*syntax.Statement]bool{},
 
 		numbers:      map[*Type]map[string]int64{},
 		joinedRanges: map[*Range][]Range{},
@@ -43,6 +44,7 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c.linkGroupings()
 	c.build()
 	c.applyAugments()
+	c.applyDeviations()
 	c.finish()
 	c.checkAugments()
 	c.checkUnusedGroupings()
@@ -79,6 +81,9 @@ type compiler struct {
 
 	augments []*augmentation // of all implemented modules, shallow targets first
 
+	deviating    map[*syntax.Statement]bool // the properties that deviations state
+	removedNodes []removedNode              // by deviations; the nodes in them are not listed
+
 	nodeRecords
 
 	unit      *unit      // whose statements are being compiled
@@ -92,11 +97,19 @@ type compiler struct {
 
 // nodeRecords holds what is known about nodes only during compilation.
 type nodeRecords struct {
-	origins    map[Node]origin     // of written nodes
-	refined    map[nodeName]origin // properties that a refine replaces, by keyword
-	added      map[Node][]origin   // the must and if-feature statements that refines add
-	incomplete map[place]bool      // places that lack any number of children because of errors
-	absent     map[childName]bool  // children that have errors
+	origins    map[Node]origin   // of written nodes
+	added      map[Node][]origin // the must, unique and if-feature statements that refines and deviations add
+	conditions map[Node][]origin // the when and if-feature statements of the uses and augments that added the node directly, innermost first
+
+	// refined has the properties that a refine or deviation replaces, by keyword.
+	// Without a statement the property is deleted, or not known because of an error
+	// if there is no unit either.
+	refined map[nodeName]origin
+	// removed has the must and unique statements that deviations delete.
+	removed map[Node]map[*syntax.Statement]bool
+
+	incomplete map[place]bool     // places that lack any number of children because of errors
+	absent     map[childName]bool // children that have errors
 }
 
 // nodeName is the name of a property of a node.
@@ -127,7 +140,15 @@ type childName struct {
 }
 
 func (c *compiler) forgetNodes() {
-	c.nodeRecords = nodeRecords{map[Node]origin{}, map[nodeName]origin{}, map[Node][]origin{}, map[place]bool{}, map[childName]bool{}}
+	c.nodeRecords = nodeRecords{
+		origins:    map[Node]origin{},
+		added:      map[Node][]origin{},
+		conditions: map[Node][]origin{},
+		refined:    map[nodeName]origin{},
+		removed:    map[Node]map[*syntax.Statement]bool{},
+		incomplete: map[place]bool{},
+		absent:     map[childName]bool{},
+	}
 }
 
 // origin is a statement that defines a node or property.

@@ -45,6 +45,9 @@ func FuzzCompile(f *testing.F) {
 				module("m", version, `include s; rpc r { typedef t { type string; } input { uses g; leaf a { type t; config true; } } inptu; } notification n { uses g; list l { key a; } } uses h; choice c { case d { uses h; } } augment /m:r/m:output { uses h; } augment "/m:c/m:d/m:e/m:input" { leaf f { type t; } }`),
 				submodule("s", version, `grouping g { container b { uses h; } } grouping h { action e { output { leaf a; } output; } notification f; list k { action i; } }`), "", options)
 			f.Add(
+				module("m", version, `import s { prefix s; } typedef t { type s:u; } deviation /s:c/s:l { deviate add { unique "a m:b"; min-elements 1; must "1"; } deviate delete { must "1"; } } deviation /s:c/s:l/s:a { deviate delete { type string; } deviate add { type t; } } deviation /s:h/s:a/s:a { deviate not-supported; } deviation /s:r/s:input { deviate not-supported; } deviatoin /s:c { deviate ad; } augment /s:c/s:l { leaf b { type t; } }`),
+				module("s", version, `typedef u { type int8; } container c { list l { key k; unique a; leaf k { type string; } leaf a { type string; } } } choice h { default a; leaf a { type u; } } rpc r { input { leaf a { type u; mandatory true; } } } deviation /s:h { deviate replace { default b; } deviate delete { default a x; } } deviation /s:c { deviate replace { config false; type u; } }`), "", options)
+			f.Add(
 				module("m", version, "leaf a { description \"open;\n type string;\n units \"u\"; } leaf b { units one two\"; type string { pattern 'a'  +\n 'b + 'c'; } }"),
 				module("s", version, `usse g; inclde m; yang-version "1.1" + x; list l { key "a b; leaf a x; }`), "", options)
 		}

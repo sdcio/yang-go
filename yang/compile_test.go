@@ -43,7 +43,9 @@ func compileText(t *testing.T, mode yang.PolicyMode, text string) (*yang.Schema,
 	set := newSet().implement("test.yang", text)
 	for _, name := range []string{"o", "other"} {
 		if strings.Contains(text, "import "+name+" {") {
-			set.implement(name+".yang", module(name, version, "revision 2020-01-01; container top { choice choice; } identity k;"))
+			set.implement(name+".yang", module(name, version, `revision 2020-01-01; identity k; container top {
+choice choice; leaf gone { type string; } leaf leaf { type string; } leaf-list values { type string; }
+list list { config false; leaf a { type string; } } }`))
 		}
 	}
 	for name, owner := range map[string]string{"s": "m", "part": "every-statement"} {

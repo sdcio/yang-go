@@ -26,6 +26,9 @@ var refinable = map[string][]NodeKind{
 	"if-feature":   {KindContainer, KindList, KindLeaf, KindLeafList, KindChoice, KindCase, KindAnyData, KindAnyXML},
 }
 
+// refinedProperties are those that later steps look up by keyword.
+var refinedProperties = []string{"config", "default", "mandatory", "min-elements", "max-elements", "must"}
+
 // refine applies the refine statement st to one of nodes, which its uses
 // statement added below parent, or to a node below them.
 func (c *compiler) refine(st *syntax.Statement, nodes []Node, parent Node) {
@@ -36,7 +39,7 @@ func (c *compiler) refine(st *syntax.Statement, nodes []Node, parent Node) {
 		}
 		return
 	}
-	for _, keyword := range []string{"config", "default"} {
+	for _, keyword := range refinedProperties {
 		if st.MayLack(keyword) {
 			c.forgetProperty(target, keyword)
 		}
@@ -64,8 +67,9 @@ func (c *compiler) refineBroken(st *syntax.Statement, nodes []Node, parent Node)
 		return
 	}
 	if target, _ := c.findDescendant(origin{st, c.unit, c.expansion}, c.module, parent, &children{nodes: nodes}, st.Arg); target != nil {
-		c.forgetProperty(target, "config")
-		c.forgetProperty(target, "default")
+		for _, keyword := range refinedProperties {
+			c.forgetProperty(target, keyword)
+		}
 	}
 }
 
@@ -77,13 +81,14 @@ func (c *compiler) forgetProperty(n Node, keyword string) { c.refined[nodeName{n
 func (c *compiler) refineProperty(st *syntax.Statement, target Node, first bool) {
 	common := target.sealedNode()
 	stated := origin{st, c.unit, c.expansion}
+	if st.Keyword != "must" && slices.Contains(refinedProperties, st.Keyword) {
+		c.refined[nodeName{target, st.Keyword}] = stated
+	}
 	switch st.Keyword {
 	case "description":
 		common.description = st.Arg
 	case "reference":
 		common.reference = st.Arg
-	case "config":
-		c.refined[nodeName{target, st.Keyword}] = stated
 	case "must", "if-feature":
 		c.added[target] = append(c.added[target], stated)
 	case "presence":
@@ -95,17 +100,7 @@ func (c *compiler) refineProperty(st *syntax.Statement, target Node, first bool)
 		e := entriesOf(target)
 		e.max, e.bounded = c.parseMaximum(st)
 	case "mandatory":
-		mandatory := st.Arg == "true"
-		switch n := target.(type) {
-		case *Leaf:
-			n.mandatory = mandatory
-		case *Choice:
-			n.mandatory = mandatory
-		case *AnyData:
-			n.mandatory = mandatory
-		case *AnyXML:
-			n.mandatory = mandatory
-		}
+		setMandatory(target, st.Arg == "true")
 	case "default":
 		switch n := target.(type) {
 		case *Leaf:
@@ -115,8 +110,6 @@ func (c *compiler) refineProperty(st *syntax.Statement, target Node, first bool)
 				n.defaults = nil
 			}
 			n.defaults = append(n.defaults, st.Arg)
-		case *Choice:
-			c.refined[nodeName{target, st.Keyword}] = stated
 		}
 	}
 }
@@ -195,13 +188,12 @@ func (c *compiler) augment(st *syntax.Statement, target, base Node) (nodes []Nod
 	for n := target; n != base; n = n.Parent() {
 		c.depth++
 	}
-	// The when and if-feature statements of st are conditions of these nodes. They
-	// are not compiled yet.
 	if isChoice {
 		nodes = c.buildCases(st, choice)
 	} else {
 		nodes = c.buildNodes(st, target)
 	}
+	c.addConditions(st, nodes)
 	parent.sealedBranch().schema.add(nodes)
 	return nodes, true
 }
