@@ -555,8 +555,8 @@ func TestLeafTypes(t *testing.T) {
 		`instance-identifier;`:              yang.BuiltinInstanceIdentifier,
 		`leafref { path "../a"; }`:          yang.BuiltinLeafRef,
 		`union { type int8; type string; }`: yang.BuiltinUnion,
-		`t;`:                                0,
-		`m:t;`:                              0,
+		`t;`:                                yang.BuiltinString,
+		`m:t;`:                              yang.BuiltinString,
 	} {
 		schema := mustCompile(t, yang.PolicyStrict, moduleText("1.1", "typedef t { type string; } leaf a { type "+typ+" }"))
 		if got := mustFind(t, schema, "/a").(*yang.Leaf).Type().BuiltinKind(); got != want {

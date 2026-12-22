@@ -109,6 +109,7 @@ type Module struct {
 
 	conformance Conformance
 	top         branch // empty for an import-only module
+	typedefs    []*Typedef
 }
 
 func (m *Module) Name() string      { return m.name }
@@ -136,3 +137,7 @@ func (m *Module) ResolvePrefix(prefix string) *Module { return m.prefixes[prefix
 func (m *Module) DataChildren() iter.Seq[Node] { return m.top.DataChildren() }
 
 func (m *Module) SchemaChildren() iter.Seq[Node] { return m.top.SchemaChildren() }
+
+// Typedefs returns the typedefs at the top level of the module, then those of its
+// submodules. Those inside other statements can only be reached from a Type.
+func (m *Module) Typedefs() iter.Seq[*Typedef] { return slices.Values(m.typedefs) }

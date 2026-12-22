@@ -150,7 +150,7 @@ module every-statement {
       status current;
       description "d";
       reference "r";
-      typedef inner { type t; }
+      typedef entry-type { type t; }
       grouping empty;
       leaf name { type es:t; }
       leaf ref {

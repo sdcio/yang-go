@@ -27,6 +27,11 @@ func (c *compiler) build() {
 // buildNodes returns the nodes that the statements directly below st define,
 // complete except for what depends on other nodes.
 func (c *compiler) buildNodes(st *syntax.Statement, parent Node) []Node {
+	if inner := c.unit.scopes[st]; inner != nil {
+		outer := c.scope
+		c.scope = inner
+		defer func() { c.scope = outer }()
+	}
 	var nodes []Node
 	for _, sub := range st.Subs {
 		if n := c.buildNode(sub, parent); n != nil {
@@ -87,14 +92,14 @@ func (c *compiler) buildNode(st *syntax.Statement, parent Node) Node {
 	case KindLeaf:
 		built = &Leaf{
 			node:         common,
-			typ:          c.buildType(st),
+			typ:          c.buildType(st.Sub("type"), c.scope),
 			units:        argument(st, "units"),
 			defaultValue: argument(st, "default"),
 			hasDefault:   st.Sub("default") != nil,
 			mandatory:    mandatory,
 		}
 	case KindLeafList:
-		n := &LeafList{node: common, entries: c.buildEntries(st), typ: c.buildType(st), units: argument(st, "units")}
+		n := &LeafList{node: common, entries: c.buildEntries(st), typ: c.buildType(st.Sub("type"), c.scope), units: argument(st, "units")}
 		for _, sub := range st.Subs {
 			if sub.Keyword == "default" {
 				n.defaults = append(n.defaults, sub.Arg)
@@ -163,26 +168,6 @@ func (c *compiler) parseLimit(st *syntax.Statement) uint64 {
 	return n
 }
 
-func (c *compiler) buildType(st *syntax.Statement) *Type {
-	typ := st.Sub("type")
-	kind, ok := builtinTypes[typ.Arg]
-	if !ok {
-		c.checkTypeName(typ)
-	}
-	return &Type{kind: kind}
-}
-
-// checkTypeName reports the name of a derived type that no typedef in reach can
-// define. A name that is defined only in another scope of the file is accepted.
-func (c *compiler) checkTypeName(typ *syntax.Statement) {
-	d, name, ok := c.resolve(c.unit, typ, typ.Arg)
-	if !ok || d.typedefs[name] || d.lacksUnit || d == c.unit.draft && c.unit.typedefs[name] {
-		return
-	}
-	c.report(diagnosticAt(CodeUnknownType, Location(typ.ArgPos), typ.Keyword,
-		fmt.Sprintf("type %q is not defined", typ.Arg)))
-}
-
 // resolve returns the module that defines name, a name in the argument of the
 // statement st of u, and the name without its prefix. ok is false if the module
 // is not known, which is reported here or was when the module was linked.
@@ -194,21 +179,13 @@ func (c *compiler) resolve(u *unit, st *syntax.Statement, name string) (d *draft
 	return d, local, d != nil
 }
 
-// scanDefinitions records what the statements of u define or refer to outside
-// the nodes that are built.
+// scanDefinitions records what the statements of u refer to outside the nodes
+// that are built.
 func (u *unit) scanDefinitions() {
-	for _, sub := range u.file.root.Subs {
-		if sub.Keyword == "typedef" {
-			u.draft.typedefs[sub.Arg] = true
-		}
-	}
-	u.typedefs = map[string]bool{}
 	var scan func(*syntax.Statement)
 	scan = func(st *syntax.Statement) {
 		for _, sub := range st.Subs {
 			switch sub.Keyword {
-			case "typedef":
-				u.typedefs[sub.Arg] = true
 			case "uses", "augment":
 				u.draft.lacksNodes = true
 			}

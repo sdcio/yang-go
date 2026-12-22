@@ -20,10 +20,12 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 		submodules: submoduleFiles{parsed: map[string]*sourceFile{}, included: map[submoduleName]bool{}},
 		byName:     map[string][]*draft{},
 		broken:     map[string]bool{},
+		plainTypes: map[typeName]*Type{},
 		origins:    map[Node]origin{},
 	}
 	c.load()
 	c.link()
+	c.resolveTypedefs()
 	c.build()
 	c.finish()
 	for _, d := range c.diags {
@@ -45,8 +47,12 @@ type compiler struct {
 	byName     map[string][]*draft // all revisions of a module
 	broken     map[string]bool     // names of modules left out because of errors in their files
 
+	plainTypes map[typeName]*Type // shared by all type statements without substatements
+	derivation []typedefStep      // the typedefs in progress, outermost first
+
 	origins map[Node]origin
-	unit    *unit // whose statements are being compiled
+	unit    *unit  // whose statements are being compiled
+	scope   *scope // around those statements
 }
 
 // origin is where a written node comes from.

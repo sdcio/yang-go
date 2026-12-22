@@ -1,5 +1,10 @@
 package yang
 
+import (
+	"iter"
+	"slices"
+)
+
 // BuiltinKind identifies a YANG builtin type.
 type BuiltinKind uint8
 
@@ -47,10 +52,66 @@ var builtinTypes = map[string]BuiltinKind{
 	"union":               BuiltinUnion,
 }
 
-// Type is the type of a leaf or leaf-list. It is immutable.
+// Type is one level of a type: a type statement with the restrictions written in
+// it. DerivedFrom leads to the level below, and Effective sums up all levels.
+// Types are immutable, and nodes with the same type may share one.
 type Type struct {
-	kind BuiltinKind
+	kind        BuiltinKind
+	typedef     *Typedef
+	derivedFrom *Type
+	effective   *Type
+	members     []*Type
 }
 
-// BuiltinKind returns zero for a type that a typedef defines.
+// BuiltinKind returns the builtin type at the end of the derivation, whatever
+// the level.
 func (t *Type) BuiltinKind() BuiltinKind { return t.kind }
+
+// Typedef returns the typedef that the type statement names, or nil if it names
+// a builtin type.
+func (t *Type) Typedef() *Typedef { return t.typedef }
+
+// DerivedFrom returns the type of that typedef, or nil for a builtin type.
+func (t *Type) DerivedFrom() *Type { return t.derivedFrom }
+
+// Effective returns the builtin type with the restrictions of all levels merged.
+// The result has no typedef and is its own Effective Type.
+func (t *Type) Effective() *Type { return t.effective }
+
+// UnionMembers returns the member types in the order of the union, each with its
+// own levels. Members that are unions themselves are not expanded.
+func (t *Type) UnionMembers() iter.Seq[*Type] { return slices.Values(t.members) }
+
+// Typedef is a named type. It is immutable.
+type Typedef struct {
+	name         string
+	module       *Module
+	typ          *Type
+	units        string
+	defaultValue string
+	hasDefault   bool
+	status       Status
+	description  string
+	reference    string
+	location     Location
+}
+
+func (td *Typedef) Name() string { return td.name }
+
+func (td *Typedef) Module() *Module { return td.module }
+
+// Type returns the type that the typedef is derived from.
+func (td *Typedef) Type() *Type { return td.typ }
+
+// Default returns the default of the typedef itself, or else the one of the
+// typedef it is derived from.
+func (td *Typedef) Default() (value string, ok bool) { return td.defaultValue, td.hasDefault }
+
+// Units returns the units of the typedef itself, or else those of the typedef it
+// is derived from.
+func (td *Typedef) Units() string { return td.units }
+
+func (td *Typedef) Description() string { return td.description }
+func (td *Typedef) Reference() string   { return td.reference }
+func (td *Typedef) Status() Status      { return td.status }
+func (td *Typedef) Location() Location  { return td.location }
