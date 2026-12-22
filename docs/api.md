@@ -121,7 +121,7 @@ const (
 	CodeUnresolvedLeafref
 	CodeLeafrefDerefInPath
 	CodeRequireInstanceOnDerivedType
-	CodePatternLenient   // a pattern that is corrected or, if that does not help, not applied
+	CodePatternLenient   // a pattern that is corrected, read with ^ and $ as anchors or, if nothing helps, not applied
 	CodeUnappliedAugment // its nodes are left out
 	CodeAugmentMandatoryCrossModule // its nodes are kept
 	CodeXPathNonStandardFunction

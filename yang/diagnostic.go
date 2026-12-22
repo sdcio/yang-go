@@ -27,7 +27,7 @@ const (
 	CodeAugmentMandatoryCrossModule                            // an augment that adds mandatory nodes to another module; they are kept
 	CodeOrphanSubmodule                                        // a submodule that its module does not include; it is skipped
 	CodeTypedefInUnincludedSubmodule                           // YANG 1.0 only; the typedef is used
-	CodePatternLenient                                         // a pattern that is corrected or, if that does not help, not applied
+	CodePatternLenient                                         // a pattern that is corrected, read with ^ and $ as anchors or, if nothing helps, not applied
 	CodeDuplicateModuleNamespace                               // all modules are compiled
 	CodeEmptyList                                              // a list without data nodes
 	CodeEmptyAugment                                           // an augment that adds no nodes

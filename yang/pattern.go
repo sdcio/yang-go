@@ -36,15 +36,16 @@ type patternCache struct {
 // expression is a compiled argument of pattern.
 type expression struct {
 	regexp  *regexp.Regexp // nil if there is no way to use the argument
-	problem string         // why the argument is not usable as written, if it is not
+	problem string         // why the argument is not used as written, if it is not
 }
 
 // buildPattern compiles a pattern statement. Whatever the policy, a pattern that
-// cannot be used is reported and then inactive.
+// cannot be used is reported and then inactive. Only the mode, not an override,
+// decides whether ^ and $ at the ends of a valid pattern are anchors.
 func (c *compiler) buildPattern(st *syntax.Statement) *Pattern {
 	expr, ok := c.patterns.expressions[st.Arg]
 	if !ok {
-		expr = compileExpression(st.Arg)
+		expr = compileExpression(st.Arg, c.policy.Mode == PolicyTolerant)
 		c.patterns.expressions[st.Arg] = expr
 	}
 	if expr.problem != "" {
@@ -67,9 +68,17 @@ func (c *compiler) buildPattern(st *syntax.Statement) *Pattern {
 	return shared
 }
 
-func compileExpression(raw string) expression {
+// compileExpression compiles raw. With anchors, a ^ at its start and a $ at its
+// end are not characters to match, as they are in XSD, but have no effect,
+// because a pattern always applies to the whole string.
+func compileExpression(raw string, anchors bool) expression {
 	re, err := xsd2re2.Compile(raw)
 	if err == nil {
+		if inner := withoutAnchors(raw); anchors && inner != raw {
+			if re, err := xsd2re2.Compile(inner); err == nil {
+				return expression{re, fmt.Sprintf("^ and $ are ordinary characters in pattern %q; it is read as %q", raw, inner)}
+			}
+		}
 		return expression{regexp: re}
 	}
 	problem := fmt.Sprintf("invalid pattern %q: %v", raw, err)
@@ -81,12 +90,24 @@ func compileExpression(raw string) expression {
 	return expression{nil, problem + "; it is not applied"}
 }
 
+// withoutAnchors removes a ^ at the start of pattern and a $ at its end that is
+// not escaped.
+func withoutAnchors(pattern string) string {
+	pattern = strings.TrimPrefix(pattern, "^")
+	if inner, ok := strings.CutSuffix(pattern, "$"); ok {
+		if backslashes := len(inner) - len(strings.TrimRight(inner, `\`)); backslashes%2 == 0 {
+			return inner
+		}
+	}
+	return pattern
+}
+
 // withoutPerlSyntax removes from a pattern what authors who know other regular
-// expressions add by mistake: the anchors ^ and $, and the backslash in \/.
+// expressions add by mistake: the anchors, and the backslash in \/.
 func withoutPerlSyntax(pattern string) string {
 	var b strings.Builder
 	escaped := false
-	for i, c := range pattern {
+	for _, c := range withoutAnchors(pattern) {
 		switch {
 		case escaped && c != '/':
 			b.WriteByte('\\')
@@ -94,7 +115,6 @@ func withoutPerlSyntax(pattern string) string {
 		case c == '\\' && !escaped:
 			escaped = true
 			continue
-		case !escaped && (c == '^' && i == 0 || c == '$' && i == len(pattern)-1):
 		default:
 			b.WriteRune(c)
 		}

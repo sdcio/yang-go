@@ -10,5 +10,5 @@ We translate YANG `pattern` statements eagerly at compile time via an internal p
 
 ## Consequences
 
-- Untranslatable patterns (e.g. huge counted repeats or non-XSD vendor regexes) fail in `Strict` mode; in `Tolerant` mode, `PatternLenient` retries after stripping `^`/`$` and unescaping `\/`, and marks still-untranslatable patterns inactive with a warning.
+- Untranslatable patterns (e.g. huge counted repeats or non-XSD vendor regexes) fail in `Strict` mode; in `Tolerant` mode, `PatternLenient` retries after stripping `^`/`$` and unescaping `\/`, and marks still-untranslatable patterns inactive with a warning. `Tolerant` also takes `^` and `$` at the ends of a valid pattern as anchors, with a warning, although XSD takes them literally: vendor and OpenConfig models use them that way, and would otherwise reject the values they mean to allow.
 - `leafref` paths use a dedicated `LeafrefPath` type rather than the general XPath AST, matching RFC 7950 §9.9.2's tighter grammar and carrying the resolved target directly.

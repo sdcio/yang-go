@@ -225,13 +225,65 @@ leaf b { type t { pattern 'b'; } }
 leaf c { type string { pattern '('; } }`, yang.CodePatternLenient, "pattern 2:35", "pattern 5:32")
 }
 
-// TestAnchorsAreLiteral checks that a valid pattern is never changed, even one
-// whose author most likely meant anchors.
-func TestAnchorsAreLiteral(t *testing.T) {
-	for name, mode := range policyModes {
-		schema := mustCompile(t, mode, moduleText("1", `leaf a { type string { pattern '^a$'; } }`))
-		if p := onlyPattern(t, leafType(t, schema, "/m:a")); !p.MatchString("^a$") || p.MatchString("a") {
-			t.Errorf("%s: %s does not take ^ and $ literally", name, p.RE2)
+// TestAnchors checks that ^ and $ at the ends of a valid pattern are characters
+// under Strict, as XSD says, and anchors under Tolerant.
+func TestAnchors(t *testing.T) {
+	for raw, tt := range map[string]struct{ literal, anchored string }{
+		`^a$`:       {"^a$", "a"},
+		`^a.*`:      {"^ab", "ab"},
+		`a$`:        {"a$", "a"},
+		`^(a|b)\\$`: {`^b\$`, `b\`},
+		`^a|b$`:     {"b$", "b"},
+		`^$`:        {"^$", ""},
+	} {
+		body := "leaf a { type string { pattern '" + raw + "'; } }"
+		schemas := map[yang.PolicyMode]*yang.Schema{}
+		for _, mode := range policyModes {
+			schema, diags := compileText(t, mode, moduleText("1", body))
+			var want []string
+			if mode == yang.PolicyTolerant {
+				want = []string{"pattern_lenient pattern 2:32"}
+			}
+			var got []string
+			for _, d := range diags {
+				got = append(got, finding(d))
+				if d.Severity != yang.SeverityWarning {
+					t.Errorf("%s: severity of %s is %v, want a warning", raw, finding(d), d.Severity)
+				}
+			}
+			if schema == nil || !slices.Equal(got, want) {
+				t.Fatalf("%s: schema = %v, findings = %q, want %q", raw, schema != nil, got, want)
+			}
+			schemas[mode] = schema
+		}
+		strict := onlyPattern(t, leafType(t, schemas[yang.PolicyStrict], "/m:a"))
+		if !strict.MatchString(tt.literal) || strict.MatchString(tt.anchored) {
+			t.Errorf("%s: Strict does not take the ends literally: %s", raw, strict.RE2)
+		}
+		tolerant := onlyPattern(t, leafType(t, schemas[yang.PolicyTolerant], "/m:a"))
+		if tolerant.MatchString(tt.literal) || !tolerant.MatchString(tt.anchored) || tolerant.Raw != raw {
+			t.Errorf("%s: Tolerant does not take the ends as anchors: %+v", raw, tolerant)
+		}
+	}
+}
+
+// TestNoAnchors has valid patterns that mean the same under both policies.
+func TestNoAnchors(t *testing.T) {
+	for raw, match := range map[string]string{
+		`\^a`:       "^a",
+		`$1$[a-z]+`: "$1$x", // as in iana-crypt-hash
+		`a^b$c`:     "a^b$c",
+		`[$]`:       "$",
+		`^*`:        "^^", // nothing to repeat without the ^
+	} {
+		for name, mode := range policyModes {
+			schema, diags := compileText(t, mode, moduleText("1", "leaf a { type string { pattern '"+raw+"'; } }"))
+			if schema == nil || len(diags) > 0 {
+				t.Fatalf("%s, %s: findings = %+v", name, raw, diags)
+			}
+			if p := onlyPattern(t, leafType(t, schema, "/m:a")); !p.MatchString(match) {
+				t.Errorf("%s, %s: no match of %q; translation %s", name, raw, match, p.RE2)
+			}
 		}
 	}
 }
