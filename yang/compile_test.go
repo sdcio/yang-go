@@ -5,7 +5,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	yang "github.com/sdcio/yang-go"
+	"github.com/sdcio/yang-go/yang"
 )
 
 const systemModule = `module example-system {

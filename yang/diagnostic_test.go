@@ -5,7 +5,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	yang "github.com/sdcio/yang-go"
+	"github.com/sdcio/yang-go/yang"
 )
 
 const header = "module m {\n namespace \"urn:m\";\n prefix m;\n"

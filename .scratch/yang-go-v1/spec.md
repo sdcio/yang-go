@@ -113,7 +113,7 @@ The tree has typed nodes, lookup by **Qualified Name**, separate **Schema View**
 
 ### Shape of the library
 
-- The root package holds the input model, compiler, policy, diagnostics and compiled schema. A public XPath package holds the expression AST. The XSD-to-RE2 translator is internal.
+- The `yang` package, in `yang/`, holds the input model, compiler, policy, diagnostics and compiled schema. The public `yang/xpath` package holds the expression AST. The XSD-to-RE2 translator is internal.
 - The public API follows the signatures in the API document. It requires Go 1.23 or newer, for iterators.
 - Pure Go, no CGO, minimal dependencies.
 - The compiled schema is deeply immutable. Nothing is computed lazily after compilation, so reads need no locks.

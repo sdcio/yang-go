@@ -4,7 +4,9 @@ Requires Go 1.23+ (`iter.Seq`). All compiled types are deeply immutable and safe
 
 ## Package Layout
 
-- `yang` — root package: input schema set, compiler, `CompilePolicy`, diagnostics, `*Schema`, `*Module`, `Node` hierarchy, `*Type`, `*Identity`, `*Feature`, `*View`, `LeafrefPath`, `*Pattern`, `*ExtensionDef`/`*ExtensionInstance`.
+The repository root holds no Go files. Public packages live under `yang/`, everything else under `internal/`.
+
+- `yang` — the public package, imported as `github.com/sdcio/yang-go/yang`: input schema set, compiler, `CompilePolicy`, diagnostics, `*Schema`, `*Module`, `Node` hierarchy, `*Type`, `*Identity`, `*Feature`, `*View`, `LeafrefPath`, `*Pattern`, `*ExtensionDef`/`*ExtensionInstance`.
 - `yang/xpath` — immutable, namespace-bound XPath 1.0 AST for `when` and `must` expressions.
 - `internal/syntax` — YANG text to statements with exact positions; nesting is limited to 1000 levels.
 - `internal/grammar` — supported statements, their substatements and argument checks.
@@ -22,7 +24,7 @@ import (
 	"iter"
 	"regexp"
 
-	"github.com/sdcio/yang-go/xpath"
+	"github.com/sdcio/yang-go/yang/xpath"
 )
 
 type Conformance uint8
