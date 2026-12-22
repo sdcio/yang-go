@@ -8,6 +8,7 @@ The repository root holds no Go files. Public packages live under `yang/`, every
 
 - `yang` — the public package, imported as `github.com/sdcio/yang-go/yang`: input schema set, compiler, `CompilePolicy`, diagnostics, `*Schema`, `*Module`, `Node` hierarchy, `*Type`, `*Identity`, `*Feature`, `*View`, `LeafrefPath`, `*Pattern`, `*ExtensionDef`/`*ExtensionInstance`.
 - `yang/xpath` — immutable, namespace-bound XPath 1.0 AST for `when` and `must` expressions.
+- `internal/xpath` — parser for the expressions of `when` and `must`.
 - `internal/syntax` — YANG text to statements with exact positions, under the lexical rules of the version the file declares; nesting is limited to 1000 levels. It can also read only the header of a file, which tells modules from submodules.
 - `internal/grammar` — the statements of YANG 1.0 and 1.1: substatements, cardinality, argument syntax and statement order.
 - `internal/xsd2re2` — internal pure-Go XSD 1.0 to RE2 pattern translator (not exported in v1).
@@ -322,8 +323,8 @@ type Node interface {
 	Config() bool // false for state data, and for RPCs, actions, notifications and all nodes in them
 	Location() Location
 	IfFeatures() iter.Seq[*IfFeatureExpr]
-	When() iter.Seq[*WhenExpr]
-	Must() iter.Seq[*MustExpr]
+	When() iter.Seq[*WhenExpr] // its own, then those of the uses and augment statements that added the node itself, innermost first
+	Must() iter.Seq[*MustExpr] // its own, then those that a refine adds
 	Extensions() iter.Seq[*ExtensionInstance]
 	DeviatedNotSupported() bool
 	Provenance() Provenance
@@ -607,6 +608,7 @@ type Pattern struct {
 // MatchString honours InvertMatch. It returns true if the pattern is not Active.
 func (p *Pattern) MatchString(s string) bool
 
+// Nodes share WhenExpr and MustExpr values, which must not be changed.
 type WhenExpr struct {
 	Raw  string
 	Expr xpath.Expr
@@ -673,21 +675,48 @@ type ExtensionInstance struct {
 package xpath
 
 type QName struct {
-	Namespace string
+	Namespace string // empty for a function or variable without a prefix, and for *
 	Prefix    string // empty when unprefixed
-	Local     string
+	Local     string // * in a test for any name
 }
 
-// Expr is a closed interface for immutable XPath 1.0 AST nodes.
+// Expr is a closed interface for immutable XPath 1.0 AST nodes. The pointers to
+// the types below implement it.
 type Expr interface{ sealedExpr() }
 
 type BinaryExpr struct { Op string; Left, Right Expr }
 type UnaryExpr  struct { Op string; Operand Expr }
-type PathExpr   struct { Absolute bool; Steps []Step }
-type Step       struct { Axis string; Name QName; Predicates []Predicate }
-type Predicate  struct { Expr Expr }
 type FuncCall   struct { Name QName; Args []Expr }
 type Literal    struct { Value string }
 type Number     struct { Value float64 }
 type VarRef     struct { Name QName }
+
+// PathExpr starts at the nodes of Start if that is not nil, as in
+// current()/../a, at the root if Absolute, and else at the context node.
+type PathExpr struct { Start Expr; Absolute bool; Steps []Step }
+
+// Step has no abbreviations: // becomes the step descendant-or-self::node().
+type Step struct {
+	Axis       string
+	Test       NodeTest
+	Name       QName  // for TestName only
+	Target     string // of TestProcessingInstruction, or empty
+	Predicates []Predicate
+}
+
+type NodeTest uint8
+
+const (
+	TestName NodeTest = iota // a, p:a, * or p:*
+	TestNode                 // node()
+	TestText
+	TestComment
+	TestProcessingInstruction
+)
+
+type Predicate struct { Expr Expr }
+
+// FilterExpr has predicates on an expression that is not a path or that is in
+// parentheses, as in (a | b)[1].
+type FilterExpr struct { Expr Expr; Predicates []Predicate }
 ```

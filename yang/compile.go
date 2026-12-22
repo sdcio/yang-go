@@ -17,7 +17,8 @@ import (
 // system is used by one goroutine at a time.
 //
 // The grammar of every statement is checked, typedefs and identities are resolved,
-// groupings are expanded and augments are applied, but deviations are not.
+// groupings are expanded, augments are applied and when and must expressions are
+// parsed, but deviations are not applied.
 func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c := compiler{
 		set:        set,
@@ -34,6 +35,8 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 
 		numbers:      map[*Type]map[string]int64{},
 		joinedRanges: map[*Range][]Range{},
+
+		expressions: newExpressionCache(),
 	}
 	c.forgetNodes()
 	c.load()
@@ -77,6 +80,8 @@ type compiler struct {
 	uses      map[*syntax.Statement]*grouping // what a uses statement refers to; nil if that is not usable
 	reported  map[string]bool                 // findings inside groupings; see reportWithin
 
+	expressions expressionCache
+
 	augments []*augmentation // of all implemented modules, shallow targets first
 
 	nodeRecords
@@ -92,11 +97,13 @@ type compiler struct {
 
 // nodeRecords holds what is known about nodes only during compilation.
 type nodeRecords struct {
-	origins    map[Node]origin     // of written nodes
-	refined    map[nodeName]origin // properties that a refine replaces, by keyword
-	added      map[Node][]origin   // the must and if-feature statements that refines add
-	incomplete map[place]bool      // places that lack any number of children because of errors
-	absent     map[childName]bool  // children that have errors
+	origins    map[Node]origin                     // of written nodes
+	refined    map[nodeName]origin                 // properties that a refine replaces, by keyword
+	added      map[Node][]origin                   // the must and if-feature statements that refines add
+	removed    map[Node]map[*syntax.Statement]bool // statements that deviations take away
+	conditions map[Node][]origin                   // the when and if-feature statements of each uses or augment that created the node directly, innermost first
+	incomplete map[place]bool                      // places that lack any number of children because of errors
+	absent     map[childName]bool                  // children that have errors
 }
 
 // nodeName is the name of a property of a node.
@@ -127,7 +134,7 @@ type childName struct {
 }
 
 func (c *compiler) forgetNodes() {
-	c.nodeRecords = nodeRecords{map[Node]origin{}, map[nodeName]origin{}, map[Node][]origin{}, map[place]bool{}, map[childName]bool{}}
+	c.nodeRecords = nodeRecords{map[Node]origin{}, map[nodeName]origin{}, map[Node][]origin{}, map[Node]map[*syntax.Statement]bool{}, map[Node][]origin{}, map[place]bool{}, map[childName]bool{}}
 }
 
 // origin is a statement that defines a node or property.

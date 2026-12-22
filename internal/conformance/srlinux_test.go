@@ -93,10 +93,22 @@ func TestSRLinuxTree(t *testing.T) {
 		t.Run(policy.name, func(t *testing.T) {
 			schema := mustCompile(t, set, policy.mode)
 			kinds := map[yang.NodeKind]int{}
-			total := 0
+			total, whens, musts := 0, 0, 0
 			for n := range nodes(schema.SchemaChildren()) {
 				kinds[n.Kind()]++
 				total++
+				for when := range n.When() {
+					whens++
+					if when.Expr == nil {
+						t.Errorf("%s has a when without an expression", n.SchemaPath())
+					}
+				}
+				for must := range n.Must() {
+					musts++
+					if must.Expr == nil {
+						t.Errorf("%s has a must without an expression", n.SchemaPath())
+					}
+				}
 				if found, err := schema.FindSchemaPath(n.SchemaPath()); err != nil || found != n {
 					t.Errorf("schema path %s finds %v, %v", n.SchemaPath(), found, err)
 				}
@@ -106,7 +118,7 @@ func TestSRLinuxTree(t *testing.T) {
 					}
 				}
 			}
-			t.Logf("%d modules, %d nodes, by kind %v", len(set.Modules), total, kinds)
+			t.Logf("%d modules, %d nodes, by kind %v, %d when and %d must expressions", len(set.Modules), total, kinds, whens, musts)
 		})
 	}
 }

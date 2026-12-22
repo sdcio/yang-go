@@ -53,6 +53,12 @@ type Node interface {
 	Config() bool          // false for state data, and for RPCs, actions, notifications and all nodes in them
 	Location() Location
 	Provenance() Provenance
+
+	// When returns the conditions for the node to exist: its own, then those of the
+	// uses and augment statements that added it itself, the innermost first. The
+	// conditions of the nodes around it count too, but are not repeated here.
+	When() iter.Seq[*WhenExpr]
+	Must() iter.Seq[*MustExpr] // its own, then those that a refine adds
 }
 
 // BranchNode is a Node that can have children. The Schema View has every
@@ -91,6 +97,8 @@ type node struct {
 
 	description string
 	reference   string
+	when        []*WhenExpr
+	must        []*MustExpr
 }
 
 func (n *node) sealedNode() *node     { return n }
@@ -105,6 +113,9 @@ func (n *node) Reference() string     { return n.reference }
 func (n *node) Status() Status        { return n.status }
 func (n *node) Config() bool          { return n.config }
 func (n *node) Location() Location    { return n.location }
+
+func (n *node) When() iter.Seq[*WhenExpr] { return slices.Values(n.when) }
+func (n *node) Must() iter.Seq[*MustExpr] { return slices.Values(n.must) }
 
 func (n *node) DataParent() Node {
 	parent := n.parent

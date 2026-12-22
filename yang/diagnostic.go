@@ -34,15 +34,19 @@ const (
 	CodeEmptyInputOutput                                       // an input or output without data nodes
 	CodeRefineWithoutBlock                                     // YANG 1.1 only: a refine without braces
 	CodeMisplacedDeviateSubstatement                           // a substatement of deviate that its kind of deviation does not take
+	CodeXPathNonStandardFunction                               // a function that neither XPath 1.0 nor YANG 1.1 has
+	CodeXPathFunctionArity                                     // a function with the wrong number of arguments
 
 	// Always warnings.
-	CodeYang10UnknownStringEscape // YANG 1.0 only; the backslash stands for itself
-	CodeRangePlusSign             // a range boundary such as +5, which means the same as 5
-	CodeByteOrderMark             // a file that starts with a byte order mark, which is skipped
+	CodeXPathFunctionRequiresYang11 // a function of YANG 1.1 in a YANG 1.0 file
+	CodeYang10UnknownStringEscape   // YANG 1.0 only; the backslash stands for itself
+	CodeRangePlusSign               // a range boundary such as +5, which means the same as 5
+	CodeByteOrderMark               // a file that starts with a byte order mark, which is skipped
 
 	// Always informational.
 	CodeCanonicalStatementOrder
 	CodeRevisionStatementOrder
+	CodeXPathUnprefixedAtRoot // a name without a prefix where the context node is the root, which has no namespace
 
 	// Always errors.
 	CodeSyntaxError   // any violation of the YANG syntax or of a statement's rules without its own code
@@ -88,6 +92,14 @@ func (c DiagnosticCode) String() string {
 		return "refine_without_block"
 	case CodeMisplacedDeviateSubstatement:
 		return "misplaced_deviate_substatement"
+	case CodeXPathNonStandardFunction:
+		return "xpath_non_standard_function"
+	case CodeXPathFunctionArity:
+		return "xpath_function_arity"
+	case CodeXPathFunctionRequiresYang11:
+		return "xpath_function_requires_yang11"
+	case CodeXPathUnprefixedAtRoot:
+		return "xpath_unprefixed_at_root"
 	case CodeRangePlusSign:
 		return "range_plus_sign"
 	case CodeByteOrderMark:
@@ -120,13 +132,13 @@ func (c DiagnosticCode) severity(mode PolicyMode) Severity {
 	switch c {
 	case CodeDuplicateImplementedRevision, CodeSubmoduleCircularInclude, CodeUnappliedAugment, CodeAugmentMandatoryCrossModule, CodeOrphanSubmodule,
 		CodeTypedefInUnincludedSubmodule, CodePatternLenient, CodeDuplicateModuleNamespace, CodeEmptyList, CodeEmptyAugment, CodeEmptyInputOutput,
-		CodeRefineWithoutBlock, CodeMisplacedDeviateSubstatement:
+		CodeRefineWithoutBlock, CodeMisplacedDeviateSubstatement, CodeXPathNonStandardFunction, CodeXPathFunctionArity:
 		if mode == PolicyTolerant {
 			return SeverityWarning
 		}
-	case CodeYang10UnknownStringEscape, CodeRangePlusSign, CodeByteOrderMark:
+	case CodeYang10UnknownStringEscape, CodeRangePlusSign, CodeByteOrderMark, CodeXPathFunctionRequiresYang11:
 		return SeverityWarning
-	case CodeCanonicalStatementOrder, CodeRevisionStatementOrder:
+	case CodeCanonicalStatementOrder, CodeRevisionStatementOrder, CodeXPathUnprefixedAtRoot:
 		return SeverityInfo
 	}
 	return SeverityError
