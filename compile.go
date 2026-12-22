@@ -12,8 +12,8 @@ import (
 )
 
 // Compile compiles set into a schema. The schema is nil if any diagnostic has
-// SeverityError; other diagnostics accompany a usable schema. Every code
-// reported so far is an error in both policy modes.
+// SeverityError; other diagnostics accompany a usable schema. No
+// finding depends on the policy mode.
 func Compile(set SchemaSet, _ CompileOptions) (*Schema, []Diagnostic) {
 	c := compiler{schema: &Schema{roots: children{}}}
 	for _, input := range set.Modules {
@@ -60,14 +60,10 @@ func (c *compiler) compileModule(fsys fs.FS, input ModuleInput) {
 		return
 	}
 
-	module := &Module{name: root.Arg}
-	for _, st := range root.Subs {
-		switch st.Keyword {
-		case "namespace":
-			module.namespace = st.Arg
-		case "prefix":
-			module.prefix = st.Arg
-		}
+	module := &Module{
+		name:      root.Arg,
+		namespace: root.Sub("namespace").Arg,
+		prefix:    root.Sub("prefix").Arg,
 	}
 	c.schema.modules = append(c.schema.modules, module)
 
@@ -114,16 +110,11 @@ func (c *compiler) compileNodes(st *syntax.Statement, module *Module, parent Nod
 }
 
 func (c *compiler) compileType(leaf *syntax.Statement) *Type {
-	for _, st := range leaf.Subs {
-		if st.Keyword != "type" {
-			continue
-		}
-		kind, ok := builtinTypes[st.Arg]
-		if !ok {
-			c.report(errorAt(CodeUnknownType, Location(st.ArgPos), st.Keyword,
-				fmt.Sprintf("%q is not a supported builtin type", st.Arg)))
-		}
-		return &Type{kind: kind}
+	st := leaf.Sub("type")
+	kind, ok := builtinTypes[st.Arg]
+	if !ok {
+		c.report(errorAt(CodeUnknownType, Location(st.ArgPos), st.Keyword,
+			fmt.Sprintf("%q is not a supported builtin type", st.Arg)))
 	}
-	return nil
+	return &Type{kind: kind}
 }

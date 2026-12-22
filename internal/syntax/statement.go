@@ -23,6 +23,16 @@ type Statement struct {
 	Subs    []*Statement
 }
 
+// Sub returns the first substatement with the given keyword, or nil.
+func (s *Statement) Sub(keyword string) *Statement {
+	for _, sub := range s.Subs {
+		if sub.Keyword == keyword {
+			return sub
+		}
+	}
+	return nil
+}
+
 // Error is a violation of the YANG syntax or grammar.
 type Error struct {
 	Pos     Position

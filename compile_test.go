@@ -1,6 +1,7 @@
 package yang_test
 
 import (
+	"errors"
 	"testing"
 	"testing/fstest"
 
@@ -138,7 +139,7 @@ func TestFindDataPathErrors(t *testing.T) {
 		"",
 		"/",
 		"example-system:system",
-		"/system",
+		"/missing",
 		"/other:system",
 		"/example-system:missing",
 		"/example-system:system/",
@@ -150,4 +151,54 @@ func TestFindDataPathErrors(t *testing.T) {
 			t.Errorf("FindDataPath(%q) = %v, %v; want nil and an error", path, node, err)
 		}
 	}
+}
+
+// compileModules compiles one implemented module per text, in order.
+func compileModules(t *testing.T, texts ...string) *yang.Schema {
+	t.Helper()
+	files := fstest.MapFS{}
+	set := yang.SchemaSet{FS: files}
+	for i, text := range texts {
+		path := string(rune('a'+i)) + ".yang"
+		files[path] = &fstest.MapFile{Data: []byte(text)}
+		set.Modules = append(set.Modules, yang.ModuleInput{Path: path})
+	}
+	schema, diags := yang.Compile(set, yang.CompileOptions{})
+	if schema == nil {
+		t.Fatalf("Compile() returned no schema: %+v", diags)
+	}
+	return schema
+}
+
+func TestUnqualifiedRootSegment(t *testing.T) {
+	schema := compileModules(t,
+		`module m { namespace "urn:m"; prefix m; container shared; container only-m { leaf x { type string; } } }`,
+		`module n { namespace "urn:n"; prefix n; container shared; }`,
+	)
+	if got := mustFind(t, schema, "/only-m/x").QualifiedName(); got != "m:x" {
+		t.Errorf("found %q, want m:x", got)
+	}
+
+	node, err := schema.FindDataPath("/shared")
+	var ambiguous *yang.AmbiguousPathError
+	if node != nil || !errors.As(err, &ambiguous) {
+		t.Fatalf("FindDataPath() = %v, %v; want nil and *AmbiguousPathError", node, err)
+	}
+	if ambiguous.Path != "/shared" || ambiguous.Segment != "shared" {
+		t.Errorf("error = %+v", ambiguous)
+	}
+	if c := ambiguous.Candidates; len(c) != 2 || c[0].QualifiedName() != "m:shared" || c[1].QualifiedName() != "n:shared" {
+		t.Errorf("Candidates = %v, want m:shared and n:shared", c)
+	}
+}
+
+func TestQualifiedSegmentNamesTheModule(t *testing.T) {
+	schema := compileModules(t,
+		`module m { namespace "urn:same"; prefix m; container a; }`,
+		`module n { namespace "urn:same"; prefix n; container b; }`,
+	)
+	if node, err := schema.FindDataPath("/m:b"); err == nil {
+		t.Errorf("FindDataPath(/m:b) = %v, want an error", node.QualifiedName())
+	}
+	mustFind(t, schema, "/n:b")
 }

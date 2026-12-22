@@ -23,12 +23,13 @@ type SchemaSet struct {
 	Modules []ModuleInput
 }
 
-// PolicyMode selects how deviations from the YANG RFCs are treated.
+// PolicyMode selects how deviations from the YANG RFCs are treated. Both modes
+// report every current diagnostic code as an error.
 type PolicyMode uint8
 
 const (
-	PolicyStrict   PolicyMode = iota // follow the RFCs
-	PolicyTolerant                   // accept known vendor quirks with a warning
+	PolicyStrict   PolicyMode = iota // RFC rules
+	PolicyTolerant                   // preset for vendor models
 )
 
 // CompilePolicy governs which findings prevent a schema.

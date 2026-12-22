@@ -29,6 +29,19 @@ type childKey struct {
 
 type children map[childKey]Node
 
+// find returns the children with the given name that belong to one of modules,
+// in the order of modules. Modules may share a namespace, so a key match alone
+// does not identify the module.
+func (c children) find(modules []*Module, name string) []Node {
+	var matches []Node
+	for _, module := range modules {
+		if child, ok := c[childKey{module.namespace, name}]; ok && child.Module() == module {
+			matches = append(matches, child)
+		}
+	}
+	return matches
+}
+
 // node holds what all node kinds have in common.
 type node struct {
 	name     string

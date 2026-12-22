@@ -1,6 +1,7 @@
 package yang_test
 
 import (
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -33,6 +34,7 @@ func TestErrorDiagnostics(t *testing.T) {
 		{"tab is one column", header + "\t\t;\n}\n", yang.CodeSyntaxError, 4, 3},
 		{"CRLF line endings", "module m {\r\n namespace \"urn:m\";\r\n ;\r\n}\r\n", yang.CodeSyntaxError, 3, 2},
 		{"invalid UTF-8", header + " description \"é\xff\";\n}\n", yang.CodeSyntaxError, 4, 16},
+		{"nesting too deep", header + strings.Repeat("container a{", 2_000), yang.CodeSyntaxError, 4, 11989},
 		{"not a module", "container a;\n", yang.CodeSyntaxError, 1, 1},
 		{"unknown statement", header + " contaner a;\n}\n", yang.CodeSyntaxError, 4, 2},
 		{"invalid identifier", header + " container 1a;\n}\n", yang.CodeSyntaxError, 4, 12},
@@ -112,5 +114,38 @@ func TestImportOnlyModuleAddsNoNodes(t *testing.T) {
 	}
 	if node, err := schema.FindDataPath("/m:a"); err == nil {
 		t.Errorf("FindDataPath() = %v, want an error", node)
+	}
+}
+
+func TestDiagnosticCodeStrings(t *testing.T) {
+	for code, want := range map[yang.DiagnosticCode]string{
+		yang.CodeSyntaxError:        "syntax_error",
+		yang.CodeUnreadableFile:     "unreadable_file",
+		yang.CodeUnknownType:        "unknown_type",
+		yang.CodeDuplicateChildName: "duplicate_child_name",
+	} {
+		if got := code.String(); got != want {
+			t.Errorf("String() = %q, want %q", got, want)
+		}
+	}
+}
+
+func TestRelatedLocations(t *testing.T) {
+	for name, tt := range map[string]struct {
+		text         string
+		line, column int
+	}{
+		"repeated statement": {header + " prefix n;\n}\n", 3, 2},
+		"duplicate child":    {header + " container a;\n container a;\n}\n", 4, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, diags := compileText(t, yang.PolicyStrict, tt.text)
+			if len(diags) != 1 || len(diags[0].Related) != 1 {
+				t.Fatalf("diagnostics = %+v, want one with one related location", diags)
+			}
+			if got := diags[0].Related[0]; got.Line != tt.line || got.Column != tt.column {
+				t.Errorf("related location = %+v, want %d:%d", got, tt.line, tt.column)
+			}
+		})
 	}
 }

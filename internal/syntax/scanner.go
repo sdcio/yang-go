@@ -27,7 +27,7 @@ func (s *scanner) checkEncoding() *Error {
 		if r, size := utf8.DecodeRune(scan.src[scan.pos:]); r == utf8.RuneError && size == 1 {
 			start := scan.mark()
 			scan.advance()
-			return scan.fail(start, "", "invalid UTF-8 encoding")
+			return scan.failFrom(start, "", "invalid UTF-8 encoding")
 		}
 		scan.advance()
 	}
@@ -75,13 +75,13 @@ func (s *scanner) unquoted(keyword string) (string, Position, *Error) {
 		if isQuote(c) {
 			start := s.mark()
 			s.advance()
-			return "", loc, s.fail(start, keyword, "quote inside an unquoted string")
+			return "", loc, s.failFrom(start, keyword, "quote inside an unquoted string")
 		}
 		if s.at("//") || s.at("/*") || s.at("*/") {
 			start := s.mark()
 			s.advance()
 			s.advance()
-			return "", loc, s.fail(start, keyword, "comment marker inside an unquoted string")
+			return "", loc, s.failFrom(start, keyword, "comment marker inside an unquoted string")
 		}
 		s.advance()
 	}
@@ -113,7 +113,7 @@ func (s *scanner) quoted(keyword string) (string, Position, *Error) {
 				value.WriteByte(s.peek())
 			default:
 				s.advance()
-				return "", loc, s.fail(start, keyword, "invalid escape sequence in a double-quoted string")
+				return "", loc, s.failFrom(start, keyword, "invalid escape sequence in a double-quoted string")
 			}
 			s.advance()
 		default:
@@ -123,7 +123,7 @@ func (s *scanner) quoted(keyword string) (string, Position, *Error) {
 		}
 	}
 	loc.ByteEnd = loc.ByteStart + 1
-	return "", loc, s.failSpan(loc, keyword, "unterminated string")
+	return "", loc, s.failAt(loc, keyword, "unterminated string")
 }
 
 // skipSeparators skips whitespace and comments.
@@ -143,7 +143,7 @@ func (s *scanner) skipSeparators() *Error {
 			start.ByteEnd = s.pos
 			for !s.at("*/") {
 				if s.pos == len(s.src) {
-					return s.failSpan(start, "", "unterminated comment")
+					return s.failAt(start, "", "unterminated comment")
 				}
 				s.advance()
 			}
@@ -194,13 +194,14 @@ func (s *scanner) mark() Position {
 	}
 }
 
-// fail reports an error spanning from start to the current position.
-func (s *scanner) fail(start Position, keyword, message string) *Error {
+// failFrom reports an error spanning from start to the current position.
+func (s *scanner) failFrom(start Position, keyword, message string) *Error {
 	start.ByteEnd = s.pos
-	return s.failSpan(start, keyword, message)
+	return s.failAt(start, keyword, message)
 }
 
-func (s *scanner) failSpan(loc Position, keyword, message string) *Error {
+// failAt reports an error with the span of loc.
+func (s *scanner) failAt(loc Position, keyword, message string) *Error {
 	return &Error{Pos: loc, Keyword: keyword, Message: message}
 }
 
@@ -213,7 +214,7 @@ func (s *scanner) unexpected(keyword, want string) *Error {
 		found = fmt.Sprintf("%q", r)
 		s.advance()
 	}
-	return s.fail(start, keyword, fmt.Sprintf("unexpected %s, expected %s", found, want))
+	return s.failFrom(start, keyword, fmt.Sprintf("unexpected %s, expected %s", found, want))
 }
 
 func isSpace(c byte) bool {

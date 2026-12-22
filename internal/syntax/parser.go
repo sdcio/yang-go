@@ -8,11 +8,16 @@ import (
 // parser builds statements from scanned text and stops at the first error.
 type parser struct {
 	scanner
+	depth int // number of open statements
 }
+
+// maxDepth bounds recursion here and in every later walk over the statements,
+// because Go cannot recover from an exhausted stack.
+const maxDepth = 1000
 
 // Parse parses src as a single top-level statement.
 func Parse(file string, src []byte) (*Statement, *Error) {
-	p := &parser{scanner{src: src, file: file, line: 1, column: 1}}
+	p := &parser{scanner: scanner{src: src, file: file, line: 1, column: 1}}
 	if err := p.checkEncoding(); err != nil {
 		return nil, err
 	}
@@ -47,9 +52,14 @@ func (p *parser) parseStatement(parent *Statement) (*Statement, *Error) {
 		return nil, err
 	}
 	if !isKeyword(st.Keyword) {
-		return nil, p.fail(st.Pos, parentKeyword, fmt.Sprintf("invalid statement keyword %q", st.Keyword))
+		return nil, p.failFrom(st.Pos, parentKeyword, fmt.Sprintf("invalid statement keyword %q", st.Keyword))
 	}
 	st.ArgPos = st.Pos
+	if p.depth == maxDepth {
+		return nil, p.failAt(st.Pos, st.Keyword, fmt.Sprintf("statements are nested more than %d levels deep", maxDepth))
+	}
+	p.depth++
+	defer func() { p.depth-- }()
 
 	if err := p.skipSeparators(); err != nil {
 		return nil, err
