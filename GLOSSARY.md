@@ -53,7 +53,7 @@ Navigation over the **Compiled Schema Tree** that exposes only protocol-accessib
 _Avoid_: Flattened tree, instance view
 
 **Feature View**:
-A lightweight immutable projection over a **Compiled Schema Tree** parameterized by an enabled feature set, filtering conditional nodes, enums, bits, and identities without recompiling or mutating the tree.
+A lightweight immutable projection over a **Compiled Schema Tree** parameterized by an enabled feature set, filtering conditional nodes, enums, bits, and identities without recompiling or mutating the tree. A feature that no module defines is never enabled.
 _Avoid_: Pruned schema, feature-filtered tree
 
 **Qualified Name**:

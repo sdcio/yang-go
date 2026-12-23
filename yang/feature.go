@@ -64,6 +64,7 @@ const (
 	opNot = -1 - iota
 	opAnd
 	opOr
+	opUndefined // the index of a feature that is not defined, which is always off
 )
 
 // FeatureExpr is a FeatureRef, FeatureNot, FeatureAnd or FeatureOr. The operators
@@ -71,9 +72,10 @@ const (
 // kind are grouped from the left.
 type FeatureExpr interface{ sealedFeatureExpr() }
 
-// FeatureRef is true if the feature is enabled.
+// FeatureRef is true if the feature is enabled. Under PolicyTolerant the module can
+// lack the feature, which is then never enabled.
 type FeatureRef struct {
-	Module string // name of the module that defines the feature
+	Module string // name of the module that the prefix stands for
 	Name   string
 }
 

@@ -125,7 +125,8 @@ func dependenciesFirst(all []*feature) []*Feature {
 
 // findFeature returns the feature that name in the if-feature statement st of u
 // refers to. It returns nil if there is none or its meaning is not clear, which is
-// reported here or was when the cause was found.
+// reported here or was when the cause was found. Under PolicyTolerant a feature that
+// is not defined has the index opUndefined instead.
 func (c *compiler) findFeature(st *syntax.Statement, name string, u *unit) *feature {
 	d, local, ok := c.resolve(u, st, name)
 	if !ok {
@@ -134,9 +135,14 @@ func (c *compiler) findFeature(st *syntax.Statement, name string, u *unit) *feat
 	f := d.features[local]
 	switch {
 	case f == nil:
-		if !d.lacksUnit && !d.mayDefine("feature", local) {
-			c.rejectLink(CodeUnknownFeature, st, fmt.Sprintf("feature %q is not defined", name))
+		if d.lacksUnit || d.mayDefine("feature", local) {
+			return nil
 		}
+		if c.policy.Mode == PolicyTolerant {
+			c.rejectLink(CodeIfFeatureUndefined, st, fmt.Sprintf("feature %q is not defined, so it is never enabled", name))
+			return &feature{compiled: &Feature{name: local, module: d.Module, index: opUndefined}}
+		}
+		c.rejectLink(CodeUnknownFeature, st, fmt.Sprintf("feature %q is not defined", name))
 		return nil
 	case f.ambiguous:
 		return nil
@@ -213,7 +219,11 @@ func (c *compiler) parseIfFeature(st *syntax.Statement, u *unit) *IfFeatureExpr 
 			features[token.text] = f
 			complete = complete && f != nil
 		}
-		if complete {
+		switch {
+		case !complete:
+		case f.compiled.index == opUndefined:
+			fmt.Fprintf(&identity, " %s:%s", f.compiled.module.name, f.compiled.name)
+		default:
 			fmt.Fprintf(&identity, " %d", f.compiled.index)
 		}
 	}

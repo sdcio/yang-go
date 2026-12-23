@@ -494,26 +494,13 @@ container a { if-feature old:f; } container b { if-feature new:f; }`)).
 	checkVisible(t, schema, map[string]string{"n:f": "/m:a", "n:f n:g": "/m:a /m:b"})
 }
 
+// For features that are not defined, see TestUndefinedFeature.
 func TestFeatureErrors(t *testing.T) {
 	for name, tt := range map[string]struct {
 		set  *fileSet
 		want []string
 	}{
-		"in a node":      {oneModule("1.1", `container a { if-feature f; }`), []string{"m.yang unknown_feature if-feature 2:26"}},
-		"in a feature":   {oneModule("1.1", `feature a { if-feature f; }`), []string{"m.yang unknown_feature if-feature 2:24"}},
-		"in an identity": {oneModule("1.1", `identity a { if-feature f; }`), []string{"m.yang unknown_feature if-feature 2:25"}},
-		"in an enum": {oneModule("1.1", `typedef t { type enumeration { enum a { if-feature f; } } }`),
-			[]string{"m.yang unknown_feature if-feature 2:52"}},
-		"in a uses":                {oneModule("1.1", `grouping g; uses g { if-feature f; }`), []string{"m.yang unknown_feature if-feature 2:33"}},
-		"in an augment":            {oneModule("1.1", `container c; augment /m:c { if-feature f; container d; }`), []string{"m.yang unknown_feature if-feature 2:40"}},
-		"in a refine":              {oneModule("1.1", `grouping g { container a; } uses g { refine a { if-feature f; } }`), []string{"m.yang unknown_feature if-feature 2:60"}},
-		"in an operation":          {oneModule("1.1", `rpc r { if-feature f; }`), []string{"m.yang unknown_feature if-feature 2:20"}},
-		"used twice in a grouping": {oneModule("1.1", `grouping g { container a { if-feature f; } } container x { uses g; } container y { uses g; }`), []string{"m.yang unknown_feature if-feature 2:39"}},
-		"in an import-only module": {newSet().importOnly("n.yang", module("n", "1.1", `container a { if-feature f; }`)), []string{"n.yang unknown_feature if-feature 2:26"}},
-		"of another module": {newSet().implement("m.yang", module("m", "1.1", `import n { prefix n; } container a { if-feature "n:f or g"; } feature g;`)).
-			implement("n.yang", module("n", "1.1", ``)), []string{"m.yang unknown_feature if-feature 2:49"}},
-		"named twice in an expression": {oneModule("1.1", `container a { if-feature "f or not f"; }`), []string{"m.yang unknown_feature if-feature 2:26"}},
-		"prefix not declared":          {oneModule("1.1", `container a { if-feature x:f; }`), []string{"m.yang syntax_error if-feature 2:26"}},
+		"prefix not declared": {oneModule("1.1", `container a { if-feature x:f; }`), []string{"m.yang syntax_error if-feature 2:26"}},
 		"module not in the set": {oneModule("1.1", `import n { prefix n; } container a { if-feature n:f; }`),
 			[]string{"m.yang missing_import import 2:8"}},
 		"broken feature": {oneModule("1.1", `feature f { status old; } feature g { statsu current; } container a { if-feature "f and g"; }`),

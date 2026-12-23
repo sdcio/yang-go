@@ -68,6 +68,7 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 	yang.CodeImportRevisionMismatch: newSet().
 		implement("m.yang", module("m", "1.1", `import n { prefix n; revision-date 2020-01-01; }`)).
 		importOnly("n.yang", revised("2021-01-01", "1.1")),
+	yang.CodeIfFeatureUndefined:           oneModule("1.1", `leaf a { if-feature f; type string; }`),
 	yang.CodeXPathNonStandardFunction:     oneModule("1.1", `container c { must "f()"; }`),
 	yang.CodeXPathFunctionArity:           oneModule("1.1", `container c { must "true(1)"; }`),
 	yang.CodeXPathFunctionRequiresYang11:  oneModule("1", `container c { must "deref(.)"; }`),
@@ -85,16 +86,19 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 	yang.CodeKeyLeafHasDefault:            oneModule("1.1", `list l { key a; leaf a { type string; default x; } }`),
 	yang.CodeRevisionStatementOrder:       oneModule("1.1", `revision 2020-01-01; revision 2021-01-01;`),
 
-	yang.CodeSyntaxError:            oneModule("1.1", `leaf a;`),
-	yang.CodeMissingImport:          oneModule("1.1", `import absent { prefix x; }`),
-	yang.CodeUnreadableFile:         {files: fstest.MapFS{}, inputs: []yang.ModuleInput{{Path: "m.yang"}}},
-	yang.CodeUnknownType:            oneModule("1.1", `leaf a { type t; }`),
-	yang.CodeDuplicateChildName:     oneModule("1.1", `container a; container a;`),
-	yang.CodeUnknownChildName:       oneModule("1.1", `choice c { default a; case b; }`),
-	yang.CodeUnknownGrouping:        oneModule("1.1", `uses g;`),
-	yang.CodeUnknownIdentity:        oneModule("1.1", `identity a { base b; }`),
-	yang.CodeIdentityCycle:          oneModule("1.1", `identity a { base a; }`),
-	yang.CodeUnknownFeature:         oneModule("1.1", `leaf a { if-feature f; type string; }`),
+	yang.CodeSyntaxError:        oneModule("1.1", `leaf a;`),
+	yang.CodeMissingImport:      oneModule("1.1", `import absent { prefix x; }`),
+	yang.CodeUnreadableFile:     {files: fstest.MapFS{}, inputs: []yang.ModuleInput{{Path: "m.yang"}}},
+	yang.CodeUnknownType:        oneModule("1.1", `leaf a { type t; }`),
+	yang.CodeDuplicateChildName: oneModule("1.1", `container a; container a;`),
+	yang.CodeUnknownChildName:   oneModule("1.1", `choice c { default a; case b; }`),
+	yang.CodeUnknownGrouping:    oneModule("1.1", `uses g;`),
+	yang.CodeUnknownIdentity:    oneModule("1.1", `identity a { base b; }`),
+	yang.CodeIdentityCycle:      oneModule("1.1", `identity a { base a; }`),
+	yang.CodeUnknownFeature: newSet().
+		implement("m.yang", module("m", "1", `include s; leaf a { if-feature f; type string; }`)).
+		unlisted("s.yang", submodule("s", "1", `include u;`)).
+		unlisted("u.yang", submodule("u", "1", `feature f;`)),
 	yang.CodeFeatureCycle:           oneModule("1.1", `feature f { if-feature f; }`),
 	yang.CodeLeafrefCycle:           oneModule("1.1", `leaf a { type leafref { path "../a"; } }`),
 	yang.CodeInvalidDefault:         oneModule("1.1", `leaf a { type int8; default x; }`),
@@ -117,6 +121,7 @@ var tolerantCodes = map[yang.DiagnosticCode]yang.DiagnosticCode{
 	yang.CodeFaultInUnusedGrouping:       yang.CodeUnknownChildName,
 	yang.CodeDefaultWhitespace:           yang.CodeInvalidDefault,
 	yang.CodeImportRevisionMismatch:      yang.CodeMissingImport,
+	yang.CodeIfFeatureUndefined:          yang.CodeUnknownFeature,
 }
 
 var ruleActions = map[yang.RuleAction]yang.Severity{

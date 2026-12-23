@@ -66,6 +66,7 @@ const (
 	CodeFaultInUnusedGrouping       // an error in a grouping from which nothing in the schema comes
 	CodeDefaultWhitespace           // a default that is valid only without the whitespace around it, which is removed
 	CodeImportRevisionMismatch      // an import of a module revision that is not there; another revision is used
+	CodeIfFeatureUndefined          // an if-feature with a feature that is not defined; the feature is never enabled
 
 	// Always warnings.
 	CodeXPathFunctionRequiresYang11  // a function of YANG 1.1 in a YANG 1.0 file
@@ -91,7 +92,7 @@ const (
 	CodeDuplicateChildName
 	CodeUnknownChildName       // a key, unique path, default case, refine or, only under PolicyStrict, deviation that names a node that does not exist
 	CodeIdentityCycle          // an identity that is derived from itself
-	CodeUnknownFeature         // an if-feature that names a feature that does not exist or that a YANG 1.0 file cannot use
+	CodeUnknownFeature         // an if-feature with a feature that a YANG 1.0 file cannot use or, only under PolicyStrict, that is not defined
 	CodeFeatureCycle           // a feature that depends on itself
 	CodeLeafrefCycle           // a leafref that refers to itself, directly or through others
 	CodeInvalidDefault         // a default that is no value of its type, whatever the restrictions
@@ -148,6 +149,8 @@ func (c DiagnosticCode) String() string {
 		return "default_whitespace"
 	case CodeImportRevisionMismatch:
 		return "import_revision_mismatch"
+	case CodeIfFeatureUndefined:
+		return "if_feature_undefined"
 	case CodeXPathNonStandardFunction:
 		return "xpath_non_standard_function"
 	case CodeXPathFunctionArity:
@@ -218,7 +221,8 @@ func (c DiagnosticCode) severity(mode PolicyMode) Severity {
 		if mode == PolicyTolerant {
 			return SeverityWarning
 		}
-	case CodeDeviateNotSupportedRetained, CodeFaultInUnusedGrouping, CodeDefaultWhitespace, CodeImportRevisionMismatch:
+	case CodeDeviateNotSupportedRetained, CodeFaultInUnusedGrouping, CodeDefaultWhitespace, CodeImportRevisionMismatch,
+		CodeIfFeatureUndefined:
 		return SeverityWarning
 	case CodeXPathFunctionRequiresYang11, CodeYang10UnknownStringEscape, CodeRangePlusSign, CodeByteOrderMark,
 		CodeMinElementsAboveMax, CodeRequireInstanceOnDerivedType:

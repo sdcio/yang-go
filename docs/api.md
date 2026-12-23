@@ -171,6 +171,7 @@ const (
 	CodeFaultInUnusedGrouping       // an error in a grouping from which nothing in the schema comes; Strict has the code of the error itself
 	CodeDefaultWhitespace           // a default that is valid only without the whitespace around it, which is removed; CodeInvalidDefault in Strict
 	CodeImportRevisionMismatch      // an import of a module revision that is not there; another revision is used; CodeMissingImport in Strict
+	CodeIfFeatureUndefined          // an if-feature with a feature that is not defined; the feature is never enabled; CodeUnknownFeature in Strict
 
 	// Always Warning
 	CodeXPathFunctionRequiresYang11
@@ -195,7 +196,7 @@ const (
 	CodeDuplicateChildName
 	CodeUnknownChildName // a key, unique path, default case, refine or, in Strict, deviation that names a node that does not exist
 	CodeIdentityCycle    // an identity that is derived from itself
-	CodeUnknownFeature   // an if-feature that names a feature that does not exist or that a YANG 1.0 file cannot use
+	CodeUnknownFeature   // an if-feature with a feature that a YANG 1.0 file cannot use or, in Strict, that is not defined
 	CodeFeatureCycle     // a feature that depends on itself
 	CodeLeafrefCycle     // a leafref that refers to itself, directly or through others
 	CodeInvalidDefault         // a default that is no value of its type, whatever the restrictions
@@ -258,6 +259,7 @@ func (s *Schema) FindSchemaPath(path string) (Node, error)
 // Feature projection over the unfiltered schema. A feature is enabled if the set
 // has it and its own if-feature conditions hold. A nil set has no features, while
 // the schema itself hides nothing. The set is asked once per feature and not kept.
+// A feature that is not defined, which Tolerant accepts, is not enabled.
 func (s *Schema) View(enabled FeatureSet) *View
 
 type AmbiguousPathError struct {
@@ -694,7 +696,7 @@ type IfFeatureExpr struct {
 type FeatureExpr interface{ sealedFeatureExpr() }
 
 type FeatureRef struct {
-	Module string // resolved module name
+	Module string // resolved module name; under Tolerant the module can lack the feature
 	Name   string
 }
 type FeatureNot struct{ Operand FeatureExpr }

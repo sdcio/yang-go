@@ -35,7 +35,8 @@ type View struct {
 // is not the same as the schema itself, which hides nothing.
 //
 // The set is asked once for each feature that the schema defines, and not kept.
-// Revisions of one module share the answer.
+// Revisions of one module share the answer. A feature that is not defined, which
+// PolicyTolerant accepts, is not enabled, so a condition with "not" can hold.
 func (s *Schema) View(enabled FeatureSet) *View {
 	v := &View{s, make([]uint64, (len(s.conditions)+63)/64)}
 	on := make([]bool, len(s.features))
@@ -77,6 +78,8 @@ func (e *IfFeatureExpr) evaluate(on, stack []bool) []bool {
 		case opOr:
 			stack[last-1] = stack[last-1] || stack[last]
 			stack = stack[:last]
+		case opUndefined:
+			stack = append(stack, false)
 		default:
 			stack = append(stack, on[op])
 		}
