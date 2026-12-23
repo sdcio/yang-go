@@ -294,6 +294,7 @@ func (m *Module) Namespace() string
 func (m *Module) Prefix() string
 func (m *Module) YangVersion() string // "1" or "1.1"
 func (m *Module) Revision() string // newest revision statement; empty if there is none
+func (m *Module) Description() string // of the module itself, not of a submodule or revision; empty if there is none
 func (m *Module) Conformance() Conformance
 
 // ResolvePrefix uses the prefixes declared in the module's own file. Those of

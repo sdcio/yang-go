@@ -126,12 +126,13 @@ func (e *AmbiguousPathError) Error() string {
 
 // Module is a compiled YANG module. It is immutable and is not itself a Node.
 type Module struct {
-	name      string
-	namespace string
-	prefix    string
-	version   string
-	revision  string
-	prefixes  map[string]*Module
+	name        string
+	namespace   string
+	prefix      string
+	version     string
+	revision    string
+	description string
+	prefixes    map[string]*Module
 
 	conformance Conformance
 	top         branch // empty for an import-only module
@@ -156,6 +157,10 @@ func (m *Module) YangVersion() string { return m.version }
 // Revision returns the date of the newest revision, or an empty string if the
 // module states none.
 func (m *Module) Revision() string { return m.revision }
+
+// Description returns what the module statement itself says, not a submodule or a
+// revision. It is empty if there is none.
+func (m *Module) Description() string { return m.description }
 
 func (m *Module) Conformance() Conformance { return m.conformance }
 

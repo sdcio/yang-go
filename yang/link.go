@@ -108,6 +108,7 @@ func (c *compiler) addDraft(f *sourceFile, conformance Conformance) *draft {
 		prefix:      argument(f.root, "prefix"),
 		version:     f.version.String(),
 		revision:    f.revision,
+		description: argument(f.root, "description"),
 		conformance: conformance,
 	}}
 	d.units = []*unit{{file: f, draft: d}}

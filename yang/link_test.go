@@ -152,6 +152,26 @@ func TestModuleProperties(t *testing.T) {
 	}
 }
 
+// The descriptions of submodules, revisions and imports are not that of the module.
+func TestModuleDescription(t *testing.T) {
+	const include = `include s { description "of the include"; } `
+	for _, conformance := range []yang.Conformance{yang.ConformanceImplemented, yang.ConformanceImportOnly} {
+		for body, want := range map[string]string{
+			include + `description "First line.
+  Second line."; revision 2020-01-01 { description "of the revision"; }`: "First line.\nSecond line.",
+			include + `revision 2020-01-01 { description "of the revision"; }`: "",
+			include + `description "";`:                                        "",
+		} {
+			set := newSet().unlisted("s.yang", submodule("s", "1.1", `description "of the submodule";`)).
+				unlisted("m.yang", module("m", "1.1", body))
+			set.inputs = []yang.ModuleInput{{Path: "m.yang", Conformance: conformance}}
+			if got := set.mustCompile(t).Module("m").Description(); got != want {
+				t.Errorf("%s: Description() = %q, want %q", body, got, want)
+			}
+		}
+	}
+}
+
 func TestPrefixesResolvePerModule(t *testing.T) {
 	schema := newSet().
 		implement("a.yang", module("a", "1", `import b { prefix x; } import c { prefix y; }`)).
