@@ -300,7 +300,7 @@ func (n *node) Provenance() Provenance {
 
 // maxDepth limits how deep nodes and uses statements are nested when a grouping
 // is expanded, like the nesting of statements in a file. Only the first uses
-// statement beyond it is reported.
+// statement beyond it is reported, and the first that concerns the schema.
 const maxDepth = 1000
 
 // expandUses returns the nodes that the uses statement st adds below parent.
@@ -308,9 +308,9 @@ const maxDepth = 1000
 func (c *compiler) expandUses(st *syntax.Statement, parent Node) []Node {
 	g := c.groupingOf(st)
 	if g != nil && c.depth >= maxDepth {
-		if !c.tooDeep {
+		if !c.tooDeep || c.inSchema() && !c.usedDeep {
 			c.rejectStatement(st, fmt.Sprintf("groupings are nested deeper than %d levels", maxDepth))
-			c.tooDeep = true
+			c.tooDeep, c.usedDeep = true, c.inSchema()
 		}
 		g = nil
 	}
@@ -369,16 +369,36 @@ func (c *compiler) buildGrouping(g *grouping, parent Node, e *expansion) []Node 
 	defer func() { c.unit, c.scope, c.expansion = unit, scope, outer }()
 	c.unit, c.scope, c.expansion = g.scope.unit, g.scope, e
 	g.expanded = true
-	if !c.unused && c.module.conformance == ConformanceImplemented {
+	if c.inSchema() {
 		g.source.inSchema = true
 	}
 	return c.buildNodes(g.statement, parent)
 }
 
-// groupingFault is an error in the content of a grouping.
-type groupingFault struct {
-	diagnostic int             // its index
-	grouping   *groupingSource // nil if the grouping is unused for certain
+// recordGroupingFault records that the error with the given index in c.diags was
+// found in the current expansion, for the cause that reportWithin got. It counts
+// only if a node of the schema comes from the grouping of the outermost expansion
+// concerned. The same error can be found for several groupings, because modules can
+// share a file; then it counts if it does for one of them. An error that is found
+// outside of groupings always counts and is not recorded.
+func (c *compiler) recordGroupingFault(index int, cause *expansion) {
+	var source *groupingSource
+	switch {
+	case c.unused: // what is wrong with a used grouping has been reported
+	case cause != nil:
+		source = cause.grouping
+	case c.expansion != nil:
+		outermost := c.expansion
+		for outermost.outer != nil {
+			outermost = outermost.outer
+		}
+		source = outermost.grouping
+	default:
+		return
+	}
+	if faults := c.groupingFaults[index]; !slices.Contains(faults, source) {
+		c.groupingFaults[index] = append(faults, source)
+	}
 }
 
 // tolerateUnused turns the errors in groupings from which nothing in the schema
@@ -388,11 +408,11 @@ func (c *compiler) tolerateUnused() {
 	if c.policy.Mode != PolicyTolerant {
 		return
 	}
-	for _, fault := range c.groupingFaults {
-		if fault.grouping != nil && fault.grouping.inSchema {
+	for index, sources := range c.groupingFaults {
+		if slices.ContainsFunc(sources, func(s *groupingSource) bool { return s != nil && s.inSchema }) {
 			continue
 		}
-		d := &c.diags[fault.diagnostic]
+		d := &c.diags[index]
 		d.Message = fmt.Sprintf("%s (%s in a grouping that nothing in the schema uses)", d.Message, d.Code)
 		d.Code = CodeFaultInUnusedGrouping
 		d.Severity = c.severity(d.Code)

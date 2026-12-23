@@ -37,20 +37,21 @@ import (
 // anything; see Schema.View.
 func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c := compiler{
-		set:        set.normalized(),
-		policy:     opts.Policy,
-		schema:     &Schema{},
-		submodules: submoduleFiles{included: map[submoduleName]bool{}},
-		unlisted:   unlistedFiles{parsed: map[string]*sourceFile{}, headers: map[string]header{}},
-		byName:     map[string][]*draft{},
-		broken:     map[string]bool{},
-		plainTypes: map[typeName]*Type{},
-		patterns:   patternCache{map[string]expression{}, map[Pattern]*Pattern{}},
-		types:      map[placed]*Type{},
-		uses:       map[placed]*grouping{},
-		circular:   map[*syntax.Statement]bool{},
-		reported:   map[string]bool{},
-		deviating:  map[*syntax.Statement]bool{},
+		set:            set.normalized(),
+		policy:         opts.Policy,
+		schema:         &Schema{},
+		submodules:     submoduleFiles{included: map[submoduleName]bool{}},
+		unlisted:       unlistedFiles{parsed: map[string]*sourceFile{}, headers: map[string]header{}},
+		byName:         map[string][]*draft{},
+		broken:         map[string]bool{},
+		plainTypes:     map[typeName]*Type{},
+		groupingFaults: map[int][]*groupingSource{},
+		patterns:       patternCache{map[string]expression{}, map[Pattern]*Pattern{}},
+		types:          map[placed]*Type{},
+		uses:           map[placed]*grouping{},
+		circular:       map[*syntax.Statement]bool{},
+		reported:       map[string]int{},
+		deviating:      map[*syntax.Statement]bool{},
 
 		ifFeatures:     map[placed]*IfFeatureExpr{},
 		ifFeatureTexts: map[string]*IfFeatureExpr{},
@@ -121,9 +122,9 @@ type compiler struct {
 	groupings []*grouping                // of all modules, those with a uses before what they use
 	uses      map[placed]*grouping       // what a uses statement refers to; nil if that is not usable
 	circular  map[*syntax.Statement]bool // the uses statements that close a circle of groupings
-	reported  map[string]bool            // findings inside groupings; see reportWithin
+	reported  map[string]int             // findings inside groupings, with the index of the diagnostic; see reportWithin
 
-	groupingFaults []groupingFault // that count only if the grouping is used
+	groupingFaults map[int][]*groupingSource // see recordGroupingFault
 
 	expressions    expressionCache
 	ifFeatures     map[placed]*IfFeatureExpr // nil for one with errors
@@ -151,6 +152,7 @@ type compiler struct {
 	expansion *expansion // that the statements are expanded in, or nil
 	unused    bool       // the nodes are those of an unused grouping, which no augment can reach
 	tooDeep   bool       // a finding about depth is reported
+	usedDeep  bool       // and one that concerns the schema
 	depth     int        // of nested nodes and uses statements
 }
 
@@ -228,6 +230,12 @@ type origin struct {
 	expansion *expansion // nil outside groupings
 }
 
+// inSchema reports whether the nodes that are being built become part of the
+// schema.
+func (c *compiler) inSchema() bool {
+	return !c.unused && c.module.conformance == ConformanceImplemented
+}
+
 func (c *compiler) severity(code DiagnosticCode) Severity { return c.policy.severity(code) }
 
 // report adds d with the severity that the policy gives its code. A finding
@@ -241,21 +249,22 @@ func (c *compiler) report(d Diagnostic) Severity {
 // other use on the way there, because each of them can be wrong on its own.
 func (c *compiler) reportWithin(d Diagnostic, cause *expansion) Severity {
 	d.Severity = c.severity(d.Code)
+	index := len(c.diags)
 	if c.expansion != nil {
 		d.UsesChain = c.expansion.usesChain()
-		key := fmt.Sprint(d.Code, d.Location, d.Message, d.Related, d.UsesChain[:c.expansion.depth-cause.level()])
-		if c.reported[key] {
+	}
+	if c.expansion != nil || c.unused {
+		key := fmt.Sprint(d.Code, d.Location, d.Message, d.Related, d.UsesChain[:c.expansion.level()-cause.level()])
+		if first, known := c.reported[key]; known {
+			if c.groupingFaults[first] != nil {
+				c.recordGroupingFault(first, cause)
+			}
 			return d.Severity
 		}
-		c.reported[key] = true
+		c.reported[key] = index
 	}
 	if d.Code.severity(PolicyTolerant) == SeverityError {
-		switch {
-		case c.unused: // what is wrong with a used grouping has been reported
-			c.groupingFaults = append(c.groupingFaults, groupingFault{len(c.diags), nil})
-		case cause != nil:
-			c.groupingFaults = append(c.groupingFaults, groupingFault{len(c.diags), cause.grouping})
-		}
+		c.recordGroupingFault(index, cause)
 	}
 	c.diags = append(c.diags, d)
 	return d.Severity

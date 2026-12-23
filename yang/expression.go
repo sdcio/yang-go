@@ -57,8 +57,8 @@ type expressionCache struct {
 	parsed  map[boundText]xpath.Expr // nil if there is an error
 	whens   map[WhenExpr]*WhenExpr
 	musts   map[mustKey]*MustExpr
-	checked map[*syntax.Statement]bool // what does not depend on the node is reported
-	atRoot  map[origin]bool            // CodeXPathUnprefixedAtRoot is decided
+	checked map[placed]bool // what does not depend on the node is reported; see checkOnce
+	atRoot  map[origin]bool // CodeXPathUnprefixedAtRoot is decided
 }
 
 // boundText is an expression in a file, which gives prefixes their meaning. The
@@ -71,7 +71,7 @@ type boundText struct {
 
 func newExpressionCache() expressionCache {
 	return expressionCache{
-		map[boundText]xpath.Expr{}, map[WhenExpr]*WhenExpr{}, map[mustKey]*MustExpr{}, map[*syntax.Statement]bool{}, map[origin]bool{},
+		map[boundText]xpath.Expr{}, map[WhenExpr]*WhenExpr{}, map[mustKey]*MustExpr{}, map[placed]bool{}, map[origin]bool{},
 	}
 }
 
@@ -167,19 +167,19 @@ func (c *compiler) compileExpression(o origin, context xpathContext) xpath.Expr 
 	key := boundText{o.unit, o.statement.Arg, context.namespace}
 	expr, known := c.expressions.parsed[key]
 	needsNames := context.root && !c.unused && !c.expressions.atRoot[o]
-	if known && c.expressions.checked[o.statement] && !needsNames {
+	c.unit, c.expansion = o.unit, o.expansion
+	check := c.checkOnce(o.statement)
+	if known && !check && !needsNames {
 		return expr
 	}
 
-	c.unit, c.expansion = o.unit, o.expansion
 	parsed, err := parser.Parse(o.statement.Arg, context.namespace, func(prefix string) string {
 		if d := o.unit.prefixes[prefix]; d != nil {
 			return d.namespace
 		}
 		return ""
 	})
-	if !c.expressions.checked[o.statement] {
-		c.expressions.checked[o.statement] = true
+	if check {
 		c.checkExpression(o.statement, parsed, err)
 	}
 	if err != nil {
@@ -205,6 +205,20 @@ func (c *compiler) compileExpression(o origin, context xpathContext) xpath.Expr 
 	return expr
 }
 
+// checkOnce reports whether st, a when or must statement, has not been checked
+// yet. Files can be shared by modules, and an error in a grouping counts only in
+// those that use it. So each module checks what is in an expansion, and
+// reportWithin leaves out what is known.
+func (c *compiler) checkOnce(st *syntax.Statement) bool {
+	key := placed{statement: st}
+	if c.expansion != nil {
+		key.unit = c.unit
+	}
+	checked := c.expressions.checked[key]
+	c.expressions.checked[key] = true
+	return !checked
+}
+
 // withoutContext returns the first tree for an expression that means the same in
 // every context.
 func (c *compiler) withoutContext(key boundText, expr xpath.Expr) xpath.Expr {
@@ -220,10 +234,9 @@ func (c *compiler) withoutContext(key boundText, expr xpath.Expr) xpath.Expr {
 // augment statement that adds no nodes.
 func (c *compiler) checkConditions(st *syntax.Statement) {
 	when := st.Sub("when")
-	if when == nil || c.expressions.checked[when] {
+	if when == nil || !c.checkOnce(when) {
 		return
 	}
-	c.expressions.checked[when] = true
 	parsed, err := parser.Parse(when.Arg, "", func(string) string { return "" })
 	c.checkExpression(when, parsed, err)
 }

@@ -109,12 +109,19 @@ type extensionRecords struct {
 	within   map[placed][]*ExtensionInstance      // the extensions directly in a statement
 	names    map[*ExtensionInstance]extensionName // also of those without a definition
 	attached map[placed]*attachments              // what all nodes of a statement start with
-	rejected map[*syntax.Statement]bool           // a finding about the extension is reported
+	rejected map[badExtension]bool                // findings that are reported
+}
+
+// badExtension is a finding about an extension statement. Modules that share the
+// file can have different ones.
+type badExtension struct {
+	statement *syntax.Statement
+	code      DiagnosticCode
 }
 
 func newExtensionRecords() extensionRecords {
 	return extensionRecords{
-		map[placed][]*ExtensionInstance{}, map[*ExtensionInstance]extensionName{}, map[placed]*attachments{}, map[*syntax.Statement]bool{},
+		map[placed][]*ExtensionInstance{}, map[*ExtensionInstance]extensionName{}, map[placed]*attachments{}, map[badExtension]bool{},
 	}
 }
 
@@ -200,8 +207,11 @@ func (c *compiler) checkExtension(st *syntax.Statement, u *unit) {
 	if problem == nil && found != nil {
 		problem = found.checkArgument(st)
 	}
-	if problem != nil && !c.extensions.rejected[st] {
-		c.extensions.rejected[st] = true
+	if problem == nil {
+		return
+	}
+	if key := (badExtension{st, problem.Code}); !c.extensions.rejected[key] {
+		c.extensions.rejected[key] = true
 		c.report(*problem)
 	}
 }

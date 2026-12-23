@@ -642,3 +642,14 @@ func TestSchemaHoldsNoParsedStatement(t *testing.T) {
 		visit(typ, typ.Name())
 	}
 }
+
+// Two revisions of a module share a file. One lacks the extension, the other one
+// defines it in a way that does not fit. Neither finding hides the other.
+func TestExtensionInFileOfSeveralModules(t *testing.T) {
+	s := strings.Replace(submodule("s", "1.1", `own:x;`), "belongs-to m", "belongs-to n", 1)
+	const lacks, differs = "s.yang unknown_extension own:x 2:1", "s.yang syntax_error own:x 2:1"
+	newSet().importOnly("n1.yang", module("n", "1.1", `include s; revision 2020-01-01;`)).
+		implement("n2.yang", module("n", "1.1", `include s; revision 2021-01-01; extension x { argument a; }`)).
+		unlisted("s.yang", s).
+		checkBoth(t, []string{lacks, differs}, []string{lacks, differs}, false)
+}
