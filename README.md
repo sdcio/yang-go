@@ -11,14 +11,14 @@ A compiler for YANG 1.0 (RFC 6020) and YANG 1.1 (RFC 7950) schemas in pure Go. I
 
 It does not validate instance data, evaluate XPath, or read YIN. [Architecture §1](docs/architecture.md#1-scope-and-constraints) has the full scope.
 
-There is no release yet, and the API can still change.
+The API can still change before version 1.
 
 ## Usage
 
 yang-go needs Go 1.23 or newer.
 
 ```bash
-go get github.com/sdcio/yang-go@main
+go get github.com/sdcio/yang-go@latest
 ```
 
 ```go
