@@ -1,3 +1,17 @@
+// Copyright 2026 Nokia
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 //go:build conformance
 
 package conformance
@@ -51,7 +65,7 @@ var (
 			"openconfig/openconfig-srl-deviations.yang": "deletes a default oc-acl:LOG_NONE where the leaf has LOG_NONE",
 		},
 	}
-	sros        = modelSet{
+	sros = modelSet{
 		name: "sros", dir: "sros",
 		exclude: map[string]string{
 			"nokia-combined": "holds the other modules again, with their submodules written into them",
