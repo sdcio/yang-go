@@ -6,7 +6,7 @@
 
 **Blocked by:** 01 (First module, end to end)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Quoting, string concatenation, indentation trimming, comments and escapes follow each version's rules
 - [x] Substatement names, cardinality and argument syntax are checked per version

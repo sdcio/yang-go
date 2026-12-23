@@ -6,7 +6,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] A module with a container and a leaf compiles, and the leaf is found by its RFC 7951 path
 - [x] Found nodes report their name, namespace, module, parent, qualified name and location

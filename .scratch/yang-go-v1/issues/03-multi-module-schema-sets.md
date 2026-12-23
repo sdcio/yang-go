@@ -6,7 +6,7 @@
 
 **Blocked by:** 01 (First module, end to end)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Imports, includes and `belongs-to` are linked; prefixes resolve per module
 - [x] Submodules are found through the set without being listed as entries

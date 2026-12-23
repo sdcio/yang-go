@@ -6,7 +6,7 @@
 
 **Blocked by:** 01 (First module, end to end)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Container, list, leaf-list, choice, case, anydata and anyxml are supported with their typed properties, including presence, keys, unique, ordering, size limits, mandatory, config and status
 - [x] The Data View skips `choice` and `case`, including a choice directly inside a choice; the Schema View keeps them
