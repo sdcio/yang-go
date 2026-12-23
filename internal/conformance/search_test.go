@@ -99,9 +99,6 @@ func checkPromoted(t *testing.T, set yang.SchemaSet, want ...string) {
 // directory YangModels.
 func TestSearchArista(t *testing.T) {
 	set := searchSet(t, []string{"eos/experimental", "eos/openconfig", "eos/release"}, "eos/YangModels", "standard/ietf/RFC", "standard/iana")
-	set.Modules = slices.DeleteFunc(set.Modules, func(input yang.ModuleInput) bool {
-		return eos.excluded(strings.TrimPrefix(input.Path, "eos/"))
-	})
 	checkPromoted(t, set, "ietf-netconf")
 }
 

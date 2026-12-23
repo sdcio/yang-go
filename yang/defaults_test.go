@@ -218,7 +218,6 @@ func TestConditionalDefaults(t *testing.T) {
 func TestDefaultsAfterChanges(t *testing.T) {
 	runMarked(t, []markedTest{
 		{"grouping", bothVersions, `grouping g { leaf a { type int8; default §x; } } container c { uses g; } container d { uses g; }`, codes{invalidDefault}},
-		{"unused grouping", bothVersions, `grouping g { leaf a { type int8; default §x; } }`, codes{invalidDefault}},
 		{"refine", bothVersions, `grouping g { leaf a { type int8; default 1; } } container c { uses g { refine a { default §x; } } } container d { uses g; }`, codes{invalidDefault}},
 		{"refine repairs", bothVersions, `grouping g { leaf a { type int8; default x; } } uses g { refine a { default 1; } }`, nil},
 		{"refine of a leaf-list", only11, `grouping g { leaf-list a { type int8; default x; } } uses g { refine a { default 1; default §y; default §z; } }`, codes{invalidDefault, invalidDefault}},

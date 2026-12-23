@@ -487,7 +487,6 @@ func TestLeafrefCycles(t *testing.T) {
 			[]string{"path 2:71"}},
 		"through a typedef": {`typedef t { type leafref { path "../a"; } } leaf a { type t; }`, []string{"path 2:33"}},
 		"in a grouping":     {`grouping g { container c { leaf a { type leafref { path "../a"; } } } } container x { uses g; } container y { uses g; }`, []string{"path 2:57"}},
-		"unused grouping":   {`grouping g { container c { leaf a { type leafref { path "../a"; } } } }`, []string{"path 2:57"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, version := range bothVersions {

@@ -72,9 +72,6 @@ var (
 		imports: []string{"standard/ietf/RFC", "standard/iana"},
 		// arista-rpc-netconf augments its RPCs.
 		implement: []string{"ietf-netconf"},
-		exclude: map[string]string{
-			"experimental/eos/models/arista-rcf-rcf-open-config.yang": "has lists whose key names a leaf beside the list",
-		},
 	}
 	ietf = modelSet{
 		name: "ietf", dir: "standard", strict: true,

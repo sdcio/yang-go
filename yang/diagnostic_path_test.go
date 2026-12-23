@@ -43,7 +43,7 @@ func TestDiagnosticPath(t *testing.T) {
 		"not supported":      {`leaf a { type string; } deviation /m:a { deviate not-supported; }`, yang.CodeDeviateNotSupportedRetained, "/m:a"},
 		"action":             {`list l { config false; leaf b { type string; } action a; }`, yang.CodeSyntaxError, "/m:l"},
 		"typedef":            {`typedef t { type int8; default x; }`, yang.CodeInvalidDefault, ""},
-		"unused grouping":    {`grouping g { leaf a { type int8; default x; } }`, yang.CodeInvalidDefault, ""},
+		"unused grouping":    {`grouping g { leaf a { type int8; default x; } }`, yang.CodeFaultInUnusedGrouping, ""},
 		"syntax":             {`leaf a { type string } leaf b { type string; }`, yang.CodeSyntaxError, ""},
 	} {
 		schema, diags := oneModule("1.1", tt.body).compile(yang.PolicyTolerant)

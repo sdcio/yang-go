@@ -141,7 +141,6 @@ func TestGroupingScope(t *testing.T) {
 		{"undeclared prefix", `uses x:g;`, []string{"syntax_error uses 6"}},
 		{"unknown, in a grouping used twice", `grouping g { uses h; } container c { uses g; } container d { uses g; }`,
 			[]string{"unknown_grouping uses 19"}},
-		{"unknown, in an unused grouping", `grouping g { uses h; }`, []string{"unknown_grouping uses 19"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) { checkFindings(t, tt.body, tt.want...) })
 	}
@@ -450,7 +449,6 @@ func TestInvalidRefine(t *testing.T) {
 		{"unknown default case", `uses g { refine h { default y; } }`, []string{"unknown_child_name default 29"}},
 		{"config below state", `container s { config false; uses g { refine c/a { config true; } } }`, []string{"syntax_error config 58"}},
 		{"limit out of range", `uses g { refine l { max-elements 18446744073709551616; } }`, []string{"syntax_error max-elements 34"}},
-		{"in an unused grouping", `grouping u { uses g { refine b { config true; } } }`, []string{"unknown_child_name refine 30"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var want []string
@@ -704,27 +702,6 @@ func TestDiagnosticsInGroupings(t *testing.T) {
 				checkChains(t, tt.want...)
 		})
 	}
-}
-
-// Known fault in Arista EOS: the key names a leaf beside the list. Nothing uses
-// the grouping, and the module has an augment.
-func TestUnusedGroupingsAreChecked(t *testing.T) {
-	newSet().
-		implement("m.yang", module("m", "1", `grouping rcf-config {
-leaf code { type string; }
-}
-grouping rcf-config-dir {
-list config { key "name"; uses rcf-config; }
-leaf name { type string; }
-}
-grouping outer { uses rcf-config-dir; }
-augment "/m:c" { leaf x { type string; } }
-container c;`)).
-		checkChains(t, "m.yang:6 unknown_child_name [m.yang:9] <- ")
-	checkFindings(t, `grouping a { leaf x { type string; } leaf x { type string; } }`, "duplicate_child_name leaf 38 -> 14")
-	checkFindings(t, `rpc r { input { uses g; } } grouping g { leaf a { type none; } }`, "unknown_type type 56")
-	// Whoever uses a grouping can complete it.
-	checkFindings(t, `grouping a { list l { key k; leaf x { type string; } } } grouping b { uses a { augment l { leaf k { type string; } } } }`)
 }
 
 // The using module has other definitions with the same names.

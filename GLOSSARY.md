@@ -30,6 +30,10 @@ _Avoid_: Active module, target module
 A YANG module in a **Schema Set** that contributes reusable definitions (`typedef`, `grouping`, `identity`, `extension`, `feature`) to importing modules without contributing any data nodes, RPCs, notifications, or augments to the **Compiled Schema Tree**.
 _Avoid_: Library module, passive module
 
+**Unused Grouping**:
+A `grouping` from which no node of the **Compiled Schema Tree** comes. It can be that nothing uses it, or only other unused groupings, the nodes of an **Import-Only Module** or an augment that is not applied.
+_Avoid_: Dead grouping, orphan grouping
+
 **Statement AST**:
 The lossless syntactic tree of parsed YANG statements produced from source files prior to semantic linking and expansion. Discarded after compilation unless explicitly retained.
 _Avoid_: Parse tree, raw schema

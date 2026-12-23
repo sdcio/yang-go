@@ -1,4 +1,4 @@
-modules: 245 implemented, 7 import-only
+modules: 246 implemented, 7 import-only
 
 diagnostics:
 arista-acl-spec info canonical_statement_order 1
@@ -26,6 +26,9 @@ arista-nat-nat-dynamic info canonical_statement_order 1
 arista-pim-augments info canonical_statement_order 1
 arista-pseudowire-pseudowire-status info canonical_statement_order 1
 arista-qos-augments info canonical_statement_order 1
+arista-rcf-rcf-open-config error unknown_child_name eos/experimental/eos/models/arista-rcf-rcf-open-config.yang:41 1
+arista-rcf-rcf-open-config error unknown_child_name eos/experimental/eos/models/arista-rcf-rcf-open-config.yang:61 1
+arista-rcf-rcf-open-config info canonical_statement_order 1
 arista-rpc-netconf error empty_augment eos/experimental/eos/models/rpc/arista-rpc-netconf.yang:74 1
 arista-rpol-augments error empty_augment eos/release/openconfig/models/policy/arista-rpol-augments.yang:100 1
 arista-rpol-augments error empty_augment eos/release/openconfig/models/policy/arista-rpol-augments.yang:82 1

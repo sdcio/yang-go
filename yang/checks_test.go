@@ -203,7 +203,6 @@ func TestKeyLeafRules(t *testing.T) {
 		{"empty in YANG 1.1", only11, `list l { key a; leaf a { type empty; } }`, nil},
 		{"empty through typedefs", only10, `typedef t { type empty; } typedef u { type t; } list l { key §a; leaf a { type u; } }`, codes{syntaxError}},
 		{"empty in an rpc", only10, `rpc r { input { list l { key §a; leaf a { type empty; } } } }`, codes{syntaxError}},
-		{"empty in an unused grouping", only10, `grouping g { list l { key §a; leaf a { type empty; } } }`, codes{syntaxError}},
 		{"empty that is no key", only10, `list l { key a; leaf a { type string; } leaf b { type empty; } }`, nil},
 
 		{"when", only11, `list l { key a; leaf a { §when "../b"; type string; } leaf b { type string; } }`, codes{syntaxError}},
@@ -253,7 +252,6 @@ func TestDefaultOfMandatoryNode(t *testing.T) {
 		{"choice", bothVersions, `choice c { §default a; mandatory true; leaf a { type string; } }`, codes{syntaxError}},
 		{"typedef", bothVersions, `typedef t { type string; default x; } leaf a { type t; mandatory true; }`, nil},
 		{"in an rpc", bothVersions, `rpc r { input { leaf a { type string; §default x; mandatory true; } } }`, codes{syntaxError}},
-		{"unused grouping", bothVersions, `grouping g { leaf a { type string; §default x; mandatory true; } }`, codes{syntaxError}},
 		{"refine", bothVersions, `grouping g { leaf a { type string; §default x; } choice c { default b; case b; } } container one { uses g { refine a { mandatory true; } } } container two { uses g; }`, codes{syntaxError}},
 		{"refined default", bothVersions, `grouping g { leaf a { type string; mandatory true; } } uses g { refine a { §default x; } }`, codes{syntaxError}},
 		{"refined choice", bothVersions, `grouping g { choice c { §default b; case b; } } uses g { refine c { mandatory true; } }`, codes{syntaxError}},

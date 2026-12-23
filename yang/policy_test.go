@@ -63,6 +63,7 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 	yang.CodeMisplacedDeviateSubstatement: oneModule("1.1", `leaf-list a { type string; default a; } deviation "/m:a" { deviate replace { default b; default c; } }`),
 	yang.CodeUnknownExtension:             oneModule("1.1", `m:x;`),
 	yang.CodeDeviateNotSupportedRetained:  oneModule("1.1", `container c; deviation "/m:c" { deviate not-supported; }`),
+	yang.CodeFaultInUnusedGrouping:        oneModule("1.1", `grouping g { list l { key a; leaf b { type string; } } }`),
 	yang.CodeXPathNonStandardFunction:     oneModule("1.1", `container c { must "f()"; }`),
 	yang.CodeXPathFunctionArity:           oneModule("1.1", `container c { must "true(1)"; }`),
 	yang.CodeXPathFunctionRequiresYang11:  oneModule("1", `container c { must "deref(.)"; }`),
@@ -105,6 +106,13 @@ var fixedCodes = []yang.DiagnosticCode{
 	yang.CodeLeafrefCycle, yang.CodeInvalidDefault, yang.CodeInvalidRequireInstance,
 }
 
+// tolerantCodes are the codes that Strict never reports, with the code that it has
+// instead. See TestOverrideOfDeviateNotSupportedRetained for the one without.
+var tolerantCodes = map[yang.DiagnosticCode]yang.DiagnosticCode{
+	yang.CodeDeviateNotSupportedRetained: 0,
+	yang.CodeFaultInUnusedGrouping:       yang.CodeUnknownChildName,
+}
+
 var ruleActions = map[yang.RuleAction]yang.Severity{
 	yang.RuleForceError:   yang.SeverityError,
 	yang.RuleForceWarning: yang.SeverityWarning,
@@ -122,8 +130,8 @@ func (s *fileSet) compileWith(policy yang.CompilePolicy) (*yang.Schema, []yang.D
 func TestOverrideChangesSeverity(t *testing.T) {
 	for code, set := range codeFixtures {
 		for modeName, mode := range policyModes {
-			if code == yang.CodeDeviateNotSupportedRetained && mode == yang.PolicyStrict {
-				continue // see TestOverrideOfDeviateNotSupportedRetained
+			if _, ok := tolerantCodes[code]; ok && mode == yang.PolicyStrict {
+				continue // see TestOverrideOfTolerantCodes
 			}
 			for action, want := range ruleActions {
 				if slices.Contains(fixedCodes, code) {
@@ -136,6 +144,18 @@ func TestOverrideChangesSeverity(t *testing.T) {
 				if (schema != nil) != (want != yang.SeverityError) {
 					t.Errorf("%v/%s: action %v gives schema = %v", code, modeName, action, schema != nil)
 				}
+			}
+		}
+	}
+}
+
+// An override of a code that only Tolerant has does not make Strict weaker.
+func TestOverrideOfTolerantCodes(t *testing.T) {
+	for code, instead := range tolerantCodes {
+		for action := range ruleActions {
+			schema, diags := codeFixtures[code].compileWith(yang.CompilePolicy{Overrides: map[yang.DiagnosticCode]yang.RuleAction{code: action}})
+			if instead != 0 && (schema != nil || len(diags) != 1 || diags[0].Code != instead || diags[0].Severity != yang.SeverityError) {
+				t.Errorf("%v: action %v gives %+v, want the error %v", code, action, diags, instead)
 			}
 		}
 	}

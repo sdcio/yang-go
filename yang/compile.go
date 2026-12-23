@@ -89,6 +89,7 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c.checkModules()
 	c.checkAugments()
 	c.checkUnusedGroupings()
+	c.tolerateUnused()
 	for _, d := range c.diags {
 		if d.Severity == SeverityError {
 			return nil, c.diags
@@ -121,6 +122,8 @@ type compiler struct {
 	uses      map[placed]*grouping       // what a uses statement refers to; nil if that is not usable
 	circular  map[*syntax.Statement]bool // the uses statements that close a circle of groupings
 	reported  map[string]bool            // findings inside groupings; see reportWithin
+
+	groupingFaults []groupingFault // that count only if the grouping is used
 
 	expressions    expressionCache
 	ifFeatures     map[placed]*IfFeatureExpr // nil for one with errors
@@ -245,6 +248,14 @@ func (c *compiler) reportWithin(d Diagnostic, cause *expansion) Severity {
 			return d.Severity
 		}
 		c.reported[key] = true
+	}
+	if d.Code.severity(PolicyTolerant) == SeverityError {
+		switch {
+		case c.unused: // what is wrong with a used grouping has been reported
+			c.groupingFaults = append(c.groupingFaults, groupingFault{len(c.diags), nil})
+		case cause != nil:
+			c.groupingFaults = append(c.groupingFaults, groupingFault{len(c.diags), cause.grouping})
+		}
 	}
 	c.diags = append(c.diags, d)
 	return d.Severity

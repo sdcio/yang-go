@@ -177,6 +177,7 @@ func TestDiagnosticCodeStrings(t *testing.T) {
 		yang.CodeRefineWithoutBlock:           "refine_without_block",
 		yang.CodeMisplacedDeviateSubstatement: "misplaced_deviate_substatement",
 		yang.CodeDeviateNotSupportedRetained:  "deviate_not_supported_retained",
+		yang.CodeFaultInUnusedGrouping:        "fault_in_unused_grouping",
 		yang.CodeXPathNonStandardFunction:     "xpath_non_standard_function",
 		yang.CodeXPathFunctionArity:           "xpath_function_arity",
 		yang.CodeXPathFunctionRequiresYang11:  "xpath_function_requires_yang11",

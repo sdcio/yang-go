@@ -311,7 +311,6 @@ func TestInvalidOperationContent(t *testing.T) {
 		"grouping in a case":         {`grouping g { action a; notification n; } choice h { case x { uses g; } }`, []string{"syntax_error action 14 -> 53", "syntax_error notification 24 -> 53"}},
 		"grouping in an rpc":         {`grouping g { container c { action a; } } rpc r { input { uses g; } output { uses g; } }`, []string{"syntax_error action 28 -> 42", "syntax_error action 28 -> 42"}},
 		"grouping in a notification": {`grouping g { container c { notification a; } } notification n { uses g; }`, []string{"syntax_error notification 28 -> 48"}},
-		"unused grouping":            {`grouping g { list l { leaf k { type string; } container c { action a; } } }`, []string{"syntax_error action 61 -> 14"}},
 		"fault within one grouping":  {`grouping g { list l { config false; leaf k { type string; } action a; } } container b { uses g; } container c { uses g; }`, []string{"syntax_error action 61 -> 14"}},
 
 		"action in a list without key":        {`list l { config false; leaf k { type string; } action a; }`, []string{"syntax_error action 48 -> 1"}},

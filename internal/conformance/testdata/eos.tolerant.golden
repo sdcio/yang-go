@@ -1,4 +1,4 @@
-modules: 245 implemented, 7 import-only
+modules: 246 implemented, 7 import-only
 
 diagnostics:
 arista-acl-deviations warning deviate_not_supported_retained 9
@@ -46,6 +46,8 @@ arista-platform-notsupported-deviations warning deviate_not_supported_retained 1
 arista-pseudowire-pseudowire-status info canonical_statement_order 1
 arista-qos-augments info canonical_statement_order 1
 arista-qos-notsupported-deviations warning deviate_not_supported_retained 91
+arista-rcf-rcf-open-config info canonical_statement_order 1
+arista-rcf-rcf-open-config warning fault_in_unused_grouping 2
 arista-relay-agent-deviations warning deviate_not_supported_retained 16
 arista-routing-policy-notsupported-deviations warning deviate_not_supported_retained 27
 arista-rpc-netconf warning empty_augment 1
@@ -129,6 +131,7 @@ arista-pim-augments 17 35586e1e7cc03daa
 arista-platform-augments 8 374d9cfac6b817db
 arista-pseudowire-pseudowire-status 101 ab5b3dfcae98de73
 arista-qos-augments 40 f909d42b853b43ee
+arista-rcf-rcf-open-config 7 306c7af3cec3726e
 arista-rpc-netconf 2 3b6891fa91640167
 arista-rpol-augments 26 0bf35529f6e7b6f5
 arista-sand-control-plane-traffic-counters 208 52c5d14031b48582

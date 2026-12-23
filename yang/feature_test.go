@@ -508,7 +508,6 @@ func TestFeatureErrors(t *testing.T) {
 		"in an augment":            {oneModule("1.1", `container c; augment /m:c { if-feature f; container d; }`), []string{"m.yang unknown_feature if-feature 2:40"}},
 		"in a refine":              {oneModule("1.1", `grouping g { container a; } uses g { refine a { if-feature f; } }`), []string{"m.yang unknown_feature if-feature 2:60"}},
 		"in an operation":          {oneModule("1.1", `rpc r { if-feature f; }`), []string{"m.yang unknown_feature if-feature 2:20"}},
-		"in an unused grouping":    {oneModule("1.1", `grouping g { container a { if-feature f; } }`), []string{"m.yang unknown_feature if-feature 2:39"}},
 		"used twice in a grouping": {oneModule("1.1", `grouping g { container a { if-feature f; } } container x { uses g; } container y { uses g; }`), []string{"m.yang unknown_feature if-feature 2:39"}},
 		"in an import-only module": {newSet().importOnly("n.yang", module("n", "1.1", `container a { if-feature f; }`)), []string{"n.yang unknown_feature if-feature 2:26"}},
 		"of another module": {newSet().implement("m.yang", module("m", "1.1", `import n { prefix n; } container a { if-feature "n:f or g"; } feature g;`)).

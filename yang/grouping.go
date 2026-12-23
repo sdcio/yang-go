@@ -29,6 +29,15 @@ type grouping struct {
 	sites    []usesSite        // the uses statements anywhere inside it
 	links    []link[*grouping] // those that refer to a grouping
 	expanded bool              // its content has been compiled
+	source   *groupingSource
+}
+
+// groupingSource is what the nodes of a grouping keep of it. It does not refer to
+// statements, because it lives as long as the schema.
+type groupingSource struct {
+	name     string
+	module   *Module // that defines the grouping
+	inSchema bool    // a node of an implemented module comes from it
 }
 
 type usesSite struct {
@@ -39,6 +48,7 @@ type usesSite struct {
 // addGrouping records the grouping statement st, which stands in s.
 func (u *unit) addGrouping(st *syntax.Statement, s *scope, outer *grouping) *grouping {
 	g := &grouping{definition: definition{statement: st, scope: s}, outer: outer}
+	g.source = &groupingSource{name: st.Arg, module: u.draft.Module}
 	u.groupings = append(u.groupings, g)
 	u.enterGrouping(g)
 	return g
@@ -210,8 +220,7 @@ func (c *compiler) groupingOf(st *syntax.Statement) *grouping {
 // defines, but not to those from the uses statement itself or from a grouping
 // used inside.
 type expansion struct {
-	grouping string
-	module   *Module    // that defines the grouping
+	grouping *groupingSource
 	uses     Location   // of the uses statement
 	outer    *expansion // that the uses statement is part of, or nil
 	depth    int        // number of expansions up to this one
@@ -274,7 +283,7 @@ type Provenance struct {
 func (n *node) Provenance() Provenance {
 	p := Provenance{Extensions: slices.Clone(n.attachments().added)}
 	if n.expansion != nil {
-		p.Grouping, p.GroupingModule, p.UsesChain = n.expansion.grouping, n.expansion.module, n.expansion.usesChain()
+		p.Grouping, p.GroupingModule, p.UsesChain = n.expansion.grouping.name, n.expansion.grouping.module, n.expansion.usesChain()
 	}
 	if n.deviation != nil {
 		p.Deviations = slices.Clone(n.deviation.applied)
@@ -312,8 +321,7 @@ func (c *compiler) expandUses(st *syntax.Statement, parent Node) []Node {
 	c.depth++
 	defer func() { c.depth-- }()
 	nodes := c.buildGrouping(g, parent, &expansion{
-		grouping: g.statement.Arg,
-		module:   g.scope.unit.draft.Module,
+		grouping: g.source,
 		uses:     Location(st.Pos),
 		outer:    c.expansion,
 		depth:    c.expansion.level() + 1,
@@ -361,7 +369,34 @@ func (c *compiler) buildGrouping(g *grouping, parent Node, e *expansion) []Node 
 	defer func() { c.unit, c.scope, c.expansion = unit, scope, outer }()
 	c.unit, c.scope, c.expansion = g.scope.unit, g.scope, e
 	g.expanded = true
+	if !c.unused && c.module.conformance == ConformanceImplemented {
+		g.source.inSchema = true
+	}
 	return c.buildNodes(g.statement, parent)
+}
+
+// groupingFault is an error in the content of a grouping.
+type groupingFault struct {
+	diagnostic int             // its index
+	grouping   *groupingSource // nil if the grouping is unused for certain
+}
+
+// tolerateUnused turns the errors in groupings from which nothing in the schema
+// comes into warnings. This has to wait for the end, because an error is reported
+// for the first use only, which can be in an import-only module.
+func (c *compiler) tolerateUnused() {
+	if c.policy.Mode != PolicyTolerant {
+		return
+	}
+	for _, fault := range c.groupingFaults {
+		if fault.grouping != nil && fault.grouping.inSchema {
+			continue
+		}
+		d := &c.diags[fault.diagnostic]
+		d.Message = fmt.Sprintf("%s (%s in a grouping that nothing in the schema uses)", d.Message, d.Code)
+		d.Code = CodeFaultInUnusedGrouping
+		d.Severity = c.severity(d.Code)
+	}
 }
 
 // checkUnusedGroupings compiles the groupings that no node comes from, to report

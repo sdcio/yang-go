@@ -60,8 +60,12 @@ const (
 	CodeUnappliedDeviation                                     // a deviation of a node in a module that is never implemented; it has no effect
 	CodeDefaultViolatesRestriction                             // a default outside the range, length or pattern of its type; it is kept
 
+	// Warnings under PolicyTolerant. PolicyStrict never reports them: it has another
+	// code for the same fault, or none.
+	CodeDeviateNotSupportedRetained // a node that is not supported and kept
+	CodeFaultInUnusedGrouping       // an error in a grouping from which nothing in the schema comes
+
 	// Always warnings.
-	CodeDeviateNotSupportedRetained  // PolicyTolerant only: a node that is not supported and kept
 	CodeXPathFunctionRequiresYang11  // a function of YANG 1.1 in a YANG 1.0 file
 	CodeYang10UnknownStringEscape    // YANG 1.0 only; the backslash stands for itself
 	CodeRangePlusSign                // a range boundary such as +5, which means the same as 5
@@ -136,6 +140,8 @@ func (c DiagnosticCode) String() string {
 		return "unknown_extension"
 	case CodeDeviateNotSupportedRetained:
 		return "deviate_not_supported_retained"
+	case CodeFaultInUnusedGrouping:
+		return "fault_in_unused_grouping"
 	case CodeXPathNonStandardFunction:
 		return "xpath_non_standard_function"
 	case CodeXPathFunctionArity:
@@ -206,7 +212,9 @@ func (c DiagnosticCode) severity(mode PolicyMode) Severity {
 		if mode == PolicyTolerant {
 			return SeverityWarning
 		}
-	case CodeDeviateNotSupportedRetained, CodeXPathFunctionRequiresYang11, CodeYang10UnknownStringEscape, CodeRangePlusSign, CodeByteOrderMark,
+	case CodeDeviateNotSupportedRetained, CodeFaultInUnusedGrouping:
+		return SeverityWarning
+	case CodeXPathFunctionRequiresYang11, CodeYang10UnknownStringEscape, CodeRangePlusSign, CodeByteOrderMark,
 		CodeMinElementsAboveMax, CodeRequireInstanceOnDerivedType:
 		return SeverityWarning
 	case CodeCanonicalStatementOrder, CodeRevisionStatementOrder, CodeKeyLeafHasDefault, CodeXPathUnprefixedAtRoot:

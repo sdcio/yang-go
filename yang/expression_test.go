@@ -525,7 +525,6 @@ func TestFaultyExpressionsAreReportedOnce(t *testing.T) {
 		want []string
 	}{
 		"used twice":          {`grouping g { leaf a { type string; must "!"; } } container c { uses g; } container d { uses g; }`, []string{"must 2:42"}},
-		"unused grouping":     {`grouping g { leaf a { type string; must "!"; } }`, []string{"must 2:42"}},
 		"uses of two nodes":   {`grouping g { leaf a { type string; } leaf b { type string; } } uses g { when "!"; }`, []string{"when 2:79"}},
 		"uses of no nodes":    {`grouping g; container c { uses g { when "!"; } }`, []string{"when 2:42"}},
 		"refine":              {`grouping g { leaf a { type string; } } container c { uses g { refine a { must "!"; } } }`, []string{"must 2:80"}},
