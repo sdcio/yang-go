@@ -39,10 +39,10 @@ func TestDuplicateChildName(t *testing.T) {
 	}{
 		{"top level", `container a; leaf a { type string; }`,
 			[]string{"duplicate_child_name leaf 14 -> 1"}},
-		{"container", `container c { leaf a { type string; } list a { leaf b { type string; } } }`,
+		{"container", `container c { leaf a { type string; } list a { config false; leaf b { type string; } } }`,
 			[]string{"duplicate_child_name list 39 -> 15"}},
-		{"list", `list l { leaf a { type string; } anydata a; }`,
-			[]string{"duplicate_child_name anydata 34 -> 10"}},
+		{"list", `list l { config false; leaf a { type string; } anydata a; }`,
+			[]string{"duplicate_child_name anydata 48 -> 24"}},
 		{"three times", `container a; container a; container a;`,
 			[]string{"duplicate_child_name container 14 -> 1", "duplicate_child_name container 27 -> 1"}},
 		{"choice and leaf", `choice a; leaf a { type string; }`,
@@ -104,10 +104,10 @@ func TestNamesInListAndChoice(t *testing.T) {
 		{"key inside a choice", `list l { key a; choice c { leaf a { type string; } } }`, []string{"unknown_child_name key 14"}},
 		{"key with an undeclared prefix", `list l { key x:a; leaf a { type string; } }`, []string{"syntax_error key 14"}},
 
-		{"unknown unique leaf", `list l { unique "a b"; leaf a { type string; } }`, []string{"unknown_child_name unique 17"}},
-		{"unique is not a leaf", `list l { unique c; container c { leaf a { type string; } } }`, []string{"syntax_error unique 17"}},
-		{"unique below a leaf", `list l { unique a/b; leaf a { type string; } }`, []string{"unknown_child_name unique 17"}},
-		{"unique omits choice and case", `list l { unique a; choice c { leaf a { type string; } } }`, []string{"unknown_child_name unique 17"}},
+		{"unknown unique leaf", `list l { unique "a b"; config false; leaf a { type string; } }`, []string{"unknown_child_name unique 17"}},
+		{"unique is not a leaf", `list l { unique c; config false; container c { leaf a { type string; } } }`, []string{"syntax_error unique 17"}},
+		{"unique below a leaf", `list l { unique a/b; config false; leaf a { type string; } }`, []string{"unknown_child_name unique 17"}},
+		{"unique omits choice and case", `list l { unique a; config false; choice c { leaf a { type string; } } }`, []string{"unknown_child_name unique 17"}},
 
 		{"unknown default case", `choice c { default b; case a; }`, []string{"unknown_child_name default 20"}},
 		{"default is a node in a case", `choice c { default b; case a { leaf b { type string; } } }`, []string{"unknown_child_name default 20"}},
@@ -137,5 +137,5 @@ func TestConfigBelowState(t *testing.T) {
 func TestElementLimitsOutOfRange(t *testing.T) {
 	const tooLarge = "18446744073709551616"
 	checkFindings(t, `leaf-list a { type string; min-elements `+tooLarge+`; }`, "syntax_error min-elements 41")
-	checkFindings(t, `list l { max-elements `+tooLarge+`; leaf a { type string; } }`, "syntax_error max-elements 23")
+	checkFindings(t, `list l { config false; max-elements `+tooLarge+`; leaf a { type string; } }`, "syntax_error max-elements 37")
 }

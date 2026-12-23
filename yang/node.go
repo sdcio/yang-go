@@ -63,6 +63,14 @@ type Node interface {
 	// conditions of the nodes around it count too, but are not repeated here.
 	When() iter.Seq[*WhenExpr]
 	Must() iter.Seq[*MustExpr] // its own, then those that a refine adds
+	// Extensions returns the extensions written in the node, as deviations leave
+	// them, and those that a refine adds. Those of the grouping, uses and augment
+	// statements that added the node are in its Provenance.
+	Extensions() iter.Seq[*ExtensionInstance]
+	// Statement returns the statement that defines the node, as written, without the
+	// effect of refines and deviations. It is nil unless CompileOptions.RetainAST, and
+	// for a node that is not written, such as an implicit case.
+	Statement() *RawStatement
 }
 
 // BranchNode is a Node that can have children. The Schema View has every
@@ -99,6 +107,7 @@ type node struct {
 
 	expansion *expansion       // nil for a node written outside groupings
 	deviation *deviationRecord // nil for a node without deviations
+	attached  *attachments     // nil for a node without any
 
 	ifFeatures []*IfFeatureExpr
 

@@ -62,7 +62,7 @@ leaf-list full-leaf-list {
   default 2;
   default 1;
   config true;
-  min-elements 1;
+  min-elements 0;
   max-elements 4;
   ordered-by user;
   status deprecated;
@@ -221,8 +221,8 @@ func TestLeafListProperties(t *testing.T) {
 	if full.Units() != "meters" || full.Type().BuiltinKind() != yang.BuiltinInt32 || !full.OrderedByUser() {
 		t.Errorf("full-leaf-list = %q, %v, %v", full.Units(), full.Type().BuiltinKind(), full.OrderedByUser())
 	}
-	if n, bounded := full.MaxElements(); full.MinElements() != 1 || n != 4 || !bounded {
-		t.Errorf("sizes = %d, %d, %v; want 1, 4, true", full.MinElements(), n, bounded)
+	if n, bounded := full.MaxElements(); full.MinElements() != 0 || n != 4 || !bounded {
+		t.Errorf("sizes = %d, %d, %v; want 0, 4, true", full.MinElements(), n, bounded)
 	}
 	plain := mustFindSchema[*yang.LeafList](t, schema, "/m:plain-leaf-list")
 	if n, bounded := plain.MaxElements(); plain.MinElements() != 0 || n != 0 || bounded {

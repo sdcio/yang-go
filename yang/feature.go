@@ -17,6 +17,7 @@ type Feature struct {
 	reference   string
 	location    Location
 	index       int // in the features of all modules
+	extensions  []*ExtensionInstance
 }
 
 func (f *Feature) Name() string { return f.name }
@@ -31,6 +32,9 @@ func (f *Feature) Description() string { return f.description }
 func (f *Feature) Reference() string   { return f.reference }
 func (f *Feature) Status() Status      { return f.status }
 func (f *Feature) Location() Location  { return f.location }
+
+// Extensions returns the extensions written directly in the feature.
+func (f *Feature) Extensions() iter.Seq[*ExtensionInstance] { return slices.Values(f.extensions) }
 
 // IfFeatureExpr is the condition of an if-feature statement. Its fields must not be
 // changed, because equal conditions of a schema share it.

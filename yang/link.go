@@ -20,6 +20,7 @@ type draft struct {
 	groupings  map[string]*grouping
 	identities map[string]*identity
 	features   map[string]*feature
+	extensions map[string]*extension
 
 	// lacksUnit and lacksNodes record why a name may not be found although the
 	// module is correct: a submodule is not available, or there are augments whose

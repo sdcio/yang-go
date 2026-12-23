@@ -273,11 +273,11 @@ func (d *deviations) deviate(st *syntax.Statement, n Node, target *deviationTarg
 	seen := map[string]bool{}
 	for _, sub := range st.Subs {
 		if deviatable[sub.Keyword] == nil {
-			continue // an extension
+			continue // see deviateExtensions
 		}
 		if !d.hasProperty(n, sub.Keyword) {
-			d.rejectStatement(sub, fmt.Sprintf("statement %q cannot apply to %q, which is %s in YANG %s",
-				sub.Keyword, n.Name(), kindOf(n), d.unit.file.version))
+			d.report(d.about(n, diagnosticAt(CodeSyntaxError, Location(sub.Pos), sub.Keyword,
+				fmt.Sprintf("statement %q cannot apply to %q, which is %s in YANG %s", sub.Keyword, n.Name(), kindOf(n), d.unit.file.version))))
 			continue
 		}
 		d.deviating[sub] = true
@@ -292,6 +292,7 @@ func (d *deviations) deviate(st *syntax.Statement, n Node, target *deviationTarg
 			d.deleteProperty(sub, n, target)
 		}
 	}
+	d.deviateExtensions(st, n)
 }
 
 // addProperty adds sub to n, which must not have that property unless it can
@@ -339,6 +340,7 @@ func (d *deviations) deleteProperty(sub *syntax.Statement, n Node, target *devia
 	case "default":
 		if ll, ok := n.(*LeafList); ok {
 			i := slices.Index(ll.defaults, sub.Arg)
+			d.removeDefault(ll, i)
 			ll.defaults = slices.Delete(slices.Clone(ll.defaults), i, i+1)
 			return
 		}
@@ -373,16 +375,16 @@ func (d *deviations) rejectProperty(sub *syntax.Statement, n Node, message strin
 	}
 	diag := diagnosticAt(CodeSyntaxError, Location(sub.Pos), sub.Keyword, message)
 	diag.Related = []Location{n.Location()}
-	d.report(diag)
+	d.report(d.about(n, diag))
 }
 
 // isUnknown reports whether an error leaves open which statements with keyword n
 // has.
-func (d *deviations) isUnknown(n Node, keyword string) bool {
-	if changed, ok := d.refined[nodeName{n, keyword}]; ok && changed.statement == nil && changed.unit == nil {
+func (c *compiler) isUnknown(n Node, keyword string) bool {
+	if changed, ok := c.refined[nodeName{n, keyword}]; ok && changed.statement == nil && changed.unit == nil {
 		return true
 	}
-	written := d.origins[n].statement
+	written := c.origins[n].statement
 	return written != nil && written.MayLack(keyword)
 }
 
@@ -463,6 +465,7 @@ func (d *deviations) clear(n Node, keyword string) {
 			n.defaultValue, n.hasDefault = "", false
 		case *LeafList:
 			n.defaults = nil
+			d.defaults[n] = nil
 		}
 	case "units":
 		setUnits(n, "", false)
@@ -492,6 +495,7 @@ func (d *deviations) set(sub *syntax.Statement, n Node, target *deviationTarget)
 			n.defaultValue, n.hasDefault = sub.Arg, true
 		case *LeafList:
 			n.defaults = append(n.defaults, sub.Arg)
+			d.addDefault(n, stated, false)
 		}
 	case "units":
 		setUnits(n, sub.Arg, true)
@@ -547,7 +551,7 @@ func (d *deviations) complete(n Node, target *deviationTarget) {
 	if st := target.typeDeleted; st != nil && len(target.notSupported) == 0 && !d.unclear && !d.isUnknown(n, "type") {
 		diag := diagnosticAt(CodeSyntaxError, Location(st.Pos), st.Keyword, fmt.Sprintf("the deviations leave %q without a type", n.Name()))
 		diag.Related = []Location{n.Location()}
-		d.report(diag)
+		d.report(d.about(n, diag))
 	}
 	if len(target.notSupported) == 0 {
 		return
@@ -566,7 +570,7 @@ func (d *deviations) complete(n Node, target *deviationTarget) {
 		diag := diagnosticAt(CodeDeviateNotSupportedRetained, Location(st.Pos), st.Keyword,
 			fmt.Sprintf("node %q is not supported, but stays in the schema", n.SchemaPath()))
 		diag.Related = []Location{n.Location()}
-		d.report(diag)
+		d.report(d.about(n, diag))
 	}
 }
 
@@ -588,6 +592,7 @@ func (d *deviations) remove(n Node, by Location) {
 		*inside = children{}
 		delete(d.origins, n)
 		delete(d.added, n)
+		n.sealedNode().setExtensions(nil)
 		return
 	}
 	n.sealedNode().deviated().notSupported = true

@@ -132,8 +132,8 @@ func TestBrokenStatementCausesNoFurtherErrors(t *testing.T) {
 		"key leaf swallowed":         {`list l { key a leaf a { type string; } leaf b { type string; } }`, []string{"syntax_error key 2:16"}},
 		"only node swallowed":        {`list l { config false leaf a { type string; } }`, []string{"syntax_error config 2:23"}},
 		"broken key":                 {`list l { key "a/b"; leaf a { type string; } }`, []string{"syntax_error key 2:14"}},
-		"unique in broken node":      {`list l { unique c/a; container c { leaf a; } }`, []string{"syntax_error leaf 2:36"}},
-		"unique through a swallow":   {`list l { unique c/a; leaf b { type string } container c { leaf d { type string } } }`, []string{"syntax_error type 2:43", "syntax_error type 2:80", "unknown_child_name unique 2:17"}},
+		"unique in broken node":      {`list l { unique c/a; config false; container c { leaf a; } }`, []string{"syntax_error leaf 2:50"}},
+		"unique through a swallow":   {`list l { unique c/a; config false; leaf b { type string } container c { leaf d { type string } } }`, []string{"syntax_error type 2:57", "syntax_error type 2:94", "unknown_child_name unique 2:17"}},
 		"default of broken case":     {`choice c { default a; case a b; case d; }`, []string{"syntax_error case 2:30"}},
 		"default is a bad node":      {`choice c { default a; leaf a; }`, []string{"syntax_error leaf 2:23"}},
 		"node from a broken uses":    {`list l { key a; uses 1g; leaf b { type string; } }`, []string{"syntax_error uses 2:22"}},
@@ -359,7 +359,7 @@ func TestBrokenStatementAcrossFiles(t *testing.T) {
 func TestManyBrokenStatements(t *testing.T) {
 	const count = 40_000
 	var body strings.Builder
-	body.WriteString("list l { leaf valid { type string; } ")
+	body.WriteString("list l { config false; leaf valid { type string; } ")
 	for i := range count {
 		fmt.Fprintf(&body, "unique u%d; leaf x%d; ", i, i)
 	}

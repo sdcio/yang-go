@@ -248,12 +248,17 @@ type Provenance struct {
 	// Deviations has the deviations of the node itself, in the order in which they
 	// were applied.
 	Deviations []AppliedDeviation
+
+	// Extensions has those of the grouping, uses and augment statements that added
+	// the node itself, the innermost first. Those of the nodes around it count for
+	// them only.
+	Extensions []ProvenanceExtension
 }
 
 // Provenance returns which grouping the node was expanded from. A node written in
 // an augment inside a uses statement comes from what is around that statement.
 func (n *node) Provenance() Provenance {
-	var p Provenance
+	p := Provenance{Extensions: slices.Clone(n.attachments().added)}
 	if n.expansion != nil {
 		p.Grouping, p.GroupingModule, p.UsesChain = n.expansion.grouping, n.expansion.module, n.expansion.usesChain()
 	}
@@ -300,6 +305,7 @@ func (c *compiler) expandUses(st *syntax.Statement, parent Node) []Node {
 		depth:    c.expansion.level() + 1,
 	})
 	c.addConditions(st, nodes)
+	c.addProvided(nodes, slices.Concat(c.provide(ExtensionFromGrouping, g.statement, g.scope.unit), c.provide(ExtensionFromUses, st, c.unit)))
 	if len(nodes) == 0 {
 		c.checkConditions(st)
 	}
@@ -361,6 +367,7 @@ func (c *compiler) checkUnusedGroupings() {
 		c.finishBranch(&top, configuration)
 		c.compileExpressions(top.schema.nodes)
 		c.resolveUnusedLeafrefs(&top)
+		c.checkNodes(top.schema.nodes)
 	}
 	c.expansion = nil
 }

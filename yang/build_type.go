@@ -48,6 +48,8 @@ func (c *compiler) resolveType(owner *typedef, typ *syntax.Statement, s *scope) 
 		if f.owner != nil {
 			if res != nil && len(f.owner.statement.Dropped("type")) == 0 {
 				f.owner.compiled = newTypedef(f.owner.statement, res, f.owner.scope.unit.draft.Module)
+				f.owner.compiled.extensions = c.extensionsIn(f.owner.statement, f.owner.scope.unit)
+				c.recordTypedefDefault(f.owner)
 			}
 			f.owner.state = typedefDone
 			c.derivation = c.derivation[:len(c.derivation)-1]
@@ -104,7 +106,7 @@ func (c *compiler) resolveType(owner *typedef, typ *syntax.Statement, s *scope) 
 			continue
 		}
 
-		t := &Type{kind: name.kind, typedef: name.typedef}
+		t := &Type{kind: name.kind, typedef: name.typedef, extensions: c.extensionsIn(f.typ, f.scope.unit)}
 		if t.typedef != nil {
 			t.derivedFrom = t.typedef.typ
 		}
@@ -231,6 +233,9 @@ var requiredInType = map[BuiltinKind]string{
 // one that is missing, unless it was left out because of an error.
 func (c *compiler) checkTypeRules(t *Type, typ *syntax.Statement, version syntax.Version) bool {
 	for _, sub := range typ.Subs {
+		if sub.Keyword == "require-instance" && !c.checkRequireInstance(t, typ, sub) {
+			return false
+		}
 		rule, ok := typeRules[sub.Keyword]
 		if !ok {
 			continue

@@ -1,0 +1,87 @@
+modules: 245 implemented, 7 import-only
+
+diagnostics:
+arista-acl-spec info canonical_statement_order 1
+arista-aft-augments info canonical_statement_order 1
+arista-ale-counters-open-config-control-plane-traffic-counters info canonical_statement_order 1
+arista-ale-counters-open-config-hardware-drop-counters info canonical_statement_order 1
+arista-arnet-conn-tuple info canonical_statement_order 1
+arista-arnet-ip info canonical_statement_order 1
+arista-bfd-augments info canonical_statement_order 1
+arista-bgp-augments info canonical_statement_order 1
+arista-bgp-deviations error empty_augment eos/release/openconfig/models/bgp/arista-bgp-deviations.yang:220 1
+arista-bgp-deviations error empty_augment eos/release/openconfig/models/bgp/arista-bgp-deviations.yang:225 1
+arista-bgp-deviations error empty_augment eos/release/openconfig/models/bgp/arista-bgp-deviations.yang:230 1
+arista-ebra-intf-encap info canonical_statement_order 1
+arista-ebra-vlan-tag info canonical_statement_order 1
+arista-exp-eos-mlag info canonical_statement_order 1
+arista-fhrp-fhrp-config info canonical_statement_order 1
+arista-fhrp-fhrp-status info canonical_statement_order 1
+arista-intf-augments info canonical_statement_order 1
+arista-isis-augments info canonical_statement_order 1
+arista-management-active-management-active-oc-redundancy-state info canonical_statement_order 1
+arista-mpls-augments info canonical_statement_order 1
+arista-nat-nat info canonical_statement_order 1
+arista-nat-nat-dynamic info canonical_statement_order 1
+arista-pim-augments info canonical_statement_order 1
+arista-pseudowire-pseudowire-status info canonical_statement_order 1
+arista-qos-augments info canonical_statement_order 1
+arista-rpc-netconf error empty_augment eos/experimental/eos/models/rpc/arista-rpc-netconf.yang:74 1
+arista-rpol-augments error empty_augment eos/release/openconfig/models/policy/arista-rpol-augments.yang:100 1
+arista-rpol-augments error empty_augment eos/release/openconfig/models/policy/arista-rpol-augments.yang:82 1
+arista-rpol-augments error empty_augment eos/release/openconfig/models/policy/arista-rpol-augments.yang:91 1
+arista-rpol-augments info canonical_statement_order 1
+arista-sand-control-plane-traffic-counters info canonical_statement_order 1
+arista-sand-hardware-drop-counters info canonical_statement_order 1
+arista-sflow-augments info canonical_statement_order 1
+arista-srte-augments info canonical_statement_order 1
+arista-system-augments error empty_augment eos/release/openconfig/models/system/arista-system-augments.yang:493 1
+arista-system-augments info canonical_statement_order 1
+arista-vlan-augments info canonical_statement_order 1
+ietf-inet-types info canonical_statement_order 1
+openconfig-acl error unresolved_leafref eos/openconfig/public/release/models/acl/openconfig-acl.yang:627 2
+openconfig-alarms info canonical_statement_order 1
+openconfig-ate-flow info canonical_statement_order 1
+openconfig-bfd error unresolved_leafref eos/openconfig/public/release/models/bfd/openconfig-bfd.yang:571 1
+openconfig-bfd error unresolved_leafref eos/openconfig/public/release/models/bfd/openconfig-bfd.yang:614 1
+openconfig-bgp info canonical_statement_order 1
+openconfig-bgp-types info canonical_statement_order 1
+openconfig-ethernet-segments info canonical_statement_order 1
+openconfig-evpn info canonical_statement_order 1
+openconfig-gribi info canonical_statement_order 1
+openconfig-icmpv4-types info canonical_statement_order 1
+openconfig-if-ip info canonical_statement_order 1
+openconfig-isis error unresolved_leafref eos/openconfig/public/release/models/isis/openconfig-isis-routing.yang:424 1
+openconfig-isis error unresolved_leafref eos/openconfig/public/release/models/isis/openconfig-isis-routing.yang:432 1
+openconfig-isis info canonical_statement_order 2
+openconfig-isis-flex-algo info canonical_statement_order 1
+openconfig-keychain info canonical_statement_order 1
+openconfig-macsec error unresolved_leafref eos/openconfig/public/release/models/macsec/openconfig-macsec.yang:172 1
+openconfig-mpls error unresolved_leafref eos/openconfig/public/release/models/mpls/openconfig-mpls-te.yang:376 4
+openconfig-mpls error unresolved_leafref eos/openconfig/public/release/models/mpls/openconfig-mpls-te.yang:386 4
+openconfig-mpls error unresolved_leafref eos/openconfig/public/release/models/mpls/openconfig-mpls-te.yang:396 4
+openconfig-mpls error unresolved_leafref eos/openconfig/public/release/models/mpls/openconfig-mpls-te.yang:908 4
+openconfig-mpls-ldp info canonical_statement_order 1
+openconfig-mpls-rsvp info canonical_statement_order 1
+openconfig-network-instance error unresolved_leafref eos/openconfig/public/release/models/network-instance/openconfig-network-instance-l2.yang:441 1
+openconfig-network-instance error unresolved_leafref eos/openconfig/public/release/models/network-instance/openconfig-network-instance-l2.yang:449 1
+openconfig-network-instance info canonical_statement_order 2
+openconfig-p4rt info canonical_statement_order 1
+openconfig-packet-match info canonical_statement_order 1
+openconfig-platform error unresolved_leafref eos/openconfig/public/release/models/platform/openconfig-platform-common.yang:109 3
+openconfig-platform-transceiver error unresolved_leafref eos/openconfig/public/release/models/platform/openconfig-platform-transceiver.yang:467 1
+openconfig-platform-transceiver info canonical_statement_order 1
+openconfig-policy-forwarding info canonical_statement_order 2
+openconfig-probes info canonical_statement_order 1
+openconfig-programming-errors info canonical_statement_order 1
+openconfig-rib-bgp info canonical_statement_order 2
+openconfig-route-summary info canonical_statement_order 1
+openconfig-routing-policy info canonical_statement_order 1
+openconfig-system-controlplane error unresolved_leafref eos/openconfig/public/release/models/system/openconfig-system-controlplane.yang:185 1
+openconfig-terminal-device error unresolved_leafref eos/openconfig/public/release/models/optical-transport/openconfig-terminal-device.yang:1215 1
+openconfig-terminal-device error unresolved_leafref eos/openconfig/public/release/models/optical-transport/openconfig-terminal-device.yang:951 1
+openconfig-transport-line-connectivity info canonical_statement_order 1
+openconfig-wavelength-router info canonical_statement_order 1
+vlan-translation info canonical_statement_order 1
+
+no schema

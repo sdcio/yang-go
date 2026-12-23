@@ -298,12 +298,12 @@ func TestInvalidOperationContent(t *testing.T) {
 		"grouping in an rpc":         {`grouping g { container c { action a; } } rpc r { input { uses g; } output { uses g; } }`, []string{"syntax_error action 28 -> 42", "syntax_error action 28 -> 42"}},
 		"grouping in a notification": {`grouping g { container c { notification a; } } notification n { uses g; }`, []string{"syntax_error notification 28 -> 48"}},
 		"unused grouping":            {`grouping g { list l { leaf k { type string; } container c { action a; } } }`, []string{"syntax_error action 61 -> 14"}},
-		"fault within one grouping":  {`grouping g { list l { leaf k { type string; } action a; } } container b { uses g; } container c { uses g; }`, []string{"syntax_error action 47 -> 14"}},
+		"fault within one grouping":  {`grouping g { list l { config false; leaf k { type string; } action a; } } container b { uses g; } container c { uses g; }`, []string{"syntax_error action 61 -> 14"}},
 
-		"action in a list without key":        {`list l { leaf k { type string; } action a; }`, []string{"syntax_error action 34 -> 1"}},
-		"notification below one":              {`list l { leaf k { type string; } container c { notification a; } }`, []string{"syntax_error notification 48 -> 1"}},
-		"below a list inside one without key": {`list o { ` + keyed + `action a; } }`, []string{"syntax_error action 50 -> 1"}},
-		"augment of a list without key":       {`list l { leaf k { type string; } } augment "/m:l" { action a; }`, []string{"syntax_error action 53 -> 1"}},
+		"action in a list without key":        {`list l { config false; leaf k { type string; } action a; }`, []string{"syntax_error action 48 -> 1"}},
+		"notification below one":              {`list l { config false; leaf k { type string; } container c { notification a; } }`, []string{"syntax_error notification 62 -> 1"}},
+		"below a list inside one without key": {`list o { config false; ` + keyed + `action a; } }`, []string{"syntax_error action 64 -> 1"}},
+		"augment of a list without key":       {`list l { config false; leaf k { type string; } } augment "/m:l" { action a; }`, []string{"syntax_error action 67 -> 1"}},
 
 		"name of an rpc in use":        {`container a; rpc a;`, []string{"duplicate_child_name rpc 14 -> 1"}},
 		"two rpcs":                     {`rpc a; rpc a;`, []string{"duplicate_child_name rpc 8 -> 1"}},

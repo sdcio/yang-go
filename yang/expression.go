@@ -26,13 +26,23 @@ type MustExpr struct {
 	Expr         xpath.Expr
 	ErrorMessage string
 	ErrorAppTag  string
+	Extensions   []*ExtensionInstance // written directly in the must statement
+}
+
+// mustKey identifies equal MustExpr values. The statement is that of the extensions,
+// and zero if there are none.
+type mustKey struct {
+	raw                       string
+	expr                      xpath.Expr
+	errorMessage, errorAppTag string
+	extended                  placed
 }
 
 // expressionCache lets equal expressions share memory.
 type expressionCache struct {
 	parsed  map[boundText]xpath.Expr // nil if there is an error
 	whens   map[WhenExpr]*WhenExpr
-	musts   map[MustExpr]*MustExpr
+	musts   map[mustKey]*MustExpr
 	checked map[*syntax.Statement]bool // what does not depend on the node is reported
 	atRoot  map[origin]bool            // CodeXPathUnprefixedAtRoot is decided
 }
@@ -47,7 +57,7 @@ type boundText struct {
 
 func newExpressionCache() expressionCache {
 	return expressionCache{
-		map[boundText]xpath.Expr{}, map[WhenExpr]*WhenExpr{}, map[MustExpr]*MustExpr{}, map[*syntax.Statement]bool{}, map[origin]bool{},
+		map[boundText]xpath.Expr{}, map[WhenExpr]*WhenExpr{}, map[mustKey]*MustExpr{}, map[*syntax.Statement]bool{}, map[origin]bool{},
 	}
 }
 
@@ -71,12 +81,7 @@ func (c *compiler) compileExpressions(nodes []Node) {
 		}
 		for _, o := range c.statementsOf(n, "must") {
 			if expr := c.compileExpression(o, context); expr != nil {
-				common.must = append(common.must, share(c.expressions.musts, MustExpr{
-					Raw:          o.statement.Arg,
-					Expr:         expr,
-					ErrorMessage: argument(o.statement, "error-message"),
-					ErrorAppTag:  argument(o.statement, "error-app-tag"),
-				}))
+				common.must = append(common.must, c.shareMust(o, expr))
 			}
 		}
 		if inside := branchOf(n); inside != nil {
@@ -91,6 +96,24 @@ func (c *compiler) appendWhen(whens []*WhenExpr, o origin, context xpathContext)
 		return whens
 	}
 	return append(whens, share(c.expressions.whens, WhenExpr{o.statement.Arg, expr}))
+}
+
+// shareMust returns the constraint of the must statement o, which means expr.
+func (c *compiler) shareMust(o origin, expr xpath.Expr) *MustExpr {
+	key := mustKey{
+		raw:          o.statement.Arg,
+		expr:         expr,
+		errorMessage: argument(o.statement, "error-message"),
+		errorAppTag:  argument(o.statement, "error-app-tag"),
+	}
+	extensions := c.extensionsIn(o.statement, o.unit)
+	if extensions != nil {
+		key.extended = placed{o.statement, o.unit}
+	}
+	if c.expressions.musts[key] == nil {
+		c.expressions.musts[key] = &MustExpr{key.raw, expr, key.errorMessage, key.errorAppTag, extensions}
+	}
+	return c.expressions.musts[key]
 }
 
 // share returns the first pointer to a value equal to v.

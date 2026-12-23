@@ -167,19 +167,19 @@ func TestArgumentSyntax(t *testing.T) {
 		{`container c { config %s; }`, `False`, none},
 		{`container c { status %s; }`, `obsolete`, both},
 		{`container c { status %s; }`, `old`, none},
-		{`list l { ordered-by %s; leaf a { type string; } }`, `user`, both},
-		{`list l { ordered-by %s; leaf a { type string; } }`, `client`, none},
-		{`list l { min-elements %s; leaf a { type string; } }`, `0`, both},
-		{`list l { min-elements %s; leaf a { type string; } }`, `01`, none},
-		{`list l { min-elements %s; leaf a { type string; } }`, `-1`, none},
-		{`list l { max-elements %s; leaf a { type string; } }`, `unbounded`, both},
-		{`list l { max-elements %s; leaf a { type string; } }`, `0`, none},
+		{`list l { config false; ordered-by %s; leaf a { type string; } }`, `user`, both},
+		{`list l { config false; ordered-by %s; leaf a { type string; } }`, `client`, none},
+		{`list l { config false; min-elements %s; leaf a { type string; } }`, `0`, both},
+		{`list l { config false; min-elements %s; leaf a { type string; } }`, `01`, none},
+		{`list l { config false; min-elements %s; leaf a { type string; } }`, `-1`, none},
+		{`list l { config false; max-elements %s; leaf a { type string; } }`, `unbounded`, both},
+		{`list l { config false; max-elements %s; leaf a { type string; } }`, `0`, none},
 		{`list l { key %s; uses g; }`, `"a m:b"`, both},
 		{`list l { key %s; leaf a { type string; } }`, `"a,b"`, none},
 		{`list l { key %s; leaf a { type string; } }`, `""`, none},
 		{`list l { key %s; uses g; }`, `"a xml"`, []string{v11}},
-		{`list l { unique %s; uses g; }`, `"a b/m:c"`, both},
-		{`list l { unique %s; leaf a { type string; } }`, `"/a"`, none},
+		{`list l { unique %s; config false; uses g; }`, `"a b/m:c"`, both},
+		{`list l { unique %s; config false; leaf a { type string; } }`, `"/a"`, none},
 
 		{`augment %s { leaf a { type string; } }`, `/m:a/b`, both},
 		{`augment %s { leaf a { type string; } }`, `a/b`, none},
@@ -383,7 +383,7 @@ func TestAmbiguousGrammar(t *testing.T) {
 		`leaf a { type binary { length 1; } }`,
 		`leaf a { type instance-identifier { } }`,
 		`leaf a { type instance-identifier { require-instance true; } }`,
-		`leaf a { type string; m:x; m:y; m:z { m:x; m:y; } }`,
+		`leaf a { type string; m:x; m:y; m:z { m:x; m:y; } } extension x; extension y; extension z;`,
 	} {
 		for _, version := range []string{"1", "1.1"} {
 			mustCompile(t, yang.PolicyStrict, moduleText(version, body))
@@ -397,26 +397,26 @@ func TestExtensionStatements(t *testing.T) {
 		body     string
 		v10, v11 string // statement and position at fault, if any
 	}{
-		{"without argument", `x:e;`, "", ""},
-		{"with argument", `x:e "any text";`, "", ""},
-		{"in a node", `container c { x:e; leaf a { x:e a; type string { x:e { x:f; } } } }`, "", ""},
-		{"in simple statements", `container c { config true { x:e; } description "d" { x:e "a"; } }`, "", ""},
-		{"in header statements", `import o { x:e; prefix o { x:e; } } revision 2020-01-01 { x:e; }`, "", ""},
-		{"in deviate not-supported", `deviation "/m:a" { x:e; deviate not-supported { x:e; } } leaf a { type string; }`, "", ""},
-		{"in input", `rpc r { input { x:e; leaf a { type string; } } }`, "", ""},
-		{"between header parts", `x:e; import o { prefix o; } x:e; revision 2020-01-01; x:e;`, "", ""},
-		{"repeated", `leaf a { x:e; type string; x:e; }`, "", ""},
-		{"containing nodes", `x:e { container c { leaf a { type string; } } augment "/a" { leaf b { type string; } } augment a { case c; } }`, "", ""},
-		{"containing a module", `x:e { module n { yang-version 1.1; namespace "urn:n"; prefix n; } }`, "", ""},
-		{"containing deviate", `x:e { deviate add { units "a"; } }`, "", ""},
-		{"containing an unknown statement", `x:e { anything goes { here; } }`, "", "anything 2:7"},
-		{"containing an incomplete statement", `x:e { x:f { leaf a; } }`, "", "leaf 2:13"},
+		{"without argument", `m:e;`, "", ""},
+		{"with argument", `m:a "any text";`, "", ""},
+		{"in a node", `container c { m:e; leaf a { m:a a; type string { m:e { m:f; } } } }`, "", ""},
+		{"in simple statements", `container c { config true { m:e; } description "d" { m:a "a"; } }`, "", ""},
+		{"in header statements", `import o { m:e; prefix o { m:e; } } revision 2020-01-01 { m:e; }`, "", ""},
+		{"in deviate not-supported", `deviation "/m:a" { m:e; deviate not-supported { m:e; } } leaf a { type string; }`, "", ""},
+		{"in input", `rpc r { input { m:e; leaf a { type string; } } }`, "", ""},
+		{"between header parts", `m:e; import o { prefix o; } m:e; revision 2020-01-01; m:e;`, "", ""},
+		{"repeated", `leaf a { m:e; type string; m:e; }`, "", ""},
+		{"containing nodes", `m:e { container c { leaf a { type string; } } augment "/a" { leaf b { type string; } } augment a { case c; } }`, "", ""},
+		{"containing a module", `m:e { module n { yang-version 1.1; namespace "urn:n"; prefix n; } }`, "", ""},
+		{"containing deviate", `m:e { deviate add { units "a"; } }`, "", ""},
+		{"containing an unknown statement", `m:e { anything goes { here; } }`, "", "anything 2:7"},
+		{"containing an incomplete statement", `m:e { m:f { leaf a; } }`, "", "leaf 2:13"},
 		{"keyword without a name", `x: a;`, "m? 2:1", "m? 2:1"},
 	}
 	for _, tt := range tests {
 		for version, want := range map[string]string{"1": tt.v10, "1.1": tt.v11} {
 			t.Run(tt.name+"/"+version, func(t *testing.T) {
-				schema, diags := compileText(t, yang.PolicyStrict, moduleText(version, tt.body))
+				schema, diags := compileText(t, yang.PolicyStrict, moduleText(version, tt.body+"\nextension e; extension f; extension a { argument text; }"))
 				if want == "" {
 					if schema == nil || len(diags) != 0 {
 						t.Errorf("diagnostics = %+v, want none", diags)
@@ -540,7 +540,7 @@ leaf e { default "x"; type string; }`
 		"parent after":    {moduleText("1", `container c { leaf a { units "u"; type string; } config true; }`), "canonical_statement_order type 2:35", "2"},
 		"in the header":   {"module m { prefix m; namespace \"urn:m\"; leaf a { units \"u\"; type string; } }", "canonical_statement_order namespace 1:22", "2"},
 		"in a submodule":  {"submodule s { belongs-to m { prefix m; } leaf a { units \"u\"; type string; } leaf b { units \"u\"; type string; } }", "canonical_statement_order type 1:62", "2"},
-		"in an extension": {moduleText("1.1", `m:x { leaf a { units "u"; type string; } } leaf b { units "u"; type string; }`), "canonical_statement_order type 2:27", "2"},
+		"in an extension": {moduleText("1.1", `m:x { leaf a { units "u"; type string; } } leaf b { units "u"; type string; } extension x;`), "canonical_statement_order type 2:27", "2"},
 	} {
 		for modeName, mode := range policyModes {
 			t.Run(name+"/"+modeName, func(t *testing.T) {

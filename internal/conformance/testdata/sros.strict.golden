@@ -1,0 +1,32 @@
+modules: 224 implemented, 1 import-only
+
+diagnostics:
+ietf-inet-types info canonical_statement_order 1
+ietf-netconf-with-defaults info canonical_statement_order 1
+nc-notifications info canonical_statement_order 1
+nokia-conf info canonical_statement_order 58
+nokia-oper-admin info canonical_statement_order 1
+nokia-oper-global info canonical_statement_order 1
+nokia-oper-perform info canonical_statement_order 1
+nokia-oper-reset info canonical_statement_order 1
+nokia-sr-openconfig-bgp-deviations info canonical_statement_order 1
+nokia-sr-openconfig-rsvp-sr-ext-deviations info canonical_statement_order 1
+nokia-sr-openconfig-terminal-device-deviations info canonical_statement_order 1
+nokia-state info canonical_statement_order 37
+nokia-types-log info canonical_statement_order 1
+nokia-types-oam info canonical_statement_order 1
+nokia-types-port info canonical_statement_order 1
+nokia-types-qos info canonical_statement_order 1
+nokia-types-security info canonical_statement_order 1
+notifications info canonical_statement_order 1
+openconfig-alarms info canonical_statement_order 1
+openconfig-evpn info canonical_statement_order 1
+openconfig-isis info canonical_statement_order 2
+openconfig-keychain info canonical_statement_order 1
+openconfig-mpls-ldp info canonical_statement_order 1
+openconfig-network-instance info canonical_statement_order 1
+openconfig-policy-forwarding info canonical_statement_order 1
+openconfig-rib-bgp info canonical_statement_order 2
+openconfig-terminal-device error unresolved_leafref sros/openconfig/openconfig-terminal-device.yang:733 1
+
+no schema

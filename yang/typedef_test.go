@@ -184,7 +184,7 @@ func TestUnknownType(t *testing.T) {
 			[]string{"unknown_type type 72"}},
 		{"scope of a grouping", `grouping g { typedef t { type string; } } leaf a { type t; }`,
 			[]string{"unknown_type type 57"}},
-		{"inside an extension", `m:e { typedef t { type string; } } leaf a { type t; }`,
+		{"inside an extension", `m:e { typedef t { type string; } } leaf a { type t; } extension e;`,
 			[]string{"unknown_type type 50"}},
 		{"union member", `leaf a { type union { type int8; type t; } }`, []string{"unknown_type type 39"}},
 		{"unused typedef", `typedef a { type t; }`, []string{"unknown_type type 18"}},
@@ -362,7 +362,7 @@ typedef either { type union { type x:base; type string; } }
 leaf inherits { type mine; }
 leaf restricted { type mine { range "1..10"; } }
 leaf overrides { type mine; units hours; default 9; }
-leaf empty-units { type mine; units ""; default ""; }
+typedef text { type string; units seconds; default 5; } leaf empty-units { type text; units ""; default ""; }
 leaf from-own { type own; }
 leaf nothing { type bare; }
 leaf union { type either; }
