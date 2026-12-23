@@ -1,4 +1,4 @@
-modules: 481 implemented, 0 import-only
+modules: 482 implemented, 0 import-only
 
 diagnostics:
 iana-timezones info canonical_statement_order 1
@@ -36,6 +36,8 @@ openconfig-policy-forwarding info canonical_statement_order 2
 openconfig-programming-errors info canonical_statement_order 1
 openconfig-rib-bgp info canonical_statement_order 2
 openconfig-routing-policy info canonical_statement_order 1
+openconfig-srl-deviations warning deviate_delete_mismatch 2
+openconfig-srl-deviations warning deviate_not_supported_retained 904
 openconfig-test-state-generator info canonical_statement_order 1
 openconfig-transport-line-connectivity info canonical_statement_order 1
 openconfig-wavelength-router info canonical_statement_order 1
@@ -331,7 +333,7 @@ openconfig-if-8021x 35 cb47e134332d6692
 openconfig-if-aggregate 11 94f07eb21e406b48
 openconfig-if-ethernet 41 31f2b4bb6c81b19e
 openconfig-if-ethernet-ext 7 1b08be71eb744dcd
-openconfig-if-ip 440 1c7ab70e23fab478
+openconfig-if-ip 440 3c12bf251549181c
 openconfig-if-ip-ext 11 d7c1993762dffb43
 openconfig-if-poe 7 81bca7cc75c04374
 openconfig-if-rates 9 bfdf9d7d8825b2ab
@@ -341,9 +343,9 @@ openconfig-interfaces 102 8d244a6a265a3d62
 openconfig-isis-policy 18 d086acf8f2740dc2
 openconfig-keychain 36 2a7940f475b55902
 openconfig-lacp 50 2aa104fa0e028428
-openconfig-lldp 81 6f0440d493cac18e
+openconfig-lldp 81 ebab0d56034349e7
 openconfig-metadata 2 0deffd723ef1070b
-openconfig-network-instance 6154 88a2acde24407fed
+openconfig-network-instance 6154 f440ca9491710ce4
 openconfig-network-instance-policy 7 424c8b518645bee3
 openconfig-optical-amplifier 145 33a86fb565c4674c
 openconfig-optical-attenuator 48 2a0d74e2961f838e
@@ -370,7 +372,7 @@ openconfig-rib-bgp-ext 10 89a52df4874a204a
 openconfig-routing-policy 108 7087c79033badba8
 openconfig-rsvp-sr-ext 30 33c5d04f5748ddc5
 openconfig-sampling 1 139e4eeed24cce60
-openconfig-sampling-sflow 50 cb91193f08c05ded
+openconfig-sampling-sflow 50 5d5e33c4a426f56b
 openconfig-spanning-tree 192 df63fa2a628888f4
 openconfig-srl-augments 2 0608a81553d4afdd
 openconfig-system 472 e28967cf0fa6ae7b

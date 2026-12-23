@@ -25,7 +25,8 @@ import (
 )
 
 var builtinNames = map[yang.BuiltinKind]string{
-	yang.BuiltinString: "string", yang.BuiltinInt8: "int8", yang.BuiltinEnumeration: "enumeration",
+	yang.BuiltinIdentityRef: "identityref",
+	yang.BuiltinString:      "string", yang.BuiltinInt8: "int8", yang.BuiltinEnumeration: "enumeration",
 }
 
 // valid compiles s, which must give nothing but remarks on the order of
@@ -180,7 +181,9 @@ func TestInvalidDeviations(t *testing.T) {
 		"replace what is not there":    {bothVersions, `leaf a { type string; }`, `deviate replace { units v; default y; }`, []string{"units 3:38", "default 3:47"}},
 		"replace a typedef's":          {bothVersions, `typedef p { type string; units u; default x; } leaf a { type p; }`, `deviate replace { units v; default y; }`, []string{"units 3:38", "default 3:47"}},
 		"delete what is not there":     {bothVersions, `leaf a { type string; }`, `deviate delete { units u; default x; must "1"; }`, []string{"units 3:37", "default 3:46", "must 3:57"}},
-		"delete other values":          {bothVersions, `leaf a { type string; units u; default x; must "a"; }`, `deviate delete { units v; default y; must "b"; }`, []string{"units 3:37", "default 3:46", "must 3:57"}},
+		"delete other values":          {bothVersions, `leaf a { type string; must "a"; }`, `deviate delete { must "b"; }`, []string{"must 3:37"}},
+		"delete one of several others": {[]string{"1.1"}, `leaf-list a { type string; default x; default y; }`, `deviate delete { default z; }`, []string{"default 3:37"}},
+		"delete a typedef's":           {bothVersions, `typedef p { type string; units u; default x; } leaf a { type p; }`, `deviate delete { units v; default y; }`, []string{"units 3:37", "default 3:46"}},
 		"delete twice":                 {bothVersions, `leaf a { type string; units u; }`, `deviate delete { units u; } deviate delete { units u; }`, []string{"units 3:65"}},
 		"add after add":                {bothVersions, `leaf a { type string; }`, `deviate add { units u; } deviate add { units v; }`, []string{"units 3:59"}},
 		"leaf property in a container": {bothVersions, `container a;`, `deviate add { units u; default x; mandatory true; min-elements 1; unique b; }`, []string{"units 3:34", "default 3:43", "mandatory 3:54", "min-elements 3:70", "unique 3:86"}},
@@ -197,6 +200,60 @@ func TestInvalidDeviations(t *testing.T) {
 					want = append(want, "d.yang syntax_error "+position)
 				}
 				deviating(version, tt.target, `deviation "/t:a" { `+tt.change+` }`).invalid(t, want...)
+			}
+		})
+	}
+}
+
+// The only default or units of a node is deleted whatever the argument, as in the
+// models of SR Linux, which write a default with an undeclared prefix.
+func TestDeviateDeleteMismatch(t *testing.T) {
+	for name, tt := range map[string]struct {
+		versions       []string
+		target, change string
+		positions      []string
+		want           string
+	}{
+		"units and default": {bothVersions, `leaf a { type string; units u; default x; }`, `deviate delete { units v; default y; }`,
+			[]string{"units 3:37", "default 3:46"}, "string"},
+		"prefix of an identity": {bothVersions, `identity b; identity i { base b; } leaf a { type identityref { base b; } default i; }`,
+			`deviate delete { default x:i; }`, []string{"default 3:37"}, "identityref"},
+		"default case":         {bothVersions, `choice a { default b; case b; }`, `deviate delete { default t:b; }`, []string{"default 3:37"}, ""},
+		"only default of many": {[]string{"1.1"}, `leaf-list a { type string; default x; }`, `deviate delete { default y; }`, []string{"default 3:37"}, "string"},
+		"then add": {bothVersions, `leaf a { type string; default x; }`, `deviate delete { default y; } deviate add { default z; }`,
+			[]string{"default 3:37"}, "string default=z"},
+		"typedef's shows": {bothVersions, `typedef p { type string; default p; } leaf a { type p; default x; }`, `deviate delete { default y; }`,
+			[]string{"default 3:37"}, "string default=p"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, version := range tt.versions {
+				set := deviating(version, tt.target, `deviation "/t:a" { `+tt.change+` }`)
+				var want []string
+				for _, position := range tt.positions {
+					want = append(want, "deviate_delete_mismatch "+position)
+				}
+				for modeName, mode := range policyModes {
+					schema, diags := set.compile(mode)
+					severity := yang.SeverityError
+					if mode == yang.PolicyTolerant {
+						severity = yang.SeverityWarning
+					}
+					var got []string
+					for _, d := range diags {
+						got = append(got, finding(d))
+						if d.Severity != severity || d.Location.File != "d.yang" || d.Path != "/m:a" {
+							t.Errorf("%s/%s: diagnostic = %+v", version, modeName, d)
+						}
+					}
+					if !slices.Equal(got, want) || (schema != nil) != (mode == yang.PolicyTolerant) {
+						t.Fatalf("%s/%s: schema = %v, findings = %q, want %q", version, modeName, schema != nil, got, want)
+					}
+					if schema != nil {
+						if got := properties(mustFindSchema[yang.Node](t, schema, "/m:a")); got != tt.want {
+							t.Errorf("%s: properties = %q, want %q", version, got, tt.want)
+						}
+					}
+				}
 			}
 		})
 	}

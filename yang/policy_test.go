@@ -43,7 +43,8 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 	yang.CodeIncludeRevisionMismatch: newSet().
 		implement("m.yang", module("m", "1.1", `include s { revision-date 2020-01-01; }`)).
 		unlisted("s.yang", submodule("s", "1.1", `revision 2021-01-01;`)),
-	yang.CodeIfFeatureWhitespace: oneModule("1.1", `feature f; leaf a { if-feature "f "; type string; }`),
+	yang.CodeDeviateDeleteMismatch: oneModule("1.1", `leaf a { type string; units u; } deviation "/m:a" { deviate delete { units v; } }`),
+	yang.CodeIfFeatureWhitespace:   oneModule("1.1", `feature f; leaf a { if-feature "f "; type string; }`),
 	yang.CodeDuplicateModuleNamespace: newSet().
 		implement("m.yang", `module m { namespace "urn:same"; prefix m; }`).
 		implement("n.yang", `module n { namespace "urn:same"; prefix n; }`),

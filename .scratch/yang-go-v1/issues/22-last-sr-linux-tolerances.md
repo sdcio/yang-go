@@ -25,4 +25,4 @@
 
 ## Comments
 
-- All 53 releases from v21.3.1 to v26.10.1 were compiled as shipped under `Tolerant`, with every file implemented. 36 give a schema. v21.3.1 and v21.3.2 name a feature that is not defined. The 15 releases from v24.10.4 to v26.7.2, v25.10.3 among them, fail because of [ticket 24](24-deviation-deletes-other-default.md) alone. The v25.10.3 set therefore leaves out `openconfig-srl-deviations`.
+- All 53 releases from v21.3.1 to v26.10.1 were compiled as shipped under `Tolerant`, with every file implemented. 36 give a schema. v21.3.1 and v21.3.2 name a feature that is not defined. The 15 releases from v24.10.4 to v26.7.2, v25.10.3 among them, failed because of [ticket 24](24-deviation-deletes-other-default.md) alone. With ticket 24, 51 of the 53 give a schema.

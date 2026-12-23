@@ -56,6 +56,7 @@ const (
 	CodeLeafrefToStateData                                     // a leafref in configuration that refers to state data; it keeps its target
 	CodeIncludeRevisionMismatch                                // an include of a submodule revision that the set does not have; another revision is used
 	CodeIfFeatureWhitespace                                    // whitespace before or after an if-feature expression; it has no effect
+	CodeDeviateDeleteMismatch                                  // a deviate delete of the only default or units of a node, with another argument; it is deleted
 	CodeDefaultViolatesRestriction                             // a default outside the range, length or pattern of its type; it is kept
 
 	// Always warnings.
@@ -110,6 +111,8 @@ func (c DiagnosticCode) String() string {
 		return "duplicate_module_namespace"
 	case CodeIncludeRevisionMismatch:
 		return "include_revision_mismatch"
+	case CodeDeviateDeleteMismatch:
+		return "deviate_delete_mismatch"
 	case CodeIfFeatureWhitespace:
 		return "if_feature_whitespace"
 	case CodeMissingImport:
@@ -196,7 +199,7 @@ func (c DiagnosticCode) severity(mode PolicyMode) Severity {
 		CodeTypedefInUnincludedSubmodule, CodePatternLenient, CodeDuplicateModuleNamespace, CodeEmptyList, CodeEmptyAugment, CodeEmptyInputOutput,
 		CodeRefineWithoutBlock, CodeMisplacedDeviateSubstatement, CodeUnknownExtension, CodeXPathNonStandardFunction, CodeXPathFunctionArity,
 		CodeUnresolvedLeafref, CodeLeafrefDerefInPath, CodeLeafrefToStateData, CodeDefaultViolatesRestriction,
-		CodeIncludeRevisionMismatch, CodeIfFeatureWhitespace:
+		CodeIncludeRevisionMismatch, CodeIfFeatureWhitespace, CodeDeviateDeleteMismatch:
 		if mode == PolicyTolerant {
 			return SeverityWarning
 		}

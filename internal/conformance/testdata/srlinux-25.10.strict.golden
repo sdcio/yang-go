@@ -1,4 +1,4 @@
-modules: 481 implemented, 0 import-only
+modules: 482 implemented, 0 import-only
 
 diagnostics:
 iana-timezones info canonical_statement_order 1
@@ -35,6 +35,8 @@ openconfig-policy-forwarding info canonical_statement_order 2
 openconfig-programming-errors info canonical_statement_order 1
 openconfig-rib-bgp info canonical_statement_order 2
 openconfig-routing-policy info canonical_statement_order 1
+openconfig-srl-deviations error deviate_delete_mismatch srlinux-25.10/openconfig/openconfig-srl-deviations.yang:1510 1
+openconfig-srl-deviations error deviate_delete_mismatch srlinux-25.10/openconfig/openconfig-srl-deviations.yang:1516 1
 openconfig-test-state-generator info canonical_statement_order 1
 openconfig-transport-line-connectivity info canonical_statement_order 1
 openconfig-wavelength-router info canonical_statement_order 1
