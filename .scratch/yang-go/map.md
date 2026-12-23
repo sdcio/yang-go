@@ -15,7 +15,7 @@ A `GLOSSARY.md`, architecture, and public Go API specification for `yang-go`: a 
   - Immutable, concurrency-safe Compiled Schema Tree.
   - Pure Go, no CGO, minimal dependencies.
   - Strict RFC compliance by default, with explicit opt-in lenient flags for vendor quirks.
-- **Reference material:** local `/home/mava/projects/schema-server` (current `goyang` fork usage, `sdcio/goyang v1.6.2-2`), `goyang`, `yang-parser`, `newschemaserver`, `libyang-rust`, `libyang-python`, `YangModels`; RFC 6020, RFC 7950 and its errata; RFC 8525; RFC 7951 §4; RFC 9911 (conformance baseline for common types); and public prior art on the internet.
+- **Reference material:** local `schema-server` (current `goyang` fork usage, `sdcio/goyang v1.6.2-2`), `goyang`, `yang-parser`, `newschemaserver`, `libyang-rust`, `libyang-python`, `YangModels`; RFC 6020, RFC 7950 and its errata; RFC 8525; RFC 7951 §4; RFC 9911 (conformance baseline for common types); and public prior art on the internet.
 - **Skills every session should consult:** `grilling`, `domain-modeling` (`GLOSSARY.md` at repo root, created lazily when the first term is resolved), `research`.
 - **Tracker:** local markdown. Tickets are `issues/NN-<slug>.md`. Research findings go in `research/NN-<slug>.md`.
 

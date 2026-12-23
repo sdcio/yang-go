@@ -277,6 +277,7 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
   | `eos` | Arista EOS 4.31.1F; modules that it does not ship come from the IETF set | `arista-rcf-rcf-open-config`, which has keys that are not in their lists |
 
   Of several revisions of a module, the newest is implemented and the others are import-only. The sets and the reasons for what they leave out are in `internal/conformance/sets_test.go`.
+- **CI:** each pull request and push to `main` runs the default tests, also with the race detector. The conformance run, with the comparison with `pyang`, is weekly and on demand.
 - **Golden files:** `testdata/<set>.<policy>.golden` has the number of diagnostics by module, severity and code, the place of each error, and for each module the number of its nodes and a hash of their paths, kinds and builtin types. The path is the schema path, because nodes in RPCs and notifications have no data path. Any difference fails the run. A set without a schema fails too, except for vendor models under `Strict`, whose errors are only recorded. A golden file is never updated to hide a finding: an error in a standard model is for a human to decide.
 
   ```bash

@@ -1,6 +1,6 @@
 # Spec: yang-go v1
 
-Status: ready-for-agent
+Status: resolved
 
 Sources: the architecture and API documents under `docs/`, the ADRs, `GLOSSARY.md`, and the resolved decision tickets on the [wayfinder map](../yang-go/map.md). Where this spec is silent, those documents apply.
 
@@ -150,6 +150,7 @@ The tree has typed nodes, lookup by **Qualified Name**, separate **Schema View**
 - A valid `deviate not-supported` produces no diagnostic under `Strict` and removes the target. Under `Tolerant` the target stays, is marked, and produces a warning.
 - An unresolvable leafref under `Tolerant` keeps its leaf with no target.
 - A `list` without data nodes (`EmptyList`), an `augment` that adds no nodes (`EmptyAugment`), an `input` or `output` without data nodes (`EmptyInputOutput`), a `deviate` substatement that only the substatement table allows (`MisplacedDeviateSubstatement`) and, in YANG 1.1, a `refine` without braces (`RefineWithoutBlock`) are errors under `Strict` and warnings under `Tolerant`. The list, `input` and `output` stay in the tree without children; the augment and the refine have no effect; the `deviate` substatement is applied as written.
+- An `include` of a submodule revision that the set does not have (`IncludeRevisionMismatch`) and whitespace around an `if-feature` expression (`IfFeatureWhitespace`) are errors under `Strict` and warnings under `Tolerant`. The `include` gets another revision, as if it gave none; the whitespace has no effect.
 - An unknown escape in YANG 1.0 (`Yang10UnknownStringEscape`), a plus sign in a `range` (`RangePlusSign`) and a byte order mark at the start of a file (`ByteOrderMark`) are warnings under both policies.
 - Module sections in the wrong order are errors under both policies.
 - `CanonicalStatementOrder` is reported at most once per source file, with the number of statements out of order.
@@ -158,7 +159,7 @@ The tree has typed nodes, lookup by **Qualified Name**, separate **Schema View**
 
 - Types, patterns, namespaces and feature conditions are shared within a schema. Expanded nodes stay distinct but share immutable metadata.
 - By default, nothing from parsing or intermediate passes stays reachable after the freeze.
-- Targets on the SR Linux model set are under 1 second to compile and under 100 MB of live heap. They are engineering targets that have not been measured yet.
+- Targets on the SR Linux model set are under 1 second to compile and under 100 MB of live heap. The complete compiler takes about 225 ms and 18 MB (ticket 21).
 
 ## Testing Decisions
 
@@ -173,11 +174,11 @@ The tree has typed nodes, lookup by **Qualified Name**, separate **Schema View**
 - **Concurrency:** run concurrent reads of one schema under the race detector.
 - **Oracle:** an opt-in comparison of Tier 2 trees with `pyang`.
 - **Performance:** benchmarks cover compile time, allocations, live heap and lookups, and are compared over time rather than gated on wall-clock time.
-- **Prior art:** this repo has no tests yet. `schema-server` has table tests and small YANG fixtures for leafrefs under `choice`, bad leafrefs and nested choices, which are good starting scenarios. Its tests of internal helpers are not a model to follow.
+- **Prior art:** `schema-server` has table tests and small YANG fixtures for leafrefs under `choice`, bad leafrefs and nested choices, which are good starting scenarios. Its tests of internal helpers are not a model to follow.
 
 ## Out of Scope
 
-- Migrating `schema-server`. The decisions are recorded in ticket 14, but the work is in another repository and needs its own spec once this library can compile the SR Linux models.
+- Migrating `schema-server`. The decisions are recorded in ticket 14, but the work is in another repository and needs its own spec there.
 - Changes to the external protobuf schema contract.
 - Validating instance data and evaluating XPath.
 - YIN syntax.
