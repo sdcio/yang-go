@@ -54,9 +54,26 @@ type defaultValue struct {
 
 // checkValue tells what is wrong with the argument of the default statement at as
 // a value of t. A conditional enum or bit is not valid if version is 1.1.
-func (c *compiler) checkValue(at placed, version syntax.Version, t *Type) defaultFault {
-	v := defaultValue{compiler: c, text: at.statement.Arg, unit: at.unit, version: version, rejected: map[*Type]bool{}}
-	return v.fault(t.effective)
+//
+// text is the value to use: the argument, or under PolicyTolerant the argument
+// without the whitespace around it, if only that makes it a value of t. The fault
+// is then that of text, which can still violate a restriction.
+func (c *compiler) checkValue(at placed, version syntax.Version, t *Type) (text string, fault defaultFault) {
+	check := func(text string) defaultFault {
+		v := defaultValue{compiler: c, text: text, unit: at.unit, version: version, rejected: map[*Type]bool{}}
+		return v.fault(t.effective)
+	}
+	text = at.statement.Arg
+	fault = check(text)
+	if fault.code != CodeInvalidDefault || c.policy.Mode != PolicyTolerant {
+		return text, fault
+	}
+	if trimmed := strings.Trim(text, " \t\r\n"); trimmed != text {
+		if other := check(trimmed); other.code != CodeInvalidDefault {
+			return trimmed, other
+		}
+	}
+	return text, fault
 }
 
 // fault checks the value against t, an Effective Type.

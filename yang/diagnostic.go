@@ -64,6 +64,7 @@ const (
 	// code for the same fault, or none.
 	CodeDeviateNotSupportedRetained // a node that is not supported and kept
 	CodeFaultInUnusedGrouping       // an error in a grouping from which nothing in the schema comes
+	CodeDefaultWhitespace           // a default that is valid only without the whitespace around it, which is removed
 
 	// Always warnings.
 	CodeXPathFunctionRequiresYang11  // a function of YANG 1.1 in a YANG 1.0 file
@@ -142,6 +143,8 @@ func (c DiagnosticCode) String() string {
 		return "deviate_not_supported_retained"
 	case CodeFaultInUnusedGrouping:
 		return "fault_in_unused_grouping"
+	case CodeDefaultWhitespace:
+		return "default_whitespace"
 	case CodeXPathNonStandardFunction:
 		return "xpath_non_standard_function"
 	case CodeXPathFunctionArity:
@@ -212,7 +215,7 @@ func (c DiagnosticCode) severity(mode PolicyMode) Severity {
 		if mode == PolicyTolerant {
 			return SeverityWarning
 		}
-	case CodeDeviateNotSupportedRetained, CodeFaultInUnusedGrouping:
+	case CodeDeviateNotSupportedRetained, CodeFaultInUnusedGrouping, CodeDefaultWhitespace:
 		return SeverityWarning
 	case CodeXPathFunctionRequiresYang11, CodeYang10UnknownStringEscape, CodeRangePlusSign, CodeByteOrderMark,
 		CodeMinElementsAboveMax, CodeRequireInstanceOnDerivedType:

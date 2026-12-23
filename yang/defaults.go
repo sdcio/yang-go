@@ -99,18 +99,33 @@ func (c *compiler) checkTypedefDefaults() {
 				if value.statement == nil {
 					continue
 				}
+				text, fault := c.checkValue(value, u.file.version, td.compiled.typ)
+				td.compiled.defaultValue = text
 				if value.statement != td.statement.Sub("default") {
 					c.checkNarrowedDefault(origin{statement: td.statement.Sub("type"), unit: u}, td.compiled.typ, value, nil)
-				} else if fault := c.checkValue(value, u.file.version, td.compiled.typ); fault.code != 0 {
-					c.report(faultyDefault(fault, value.statement))
+					continue
+				}
+				for _, d := range faultyDefaults(text, fault, value.statement) {
+					c.report(d)
 				}
 			}
 		}
 	}
 }
 
-func faultyDefault(fault defaultFault, st *syntax.Statement) Diagnostic {
-	return diagnosticAt(fault.code, Location(st.ArgPos), st.Keyword, fmt.Sprintf("default %.100q is not valid: %s", st.Arg, fault.problem))
+// faultyDefaults returns the diagnostics about the default statement st, for which
+// checkValue returned text and fault.
+func faultyDefaults(text string, fault defaultFault, st *syntax.Statement) []Diagnostic {
+	var found []Diagnostic
+	if text != st.Arg {
+		found = append(found, diagnosticAt(CodeDefaultWhitespace, Location(st.ArgPos), st.Keyword,
+			fmt.Sprintf("default %.100q is not valid with the whitespace around it; %.100q is used", st.Arg, text)))
+	}
+	if fault.code != 0 {
+		found = append(found, diagnosticAt(fault.code, Location(st.ArgPos), st.Keyword,
+			fmt.Sprintf("default %.100q is not valid: %s", text, fault.problem)))
+	}
+	return found
 }
 
 // checkNarrowedDefault reports the type statement at, which defines t, if it
@@ -122,8 +137,11 @@ func (c *compiler) checkNarrowedDefault(at origin, t *Type, value placed, n Node
 		return
 	}
 	version := at.unit.file.version
-	fault := c.checkValue(value, version, t)
-	if fault.code == 0 || c.checkValue(value, value.unit.file.version, t.derivedFrom).code != 0 {
+	_, fault := c.checkValue(value, version, t)
+	if fault.code == 0 {
+		return
+	}
+	if _, own := c.checkValue(value, value.unit.file.version, t.derivedFrom); own.code != 0 {
 		return
 	}
 	d := diagnosticAt(fault.code, Location(at.statement.Pos), at.statement.Keyword,
@@ -147,16 +165,32 @@ func (c *compiler) checkDefaults(n Node, inherits bool) {
 		c.checkInheritedDefault(n, t, typ)
 		return
 	}
-	for _, st := range defaults {
-		fault := c.checkValue(placed{st.statement, st.unit}, st.unit.file.version, t)
-		if fault.code == 0 {
-			continue
+	for i, st := range defaults {
+		text, fault := c.checkValue(placed{st.statement, st.unit}, st.unit.file.version, t)
+		if text != st.statement.Arg {
+			setDefault(n, i, text)
 		}
-		d := faultyDefault(fault, st.statement)
-		if written := c.origins[n].statement; typ.statement != written.Sub("type") || st.statement != written.Sub("default") && n.Kind() == KindLeaf {
-			d.Related = []Location{Location(typ.statement.Pos)}
+		for _, d := range faultyDefaults(text, fault, st.statement) {
+			if written := c.origins[n].statement; typ.statement != written.Sub("type") || st.statement != written.Sub("default") && n.Kind() == KindLeaf {
+				d.Related = []Location{Location(typ.statement.Pos)}
+			}
+			c.reportDefault(d, st, typ.statement, n)
 		}
-		c.reportDefault(d, st, typ.statement, n)
+	}
+}
+
+// setDefault makes text the value of default number i of n, a leaf or leaf-list,
+// or its only one if it has none.
+func setDefault(n Node, i int, text string) {
+	switch n := n.(type) {
+	case *Leaf:
+		n.defaultValue, n.hasDefault = text, true
+	case *LeafList:
+		n.defaults = slices.Clone(n.defaults)
+		if len(n.defaults) == 0 {
+			n.defaults = []string{""}
+		}
+		n.defaults[i] = text
 	}
 }
 
@@ -172,17 +206,19 @@ func (c *compiler) checkInheritedDefault(n Node, t *Type, typ origin) {
 		c.checkNarrowedDefault(typ, t, value, n)
 		return
 	}
-	fault := c.checkValue(value, value.unit.file.version, t)
-	if fault.code == 0 {
-		return
+	text, fault := c.checkValue(value, value.unit.file.version, t)
+	if text != value.statement.Arg {
+		setDefault(n, 0, text) // the typedef keeps its own, because the target decides what is valid
 	}
-	d := faultyDefault(fault, value.statement)
-	d.Related = []Location{n.Location()}
-	c.reportDefault(d, origin{value.statement, value.unit, n.sealedNode().expansion}, nil, n)
+	for _, d := range faultyDefaults(text, fault, value.statement) {
+		d.Related = []Location{n.Location()}
+		c.reportDefault(d, origin{value.statement, value.unit, n.sealedNode().expansion}, nil, n)
+	}
 }
 
 // badDefault is a finding about the default of a type with leafrefs.
 type badDefault struct {
+	code    DiagnosticCode
 	value   placed
 	typ     *syntax.Statement // of the leaf; nil if the default is that of a typedef
 	targets string
@@ -216,7 +252,7 @@ func (c *compiler) reportDefault(d Diagnostic, st origin, typ *syntax.Statement,
 		}
 	}
 	if len(targets) > 0 {
-		key := badDefault{placed{st.statement, st.unit}, typ, strings.Join(targets, " ")}
+		key := badDefault{d.Code, placed{st.statement, st.unit}, typ, strings.Join(targets, " ")}
 		if c.badDefaults[key] {
 			return
 		}

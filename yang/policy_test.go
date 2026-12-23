@@ -64,6 +64,7 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 	yang.CodeUnknownExtension:             oneModule("1.1", `m:x;`),
 	yang.CodeDeviateNotSupportedRetained:  oneModule("1.1", `container c; deviation "/m:c" { deviate not-supported; }`),
 	yang.CodeFaultInUnusedGrouping:        oneModule("1.1", `grouping g { list l { key a; leaf b { type string; } } }`),
+	yang.CodeDefaultWhitespace:            oneModule("1.1", `leaf a { type int8; default "1 "; }`),
 	yang.CodeXPathNonStandardFunction:     oneModule("1.1", `container c { must "f()"; }`),
 	yang.CodeXPathFunctionArity:           oneModule("1.1", `container c { must "true(1)"; }`),
 	yang.CodeXPathFunctionRequiresYang11:  oneModule("1", `container c { must "deref(.)"; }`),
@@ -111,6 +112,7 @@ var fixedCodes = []yang.DiagnosticCode{
 var tolerantCodes = map[yang.DiagnosticCode]yang.DiagnosticCode{
 	yang.CodeDeviateNotSupportedRetained: 0,
 	yang.CodeFaultInUnusedGrouping:       yang.CodeUnknownChildName,
+	yang.CodeDefaultWhitespace:           yang.CodeInvalidDefault,
 }
 
 var ruleActions = map[yang.RuleAction]yang.Severity{

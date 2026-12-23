@@ -169,6 +169,7 @@ const (
 	// Warning in Tolerant; never emitted in Strict
 	CodeDeviateNotSupportedRetained // a node that is not supported and kept; an override changes only its severity
 	CodeFaultInUnusedGrouping       // an error in a grouping from which nothing in the schema comes; Strict has the code of the error itself
+	CodeDefaultWhitespace           // a default that is valid only without the whitespace around it, which is removed; CodeInvalidDefault in Strict
 
 	// Always Warning
 	CodeXPathFunctionRequiresYang11

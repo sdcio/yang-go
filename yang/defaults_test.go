@@ -42,7 +42,6 @@ func TestDefaultValues(t *testing.T) {
 		{bothVersions, `int8;`, ``, invalidDefault},
 		{bothVersions, `int8;`, `-`, invalidDefault},
 		{bothVersions, `int8;`, `- 1`, invalidDefault},
-		{bothVersions, `int8;`, ` 1`, invalidDefault},
 		{bothVersions, `int8;`, `1.0`, invalidDefault},
 		{bothVersions, `int8;`, `1_0`, invalidDefault},
 		{bothVersions, `int8;`, `0x7f`, valid},
