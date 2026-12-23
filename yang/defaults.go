@@ -10,7 +10,8 @@ import (
 
 // checkRequireInstance reports the require-instance statement st in typ if t
 // refers to no instance, or if typ does not name the builtin type, which only
-// erratum 6031 of RFC 7950 allows. It returns false if the type is not usable.
+// erratum 6031 of RFC 7950 allows, with a warning. It returns false if the type
+// is not usable.
 func (c *compiler) checkRequireInstance(t *Type, typ, st *syntax.Statement) bool {
 	switch {
 	case !t.refersToInstance():

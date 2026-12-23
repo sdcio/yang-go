@@ -34,7 +34,7 @@ func TestGolden(t *testing.T) {
 			set := m.load(t)
 			for _, policy := range policies {
 				t.Run(policy.name, func(t *testing.T) {
-					schema, diags := yang.Compile(set, m.options(policy.mode))
+					schema, diags := yang.Compile(set, options(policy.mode))
 					if schema == nil && (m.strict || policy.mode == yang.PolicyTolerant) {
 						t.Errorf("no schema\n%s", inventory(slices.DeleteFunc(slices.Clone(diags), func(d yang.Diagnostic) bool { return !isError(d) })))
 					}

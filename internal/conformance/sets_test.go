@@ -33,10 +33,6 @@ type modelSet struct {
 	// with the reason.
 	exclude map[string]string
 
-	// lowered has the codes that are only warnings for this set, with the reason.
-	// They stay visible in the golden files.
-	lowered map[yang.DiagnosticCode]string
-
 	// strict is set if the models must have no error under Strict. For the others
 	// the errors are only recorded.
 	strict bool
@@ -78,9 +74,6 @@ var (
 			"ietf/RFC/ietf-template@2010-05-18.yang": "a form for authors to fill in, not a model",
 			"ietf/RFC/ietf-template@2016-03-20.yang": "a form for authors to fill in, not a model",
 			"ietf/RFC/ietf-template@2023-07-26.yang": "a form for authors to fill in, not a model",
-		},
-		lowered: map[yang.DiagnosticCode]string{
-			yang.CodeRequireInstanceOnDerivedType: "ietf-subscribed-notifications (RFC 8639) has one; erratum 6031 advises tools to warn and accept it",
 		},
 	}
 	rfc9911 = modelSet{
@@ -188,13 +181,9 @@ func (m modelSet) load(tb testing.TB) yang.SchemaSet {
 	return set
 }
 
-// options returns the options to compile the set with.
-func (m modelSet) options(mode yang.PolicyMode) yang.CompileOptions {
-	policy := yang.CompilePolicy{Mode: mode, Overrides: map[yang.DiagnosticCode]yang.RuleAction{}}
-	for code := range m.lowered {
-		policy.Overrides[code] = yang.RuleForceWarning
-	}
-	return yang.CompileOptions{Policy: policy}
+// options returns the options to compile a set with.
+func options(mode yang.PolicyMode) yang.CompileOptions {
+	return yang.CompileOptions{Policy: yang.CompilePolicy{Mode: mode}}
 }
 
 func orAll(parts []string) []string {

@@ -31,7 +31,7 @@ func TestSRLinuxTree(t *testing.T) {
 	set := srlinux.load(t)
 	for _, policy := range policies {
 		t.Run(policy.name, func(t *testing.T) {
-			schema := mustCompile(t, set, srlinux.options(policy.mode))
+			schema := mustCompile(t, set, options(policy.mode))
 			kinds := map[yang.NodeKind]int{}
 			total, whens, musts, leafrefs := 0, 0, 0, 0
 			for n := range nodes(schema.SchemaChildren()) {
@@ -89,7 +89,7 @@ func BenchmarkSRLinux(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
-				schema = mustCompile(b, set, srlinux.options(policy.mode))
+				schema = mustCompile(b, set, options(policy.mode))
 			}
 			b.StopTimer()
 			b.ReportMetric(float64(liveHeap()-before)/1e6, "live-MB")

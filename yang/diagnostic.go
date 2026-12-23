@@ -40,16 +40,16 @@ const (
 	CodeUnresolvedLeafref                                      // a leafref path that leads to no leaf or leaf-list; the leaf has no target
 	CodeLeafrefDerefInPath                                     // a leafref path that calls deref(); it is not followed
 	CodeLeafrefToStateData                                     // a leafref in configuration that refers to state data; it keeps its target
-	CodeRequireInstanceOnDerivedType                           // a require-instance that restricts a typedef; it is applied
 	CodeDefaultViolatesRestriction                             // a default outside the range, length or pattern of its type; it is kept
 
 	// Always warnings.
-	CodeDeviateNotSupportedRetained // PolicyTolerant only: a node that is not supported and kept
-	CodeXPathFunctionRequiresYang11 // a function of YANG 1.1 in a YANG 1.0 file
-	CodeYang10UnknownStringEscape   // YANG 1.0 only; the backslash stands for itself
-	CodeRangePlusSign               // a range boundary such as +5, which means the same as 5
-	CodeByteOrderMark               // a file that starts with a byte order mark, which is skipped
-	CodeMinElementsAboveMax         // a list or leaf-list that no number of entries satisfies
+	CodeDeviateNotSupportedRetained  // PolicyTolerant only: a node that is not supported and kept
+	CodeXPathFunctionRequiresYang11  // a function of YANG 1.1 in a YANG 1.0 file
+	CodeYang10UnknownStringEscape    // YANG 1.0 only; the backslash stands for itself
+	CodeRangePlusSign                // a range boundary such as +5, which means the same as 5
+	CodeByteOrderMark                // a file that starts with a byte order mark, which is skipped
+	CodeMinElementsAboveMax          // a list or leaf-list that no number of entries satisfies
+	CodeRequireInstanceOnDerivedType // a require-instance that restricts a typedef; it is applied
 
 	// Always informational.
 	CodeCanonicalStatementOrder
@@ -175,12 +175,12 @@ func (c DiagnosticCode) severity(mode PolicyMode) Severity {
 	case CodeDuplicateImplementedRevision, CodeSubmoduleCircularInclude, CodeUnappliedAugment, CodeAugmentMandatoryCrossModule, CodeOrphanSubmodule,
 		CodeTypedefInUnincludedSubmodule, CodePatternLenient, CodeDuplicateModuleNamespace, CodeEmptyList, CodeEmptyAugment, CodeEmptyInputOutput,
 		CodeRefineWithoutBlock, CodeMisplacedDeviateSubstatement, CodeUnknownExtension, CodeXPathNonStandardFunction, CodeXPathFunctionArity,
-		CodeUnresolvedLeafref, CodeLeafrefDerefInPath, CodeLeafrefToStateData, CodeRequireInstanceOnDerivedType, CodeDefaultViolatesRestriction:
+		CodeUnresolvedLeafref, CodeLeafrefDerefInPath, CodeLeafrefToStateData, CodeDefaultViolatesRestriction:
 		if mode == PolicyTolerant {
 			return SeverityWarning
 		}
 	case CodeDeviateNotSupportedRetained, CodeXPathFunctionRequiresYang11, CodeYang10UnknownStringEscape, CodeRangePlusSign, CodeByteOrderMark,
-		CodeMinElementsAboveMax:
+		CodeMinElementsAboveMax, CodeRequireInstanceOnDerivedType:
 		return SeverityWarning
 	case CodeCanonicalStatementOrder, CodeRevisionStatementOrder, CodeKeyLeafHasDefault, CodeXPathUnprefixedAtRoot:
 		return SeverityInfo

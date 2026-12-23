@@ -108,7 +108,7 @@ Of the other verified RFC 7950 errata, 4794 and 5807 set the XPath context node 
 - **`ReferencedBy()`** has the leaves and leaf-lists in schema order, each once, including those that refer through a member of a union.
 
 ### 4.3 `require-instance` and `default` Post-Checks
-- `require-instance`, whatever its value, is valid only in a type whose builtin kind is `leafref` or `instance-identifier`; elsewhere it is `InvalidRequireInstance` (`Error` in both modes). In a type that is derived from one of these through a typedef it is `RequireInstanceOnDerivedType` (`Error` in `Strict`; `Warning` + keep in `Tolerant`, covering errata 6031). YANG 1.0 gets no diagnostic for a leafref: the text allows only `instance-identifier` (RFC 6020 §9.13.2), but the ABNF has both (§12).
+- `require-instance`, whatever its value, is valid only in a type whose builtin kind is `leafref` or `instance-identifier`; elsewhere it is `InvalidRequireInstance` (`Error` in both modes). In a type that is derived from one of these through a typedef it is `RequireInstanceOnDerivedType` (`Warning` in both modes, and it is applied): RFC 7950 §9.9.3 does not allow it, but erratum 6031 proposes to and advises tools to warn and accept it, and RFC 8639 has one. YANG 1.0 gets no diagnostic for a leafref: the text allows only `instance-identifier` (RFC 6020 §9.13.2), but the ABNF has both (§12).
 - Every `default` is checked against its full effective type (RFC 7950 §7.3.4, §7.6.4, §7.7.4):
   - `InvalidDefault` (`Error` in both modes): the value is not valid for the kind, i.e. a number does not parse, an enum/bit name is not in the effective set, or an `identityref` value is not derived from all declared bases (§9.10.2; a base itself is not a valid value).
   - `DefaultViolatesRestriction` (`Error` in `Strict`, `Warning` in `Tolerant`): the value parses but violates `range`, `length` or `pattern`. Inactive patterns are skipped.
@@ -195,7 +195,6 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 | `UnresolvedLeafref` | RFC 7950 §9.9.3; errata 9005 | Keep leaf; target unresolved |
 | `LeafrefDerefInPath` | errata 5617 | Store path text; no static resolve for `deref()` |
 | `LeafrefToStateData` | RFC 6020 §9.9; RFC 7950 §9.9 (only if `require-instance` is true) | Keep the target |
-| `RequireInstanceOnDerivedType` | errata 6031 | Accept on typedef-derived leafref/instance-identifier |
 | `PatternLenient` | RFC 7950 §9.4.6 | Strip `^`/`$`, also from a valid pattern; if it is invalid, also unescape `\/` and retry, else mark inactive |
 | `UnappliedAugment` | RFC 7950 §7.17 | Omit augmented nodes; keep augment record |
 | `AugmentMandatoryCrossModule` | RFC 6020 §7.15; RFC 7950 §7.17 | Keep nodes |
@@ -225,7 +224,7 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
 - **`MisplacedDeviateSubstatement`:** both RFCs have one substatement table for all kinds of deviation, but an ABNF rule for each kind that permits less: `type` only in `replace`; `config`, `mandatory`, `min-elements` and `max-elements` only in `add` and `replace`; `must` and `unique` only in `add` and `delete`; nothing in `not-supported`; and in YANG 1.1 one `default` in `replace`, where the table has `0..n`. Each substatement beyond the ABNF is reported and, under `Tolerant`, applied as written, because vendor models rely on it: a `delete` of a `type` followed by an `add` of another replaces the type, and several defaults in `replace` all count. What the table does not permit either, such as a second `type`, is a `SyntaxError`.
 
 - **`Tolerant` only, `Warning`:** `DeviateNotSupportedRetained` (RFC 7950 §7.20.3) keeps nodes annotated `DeviatedNotSupported`. `Strict` removes them and emits no diagnostic, because `deviate not-supported` is valid YANG. It is reported for each `deviate not-supported`. The mode alone decides whether the nodes stay: an override changes only the severity of the warning and has no effect under `Strict`.
-- **Always `Warning`:** `XPathFunctionRequiresYang11`, `Yang10UnknownStringEscape`, `RangePlusSign`, `ByteOrderMark`, `MinElementsAboveMax`.
+- **Always `Warning`:** `XPathFunctionRequiresYang11`, `Yang10UnknownStringEscape`, `RangePlusSign`, `ByteOrderMark`, `MinElementsAboveMax`, `RequireInstanceOnDerivedType`.
 - **`Yang10UnknownStringEscape`** is a backslash in a double-quoted string that starts no known sequence. In YANG 1.0 its meaning is undefined (RFC 6020 §6.1.3, erratum 4911); the backslash is kept as written. In YANG 1.1 it is a `SyntaxError` (RFC 7950 §6.1.3).
 - **`RangePlusSign`** is a `range` with a boundary such as `+5`, reported once per `range`. The ABNF of `range-boundary` has no plus sign, but a boundary must match the type (§9.2.4 in both RFCs), and integers and decimal64 values may start with one (§9.2.1, §9.3.1). The boundary means the same as without the sign. `length` has no such text: its values are non-negative integers (§9.4.4), so a sign there is a `SyntaxError`.
 - **`ByteOrderMark`** is U+FEFF at the very start of a file. YANG files are UTF-8 (§6 in both RFCs), where the mark has no function and the ABNF has no place for it (RFC 3629 §6). It is skipped; it counts in byte offsets but not as a column. Anywhere else it is an ordinary character.
@@ -285,7 +284,7 @@ Every finding is a structured `Diagnostic` (`Severity`, typed `DiagnosticCode`, 
   # Compile time, allocations, live heap and lookups
   go test -tags conformance -run '^$' -bench . -benchtime 20x -count 10 ./internal/conformance
   ```
-- **Differential oracle:** `go test -tags conformance -run TestPyang ./internal/conformance -pyang python3` compares the path, kind and builtin type of every node of the standard sets with those of `pyang`. For the IETF set, `RequireInstanceOnDerivedType` is only a warning (`sets_test.go`). The two agree on all nodes with pyang 2.6.1. Two habits of pyang are taken into account: it applies the augments of import-only modules, and those of every revision that it is given.
+- **Differential oracle:** `go test -tags conformance -run TestPyang ./internal/conformance -pyang python3` compares the path, kind and builtin type of every node of the standard sets with those of `pyang`. The two agree on all nodes with pyang 2.6.1. Two habits of pyang are taken into account: it applies the augments of import-only modules, and those of every revision that it is given.
 
 ## 8. Migration Path from `goyang` (`schema-server`)
 

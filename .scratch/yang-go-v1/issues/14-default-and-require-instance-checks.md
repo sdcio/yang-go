@@ -41,4 +41,4 @@ RPC, action and notification content comes with ticket 12 and deviations with ti
 
 - The checks are in `yang/checks.go` (structure, leafrefs to state data), `yang/defaults.go` (which default holds, where it is reported) and `yang/default_value.go` (whether a type has a value).
 - `compiler.defaults` has the default statements of a leaf-list after refines and deviations, because `refined` keeps only the last one.
-- SR Linux has no new finding under either policy. RFC 8639 (`ietf-subscribed-notifications`) has one `RequireInstanceOnDerivedType`, which is an error under `Strict` (ticket 19).
+- SR Linux has no new finding under either policy. RFC 8639 (`ietf-subscribed-notifications`) has one `RequireInstanceOnDerivedType`, which is a warning under both policies (decided in ticket 19).

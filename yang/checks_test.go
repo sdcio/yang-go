@@ -21,8 +21,9 @@ const (
 // those in strictSeverities are not under PolicyStrict either.
 var (
 	strictSeverities = map[yang.DiagnosticCode]yang.Severity{
-		yang.CodeMinElementsAboveMax: yang.SeverityWarning,
-		yang.CodeKeyLeafHasDefault:   yang.SeverityInfo,
+		yang.CodeMinElementsAboveMax:          yang.SeverityWarning,
+		yang.CodeRequireInstanceOnDerivedType: yang.SeverityWarning,
+		yang.CodeKeyLeafHasDefault:            yang.SeverityInfo,
 	}
 	tolerantSeverities = map[yang.DiagnosticCode]yang.Severity{
 		yang.CodeDefaultViolatesRestriction:   yang.SeverityWarning,

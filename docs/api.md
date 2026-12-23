@@ -122,7 +122,6 @@ const (
 	CodeUnresolvedLeafref  // a leafref path that leads to no leaf or leaf-list; the leaf has no target
 	CodeLeafrefDerefInPath // a leafref path that calls deref(); it is not followed
 	CodeLeafrefToStateData // a leafref in configuration that refers to state data; it keeps its target
-	CodeRequireInstanceOnDerivedType // a require-instance that restricts a typedef; it is applied
 	CodePatternLenient   // a pattern that is corrected, read with ^ and $ as anchors or, if nothing helps, not applied
 	CodeUnappliedAugment // its nodes are left out
 	CodeAugmentMandatoryCrossModule // its nodes are kept
@@ -149,6 +148,7 @@ const (
 	CodeRangePlusSign             // a range boundary such as +5, which means the same as 5
 	CodeByteOrderMark             // a file that starts with a byte order mark, which is skipped
 	CodeMinElementsAboveMax       // a list or leaf-list that no number of entries satisfies
+	CodeRequireInstanceOnDerivedType // a require-instance that restricts a typedef; it is applied
 
 	// Always Info
 	CodeCanonicalStatementOrder // at most one per source file, with the number of statements concerned
