@@ -1,6 +1,6 @@
 # Resolve imports from search paths
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: none
 
 ## What
@@ -15,3 +15,9 @@ The caller of `Compile` must list every imported module today. Listing whole dir
 - A broken file in a search path that nothing imports is not reported.
 - An import that is found nowhere is still `MissingImport`.
 - The result does not depend on the order of the files.
+
+## Comments
+
+- The API is `SchemaSet.SearchPaths`. The rules are in architecture §2, the reasons in ADR 0005.
+- SR Linux v24.3.1 lists 270 native modules and finds 4 more: `ietf-yang-metadata`, `ietf-yang-types`, `openconfig-extensions` and `openconfig-metadata`. It compiles without errors under both policies in about 115 ms.
+- An `import` by revision stays strict: another revision is `MissingImport`, as decided in ticket 22 of `yang-go-v1`. An `include` can use another one.

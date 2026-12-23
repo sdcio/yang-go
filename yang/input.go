@@ -34,16 +34,26 @@ type ModuleInput struct {
 	Conformance Conformance
 }
 
-// SchemaSet is the complete input of one compilation. Only the listed modules
-// are compiled, and an import never adds one that is not listed.
+// SchemaSet is the complete input of one compilation. Without SearchPaths only
+// the listed modules are compiled, and an import never adds one.
 //
-// The submodules of a listed module need no entry: they are looked up in FS by
-// their file names, and if that fails by the content of the other .yang files.
-// Listing one gives it precedence over unlisted files; its Conformance has no
-// meaning, because it has that of its module.
+// Submodules need no entry: they are looked up in FS by their file names, and if
+// that fails by the content of the other .yang files. Listing one gives it
+// precedence over unlisted files; its Conformance has no meaning, because it has
+// that of its module.
 type SchemaSet struct {
 	FS      fs.FS
 	Modules []ModuleInput
+
+	// SearchPaths has directories within FS. A module that is imported and not
+	// listed is looked up in them and the directories below, in the same way as a
+	// submodule, and is import-only. This also holds for what it imports itself. An
+	// import without a revision gets the newest one there; the order of the
+	// directories has no meaning. What cannot be read counts as empty.
+	//
+	// With search paths, submodules are looked up only there and in the directories
+	// of the listed files, and not in all of FS.
+	SearchPaths []string
 }
 
 // DiscoverSchemaSet returns the set of all modules in the .yang files of fsys,
@@ -54,7 +64,7 @@ type SchemaSet struct {
 // reports all but the newest unless the caller changes their conformance.
 func DiscoverSchemaSet(fsys fs.FS, defaultConformance Conformance) (SchemaSet, error) {
 	set := SchemaSet{FS: fsys}
-	paths, err := yangFiles(fsys, func(err error) error { return err })
+	paths, err := yangFiles(fsys, ".", func(err error) error { return err })
 	if err != nil {
 		return SchemaSet{}, err
 	}

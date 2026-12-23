@@ -26,8 +26,9 @@ import (
 // fileSet is a Schema Set under construction. Files that are not listed are
 // only present in its file system.
 type fileSet struct {
-	files  fstest.MapFS
-	inputs []yang.ModuleInput
+	files       fstest.MapFS
+	inputs      []yang.ModuleInput
+	searchPaths []string
 }
 
 func newSet() *fileSet { return &fileSet{files: fstest.MapFS{}} }
@@ -47,8 +48,17 @@ func (s *fileSet) importOnly(path, text string) *fileSet {
 	return s.unlisted(path, text)
 }
 
+func (s *fileSet) search(paths ...string) *fileSet {
+	s.searchPaths = append(s.searchPaths, paths...)
+	return s
+}
+
+func (s *fileSet) schemaSet() yang.SchemaSet {
+	return yang.SchemaSet{FS: s.files, Modules: s.inputs, SearchPaths: s.searchPaths}
+}
+
 func (s *fileSet) compile(mode yang.PolicyMode) (*yang.Schema, []yang.Diagnostic) {
-	return yang.Compile(yang.SchemaSet{FS: s.files, Modules: s.inputs}, yang.CompileOptions{Policy: yang.CompilePolicy{Mode: mode}})
+	return yang.Compile(s.schemaSet(), yang.CompileOptions{Policy: yang.CompilePolicy{Mode: mode}})
 }
 
 // located is finding with the file in front.

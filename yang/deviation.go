@@ -106,8 +106,9 @@ func (c *compiler) applyDeviations() {
 }
 
 // deviatingUnits returns the files with deviations to apply. It reports modules
-// that have some and are not implemented, unless another revision is: a server
-// that deviates from a module implements the one that says so (RFC 8525 §4).
+// that are listed, have some and are not implemented, unless another revision is:
+// a server that deviates from a module implements the one that says so (RFC 8525
+// §4).
 func (c *compiler) deviatingUnits() []*unit {
 	var units []*unit
 	for _, d := range slices.SortedStableFunc(slices.Values(c.drafts), func(a, b *draft) int { return cmp.Compare(a.name, b.name) }) {
@@ -119,7 +120,7 @@ func (c *compiler) deviatingUnits() []*unit {
 			}
 			continue
 		}
-		if c.implemented(d) != d {
+		if d.searched || c.implemented(d) != d {
 			continue
 		}
 		for _, u := range d.units {

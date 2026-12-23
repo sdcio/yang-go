@@ -41,13 +41,22 @@ type ModuleInput struct {
 	Conformance Conformance // Implemented or ImportOnly
 }
 
-// SchemaSet is the complete input. Only listed modules are compiled; an import
-// never adds one. Submodules need no entry: they are looked up in FS by file
-// name, then by content. A listed one takes precedence over unlisted files, and
-// its Conformance has no meaning.
+// SchemaSet is the complete input. Without SearchPaths only the listed modules are
+// compiled; an import never adds one. Submodules need no entry: they are looked up
+// in FS by file name, then by content. A listed one takes precedence over unlisted
+// files, and its Conformance has no meaning.
 type SchemaSet struct {
 	FS      fs.FS
 	Modules []ModuleInput
+
+	// SearchPaths has directories within FS. A module that is imported and not
+	// listed is looked up in them and the directories below, in the same way as a
+	// submodule, and is import-only. This also holds for what it imports itself. An
+	// import without a revision gets the newest one there; the order of the
+	// directories has no meaning. What cannot be read counts as empty.
+	// With search paths, submodules are looked up only there and in the directories
+	// of the listed files, and not in all of FS.
+	SearchPaths []string
 }
 
 // DiscoverSchemaSet lists all modules in the .yang files of fsys, in lexical
@@ -205,7 +214,8 @@ type Diagnostic struct {
 type Schema struct { /* unexported immutable fields */ }
 
 // Modules returns all modules in schema set order, import-only ones and every
-// revision included. Submodules are part of their module.
+// revision included. Those from search paths follow, by name and revision.
+// Submodules are part of their module.
 func (s *Schema) Modules() iter.Seq[*Module]
 
 // Of several revisions, Module finds the implemented one, or else the newest.

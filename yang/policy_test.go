@@ -113,7 +113,7 @@ func oneModule(version, body string) *fileSet {
 }
 
 func (s *fileSet) compileWith(policy yang.CompilePolicy) (*yang.Schema, []yang.Diagnostic) {
-	return yang.Compile(yang.SchemaSet{FS: s.files, Modules: s.inputs}, yang.CompileOptions{Policy: policy})
+	return yang.Compile(s.schemaSet(), yang.CompileOptions{Policy: policy})
 }
 
 func TestOverrideChangesSeverity(t *testing.T) {

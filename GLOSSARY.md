@@ -8,7 +8,11 @@ A pure-Go compiler for RFC 6020 (YANG 1.0) and RFC 7950 (YANG 1.1) schemas that 
 
 **Schema Set**:
 An explicit collection of YANG modules and submodules submitted for a single compilation, where each module is tagged as either an **Implemented Module** or an **Import-Only Module**.
-_Avoid_: Directory bundle, search path
+_Avoid_: Directory bundle
+
+**Search Path**:
+A directory in which the compiler finds modules that a **Schema Set** does not list, but that its modules import. A module found there is an **Import-Only Module**. Files that nothing imports are not part of the compilation.
+_Avoid_: Library directory, include path
 
 **Implemented Module**:
 A YANG module in a **Schema Set** whose protocol-accessible data nodes, RPCs, actions, notifications, augments, and deviations enter the **Compiled Schema Tree**. At most one revision of a given module may be implemented per **Schema Set**.

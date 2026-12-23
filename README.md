@@ -46,7 +46,7 @@ node, err := schema.FindDataPath("/example:system/hostname")
 
 ### Implemented and import-only modules
 
-A device implements some modules and only uses definitions of others. Only implemented modules add nodes to the tree. `DiscoverSchemaSet` gives all modules the same conformance, which you can change in `SchemaSet.Modules` before compiling.
+A device implements some modules and only uses definitions of others. Only implemented modules add nodes to the tree. `DiscoverSchemaSet` gives all modules the same conformance, which you can change in `SchemaSet.Modules` before compiling. Modules that are only imported need not be listed, if `SchemaSet.SearchPaths` names the directories that have them.
 
 ## Documentation
 

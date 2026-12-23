@@ -35,7 +35,8 @@ type Schema struct {
 }
 
 // Modules returns all modules in schema set order, import-only ones and every
-// revision included. Submodules are part of their module.
+// revision included. Those from search paths follow, by name and revision.
+// Submodules are part of their module.
 func (s *Schema) Modules() iter.Seq[*Module] { return slices.Values(s.modules) }
 
 // Module returns the module with the given name, or nil. Of several revisions

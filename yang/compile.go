@@ -40,7 +40,8 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 		set:        set,
 		policy:     opts.Policy,
 		schema:     &Schema{},
-		submodules: submoduleFiles{parsed: map[string]*sourceFile{}, included: map[submoduleName]bool{}},
+		submodules: submoduleFiles{included: map[submoduleName]bool{}},
+		unlisted:   unlistedFiles{parsed: map[string]*sourceFile{}, headers: map[string]header{}},
 		byName:     map[string][]*draft{},
 		broken:     map[string]bool{},
 		plainTypes: map[typeName]*Type{},
@@ -102,7 +103,8 @@ type compiler struct {
 	diags  []Diagnostic
 
 	submodules submoduleFiles
-	drafts     []*draft            // in schema set order
+	unlisted   unlistedFiles
+	drafts     []*draft            // in schema set order, followed by the modules that imports add
 	byName     map[string][]*draft // all revisions of a module
 	broken     map[string]bool     // names of modules left out because of errors in their files
 

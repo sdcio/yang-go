@@ -15,6 +15,7 @@
 package yang
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -27,7 +28,8 @@ import (
 // submodules.
 type draft struct {
 	*Module
-	units []*unit // the module itself comes first
+	units    []*unit // the module itself comes first
+	searched bool    // it is not listed but found in a search path
 
 	// Those at the top level of all units; the first of each name.
 	typedefs   map[string]*typedef
@@ -86,18 +88,23 @@ func (c *compiler) load() {
 			c.broken[f.name] = true
 			continue
 		}
-		d := &draft{typedefs: map[string]*typedef{}, groupings: map[string]*grouping{}, Module: &Module{
-			name:        f.name,
-			namespace:   argument(f.root, "namespace"),
-			prefix:      argument(f.root, "prefix"),
-			version:     f.version.String(),
-			revision:    f.revision,
-			conformance: input.Conformance,
-		}}
-		d.units = []*unit{{file: f, draft: d}}
-		c.drafts = append(c.drafts, d)
-		c.byName[d.name] = append(c.byName[d.name], d)
+		c.addDraft(f, input.Conformance)
 	}
+}
+
+func (c *compiler) addDraft(f *sourceFile, conformance Conformance) *draft {
+	d := &draft{typedefs: map[string]*typedef{}, groupings: map[string]*grouping{}, Module: &Module{
+		name:        f.name,
+		namespace:   argument(f.root, "namespace"),
+		prefix:      argument(f.root, "prefix"),
+		version:     f.version.String(),
+		revision:    f.revision,
+		conformance: conformance,
+	}}
+	d.units = []*unit{{file: f, draft: d}}
+	c.drafts = append(c.drafts, d)
+	c.byName[d.name] = append(c.byName[d.name], d)
+	return d
 }
 
 // link connects each module with its submodules and with the modules it
@@ -105,11 +112,12 @@ func (c *compiler) load() {
 // here; names that depend on it are not reported again.
 func (c *compiler) link() {
 	c.checkRevisions()
-	c.checkNamespaces()
+	c.checkNamespaces(0)
 	for _, d := range c.drafts {
 		c.linkIncludes(d)
 		c.checkIncludeCycles(d)
 	}
+	c.addSearched()
 	c.checkOrphans()
 	for _, d := range c.drafts {
 		for _, u := range d.units {
@@ -161,13 +169,15 @@ func (c *compiler) checkRevisions() {
 	}
 }
 
-func (c *compiler) checkNamespaces() {
+// checkNamespaces reports the modules from index start on whose namespace a
+// module before them has.
+func (c *compiler) checkNamespaces(start int) {
 	first := map[string]*draft{}
-	for _, d := range c.drafts {
+	for i, d := range c.drafts {
 		other := first[d.namespace]
 		if other == nil {
 			first[d.namespace] = d
-		} else if other.name != d.name {
+		} else if other.name != d.name && i >= start {
 			c.rejectLink(CodeDuplicateModuleNamespace, d.statement().Sub("namespace"),
 				fmt.Sprintf("modules %q and %q have the same namespace", other.name, d.name),
 				other.statement().Sub("namespace"))
@@ -506,14 +516,10 @@ func (d *draft) publishPrefixes() {
 // A YANG 1.0 file imports only one revision of a module. If any of its imports
 // of the module gives a revision, it holds for those that give none.
 func (c *compiler) linkImport(st *syntax.Statement, u *unit) *draft {
-	revision := argument(st, "revision-date")
-	explicit := revision != ""
-	if !explicit && u.file.version == syntax.Version1 {
-		revision = importedRevision(u.file.root, st.Arg)
-	}
+	revision, explicit := u.importedRevision(st)
 	var target *draft
-	for _, d := range c.byName[st.Arg] {
-		if (revision == "" || d.revision == revision) && (target == nil || d.preferredTo(target)) {
+	for _, d := range c.available(st.Arg, revision) {
+		if target == nil || d.preferredTo(target) {
 			target = d
 		}
 	}
@@ -552,7 +558,7 @@ func (c *compiler) linkImport(st *syntax.Statement, u *unit) *draft {
 // revision, could mean another revision than the newest, because of an error that
 // is reported: a file, its revision or a revision-date of the import is broken.
 func (c *compiler) importsUnknownRevision(st *syntax.Statement, u *unit) bool {
-	available := c.byName[st.Arg]
+	available := c.available(st.Arg, "")
 	if c.broken[st.Arg] {
 		return true
 	}
@@ -566,15 +572,99 @@ func (c *compiler) importsUnknownRevision(st *syntax.Statement, u *unit) bool {
 		})
 }
 
-// importedRevision returns the first revision that an import of module in root
-// gives, or an empty string.
-func importedRevision(root *syntax.Statement, module string) string {
-	for _, st := range root.Subs {
-		if st.Keyword == "import" && st.Arg == module && st.Sub("revision-date") != nil {
-			return argument(st, "revision-date")
+// importedRevision returns the revision that the import statement st in u asks
+// for, or an empty string. It is explicit if st gives it itself. In a YANG 1.0
+// file it can also be the first that another import of the module gives.
+func (u *unit) importedRevision(st *syntax.Statement) (revision string, explicit bool) {
+	if revision = argument(st, "revision-date"); revision != "" || u.file.version != syntax.Version1 {
+		return revision, revision != ""
+	}
+	for _, other := range u.file.root.Subs {
+		if other.Keyword == "import" && other.Arg == st.Arg && other.Sub("revision-date") != nil {
+			return argument(other, "revision-date"), false
 		}
 	}
-	return ""
+	return "", false
+}
+
+// available returns the modules with the given name and revision, or with any
+// revision if it is empty. Those in search paths count only if none is listed.
+func (c *compiler) available(name, revision string) []*draft {
+	var listed, searched []*draft
+	for _, d := range c.byName[name] {
+		switch {
+		case revision != "" && d.revision != revision:
+		case d.searched:
+			searched = append(searched, d)
+		default:
+			listed = append(listed, d)
+		}
+	}
+	if len(listed) > 0 {
+		return listed
+	}
+	return searched
+}
+
+// addSearched adds the modules that are imported, but not listed, from the search
+// paths. It includes their submodules, and goes on with what they import. The
+// modules added are sorted by name and revision, so that their order does not
+// depend on that of the set.
+func (c *compiler) addSearched() {
+	if len(c.set.SearchPaths) == 0 {
+		return
+	}
+	listed := len(c.drafts)
+	var broken []string
+	for i := 0; i < len(c.drafts); i++ {
+		d := c.drafts[i]
+		if i >= listed {
+			c.linkIncludes(d)
+			c.checkIncludeCycles(d)
+		}
+		for _, u := range d.units {
+			for _, st := range u.file.root.Subs {
+				if st.Keyword == "import" && st.Arg != d.name && !c.addImported(st, u) {
+					broken = append(broken, st.Arg)
+				}
+			}
+		}
+	}
+	for _, name := range broken {
+		c.broken[name] = true
+	}
+	slices.SortFunc(c.drafts[listed:], func(a, b *draft) int {
+		return cmp.Or(cmp.Compare(a.name, b.name), cmp.Compare(a.revision, b.revision))
+	})
+	c.checkNamespaces(listed)
+}
+
+// addImported adds the module that the import statement st in u refers to, unless
+// one that is listed satisfies it. It returns false if an error in a file, which
+// is reported, can be the reason why there is none.
+func (c *compiler) addImported(st *syntax.Statement, u *unit) bool {
+	revision, _ := u.importedRevision(st)
+	if found := c.available(st.Arg, revision); c.broken[st.Arg] || len(found) > 0 && !found[0].searched {
+		return true
+	}
+	s := c.searchModule(st.Arg, revision)
+	switch {
+	case s.found != nil:
+		added := slices.ContainsFunc(c.byName[st.Arg], func(d *draft) bool { return d.units[0].file == s.found })
+		if !added && c.accept(s.found) {
+			c.addDraft(s.found, ConformanceImportOnly).searched = true
+		}
+	case s.unreadable != nil:
+		return c.accept(s.unreadable)
+	case revision != "": // an error hides which revision a file has
+		for _, f := range c.searchModule(st.Arg, "").matches {
+			if f.gaps.MayDefine("revision", revision) {
+				c.accept(f)
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func (c *compiler) rejectMissingModule(st *syntax.Statement, revision string) {
@@ -585,13 +675,22 @@ func (c *compiler) rejectMissingModule(st *syntax.Statement, revision string) {
 	if slices.ContainsFunc(available, func(d *draft) bool { return d.units[0].file.gaps.MayDefine("revision", revision) }) {
 		return
 	}
-	if len(available) == 0 {
-		c.rejectLink(CodeMissingImport, st, fmt.Sprintf("module %q is not in the schema set", st.Arg))
-		return
-	}
 	var found []*syntax.Statement
 	for _, d := range available {
 		found = append(found, d.statement())
+	}
+	for _, f := range c.searchModule(st.Arg, "").matches {
+		if !slices.Contains(found, f.root) {
+			found = append(found, f.root)
+		}
+	}
+	if len(found) == 0 {
+		where := "the schema set"
+		if len(c.set.SearchPaths) > 0 {
+			where += " or its search paths"
+		}
+		c.rejectLink(CodeMissingImport, st, fmt.Sprintf("module %q is not in %s", st.Arg, where))
+		return
 	}
 	c.rejectLink(CodeMissingImport, st, fmt.Sprintf("the schema set does not have revision %s of module %q", revision, st.Arg), found...)
 }

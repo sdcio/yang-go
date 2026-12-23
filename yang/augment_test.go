@@ -29,7 +29,9 @@ func (s *fileSet) inEveryOrder(check func(*fileSet)) {
 	var choose func(chosen, rest []yang.ModuleInput)
 	choose = func(chosen, rest []yang.ModuleInput) {
 		if len(rest) == 0 {
-			check(&fileSet{files: s.files, inputs: chosen})
+			set := *s
+			set.inputs = chosen
+			check(&set)
 		}
 		for i := range rest {
 			choose(append(slices.Clone(chosen), rest[i]), slices.Delete(slices.Clone(rest), i, i+1))

@@ -518,7 +518,7 @@ rc:yang-data y { container d { leaf a { type string; } } } md:annotation n { typ
 // compileRetaining compiles s with the source statements.
 func (s *fileSet) compileRetaining(t *testing.T, mode yang.PolicyMode) *yang.Schema {
 	t.Helper()
-	schema, diags := yang.Compile(yang.SchemaSet{FS: s.files, Modules: s.inputs},
+	schema, diags := yang.Compile(s.schemaSet(),
 		yang.CompileOptions{Policy: yang.CompilePolicy{Mode: mode}, RetainAST: true})
 	if schema == nil {
 		t.Fatalf("no schema: %+v", diags)

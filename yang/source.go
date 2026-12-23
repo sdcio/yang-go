@@ -146,60 +146,78 @@ func moduleNameOf(file string) string {
 	return name
 }
 
-// submoduleFiles finds submodules by name: first among the listed files, then
-// by file name in the file system, and last by the content of the other files.
+// submoduleFiles has what the listed files and the include statements tell about
+// submodules.
 type submoduleFiles struct {
 	listed   []*sourceFile
-	parsed   map[string]*sourceFile // unlisted files by path
 	included map[submoduleName]bool // submodules that an include refers to, even if in vain
-
-	// Paths of the unlisted files, nil until needed.
-	byFileName map[string][]string
-	byContent  map[string][]string // submodules only
 }
 
 type submoduleName struct{ module, name string }
 
-// submoduleSearch is what a search for a submodule comes to. The other files
-// have the right name and tell why nothing is found.
-type submoduleSearch struct {
+// fileSearch is what a search for a module or submodule comes to. The other
+// files have the right name and tell why nothing is found.
+type fileSearch struct {
 	found      *sourceFile
 	matches    []*sourceFile // found and the ones it was preferred to
-	unsuitable *sourceFile   // not a submodule of the module, or another revision
+	unsuitable *sourceFile   // not what is looked for, or another revision
 	unreadable *sourceFile
 }
 
-// searchSubmodule looks for a submodule of d, of any revision if none is given.
-// Several files can match: the newest revision wins, then a file in the
-// directory of the module, then the first path.
-func (c *compiler) searchSubmodule(name, revision string, d *draft) submoduleSearch {
-	var s submoduleSearch
-	dir := path.Dir(d.units[0].file.path)
-	choose := func(candidates []*sourceFile) {
-		for _, f := range candidates {
-			switch {
-			case f.name != name:
-			case f.root == nil:
-				s.unreadable = f
-			case !f.isSubmodule() || f.belongsTo() != d.name || revision != "" && f.revision != revision:
-				s.unsuitable = f
-			default:
-				s.matches = append(s.matches, f)
-				if s.found == nil || f.preferredTo(s.found, dir) {
-					s.found = f
-				}
+// choose adds the files with the given name to s. Those that suit match if they
+// have the given revision, or any if it is empty. Of several the newest revision
+// wins, then a file in the directory dir, then the first path.
+func (s *fileSearch) choose(files []*sourceFile, name, revision, dir string, suits func(*sourceFile) bool) {
+	for _, f := range files {
+		switch {
+		case f.name != name:
+		case f.root == nil:
+			s.unreadable = f
+		case !suits(f) || revision != "" && f.revision != revision:
+			s.unsuitable = f
+		default:
+			s.matches = append(s.matches, f)
+			if s.found == nil || f.preferredTo(s.found, dir) {
+				s.found = f
 			}
 		}
 	}
+}
 
+// searchSubmodule looks for a submodule of d, of any revision if none is given.
+// Listed files come first, then unlisted ones by file name, and last those by
+// content.
+func (c *compiler) searchSubmodule(name, revision string, d *draft) fileSearch {
+	var s fileSearch
+	choose := func(files []*sourceFile) {
+		s.choose(files, name, revision, path.Dir(d.units[0].file.path), func(f *sourceFile) bool {
+			return f.isSubmodule() && f.belongsTo() == d.name
+		})
+	}
 	choose(c.submodules.listed)
 	if s.found == nil {
-		choose(c.parseAll(c.pathsByFileName(name)))
-	}
-	if s.found == nil && s.unreadable == nil {
-		choose(c.parseAll(c.pathsByContent(name)))
+		c.searchUnlisted(&s, c.submoduleIndex(), header{"submodule", name}, choose)
 	}
 	return s
+}
+
+// searchModule is searchSubmodule for a module in the search paths.
+func (c *compiler) searchModule(name, revision string) fileSearch {
+	var s fileSearch
+	c.searchUnlisted(&s, c.moduleIndex(), header{"module", name}, func(files []*sourceFile) {
+		s.choose(files, name, revision, "", func(f *sourceFile) bool { return !f.isSubmodule() })
+	})
+	return s
+}
+
+// searchUnlisted offers to choose, which adds to s, the files in index that can
+// be the one that wanted describes. The content of files with other names is
+// looked at only if nothing else is left.
+func (c *compiler) searchUnlisted(s *fileSearch, index *fileIndex, wanted header, choose func([]*sourceFile)) {
+	choose(c.parseAll(index.byFileName[wanted.name]))
+	if s.found == nil && s.unreadable == nil {
+		choose(c.parseAll(c.pathsByContent(index, wanted)))
+	}
 }
 
 func (f *sourceFile) preferredTo(other *sourceFile, dir string) bool {
@@ -263,9 +281,37 @@ func (c *compiler) possibleRevision(name, revision string, d *draft) *sourceFile
 	return nil
 }
 
+// unlistedFiles has what is known about files that are not entries of the set.
+type unlistedFiles struct {
+	parsed  map[string]*sourceFile // by path
+	headers map[string]header      // by path; empty for a file that cannot be read
+
+	// Where submodules and modules are looked up, nil until needed.
+	submodules *fileIndex
+	modules    *fileIndex
+}
+
+// header is how the text of a module or submodule starts.
+type header struct{ keyword, name string }
+
+// fileIndex finds files by the names of modules and submodules.
+type fileIndex struct {
+	paths      []string
+	byFileName map[string][]string
+	byContent  map[header][]string // nil until needed
+}
+
+func newFileIndex(paths []string) *fileIndex {
+	index := &fileIndex{paths: paths, byFileName: map[string][]string{}}
+	for _, p := range paths {
+		index.byFileName[moduleNameOf(p)] = append(index.byFileName[moduleNameOf(p)], p)
+	}
+	return index
+}
+
 // parseAll parses the files that are not parsed yet.
 func (c *compiler) parseAll(paths []string) []*sourceFile {
-	parsed := c.submodules.parsed
+	parsed := c.unlisted.parsed
 	missing := slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return parsed[p] != nil })
 	for i, f := range parseFiles(c.set.FS, missing) {
 		parsed[missing[i]] = f
@@ -277,51 +323,118 @@ func (c *compiler) parseAll(paths []string) []*sourceFile {
 	return files
 }
 
-func (c *compiler) pathsByFileName(name string) []string {
-	s := &c.submodules
-	if s.byFileName == nil {
-		s.byFileName = map[string][]string{}
-		for _, p := range c.unlistedPaths() {
-			s.byFileName[moduleNameOf(p)] = append(s.byFileName[moduleNameOf(p)], p)
+func (c *compiler) pathsByContent(index *fileIndex, wanted header) []string {
+	if index.byContent == nil {
+		index.byContent = map[header][]string{}
+		for _, p := range index.paths {
+			h := c.headerOf(p)
+			index.byContent[h] = append(index.byContent[h], p)
 		}
 	}
-	return s.byFileName[name]
+	return index.byContent[wanted]
 }
 
-func (c *compiler) pathsByContent(name string) []string {
-	s := &c.submodules
-	if s.byContent == nil {
-		s.byContent = map[string][]string{}
-		for _, p := range c.unlistedPaths() {
-			if src, err := readFile(c.set.FS, p); err == nil {
-				if keyword, declared := syntax.Header(src); keyword == "submodule" {
-					s.byContent[declared] = append(s.byContent[declared], p)
-				}
+func (c *compiler) headerOf(path string) header {
+	if f := c.unlisted.parsed[path]; f != nil && f.root != nil {
+		return header{f.root.Keyword, f.root.Arg}
+	}
+	h, known := c.unlisted.headers[path]
+	if !known {
+		if src, err := readFile(c.set.FS, path); err == nil {
+			h.keyword, h.name = syntax.Header(src)
+		}
+		c.unlisted.headers[path] = h
+	}
+	return h
+}
+
+// moduleIndex has the unlisted files in the search paths.
+func (c *compiler) moduleIndex() *fileIndex {
+	u := &c.unlisted
+	if u.modules == nil {
+		u.modules = newFileIndex(c.withoutListed(c.searchedPaths()))
+	}
+	return u.modules
+}
+
+// submoduleIndex has the unlisted files in which submodules are looked up: all of
+// the file system, or if there are search paths, those in them and in the
+// directories of the listed files.
+func (c *compiler) submoduleIndex() *fileIndex {
+	u := &c.unlisted
+	if u.submodules != nil {
+		return u.submodules
+	}
+	var paths []string
+	if len(c.set.SearchPaths) == 0 {
+		paths = filesBelow(c.set.FS, ".")
+	} else {
+		paths = c.searchedPaths()
+		seen := map[string]bool{}
+		for _, input := range c.set.Modules {
+			if dir := path.Dir(input.Path); !seen[dir] {
+				seen[dir] = true
+				paths = append(paths, filesIn(c.set.FS, dir)...)
 			}
 		}
+		paths = sortedPaths(paths)
 	}
-	return s.byContent[name]
+	u.submodules = newFileIndex(c.withoutListed(paths))
+	return u.submodules
 }
 
-// unlistedPaths returns the .yang files that are not entries of the set, in
-// lexical order. Directories that cannot be read count as empty.
-func (c *compiler) unlistedPaths() []string {
+// searchedPaths returns the .yang files in the search paths, each once.
+func (c *compiler) searchedPaths() []string {
+	var paths []string
+	for _, dir := range c.set.SearchPaths {
+		paths = append(paths, filesBelow(c.set.FS, path.Clean(dir))...)
+	}
+	return sortedPaths(paths)
+}
+
+func sortedPaths(paths []string) []string {
+	slices.Sort(paths)
+	return slices.Compact(paths)
+}
+
+func (c *compiler) withoutListed(paths []string) []string {
 	listed := map[string]bool{}
 	for _, input := range c.set.Modules {
 		listed[input.Path] = true
 	}
-	paths, _ := yangFiles(c.set.FS, func(error) error { return fs.SkipDir })
 	return slices.DeleteFunc(paths, func(p string) bool { return listed[p] })
 }
 
-// yangFiles returns the paths of all .yang files in lexical order. onError
-// decides how to continue after a directory that cannot be read.
-func yangFiles(fsys fs.FS, onError func(error) error) ([]string, error) {
+// filesBelow returns the .yang files in dir and the directories below it, in
+// lexical order. Directories that cannot be read count as empty.
+func filesBelow(fsys fs.FS, dir string) []string {
+	paths, _ := yangFiles(fsys, dir, func(error) error { return fs.SkipDir })
+	return paths
+}
+
+// filesIn is filesBelow without the directories below dir.
+func filesIn(fsys fs.FS, dir string) []string {
+	if fsys == nil {
+		return nil
+	}
+	var paths []string
+	entries, _ := fs.ReadDir(fsys, dir)
+	for _, entry := range entries {
+		if !entry.IsDir() && path.Ext(entry.Name()) == ".yang" {
+			paths = append(paths, path.Join(dir, entry.Name()))
+		}
+	}
+	return paths
+}
+
+// yangFiles returns the paths of all .yang files at or below root in lexical
+// order. onError decides how to continue after a directory that cannot be read.
+func yangFiles(fsys fs.FS, root string, onError func(error) error) ([]string, error) {
 	if fsys == nil {
 		return nil, errNoFileSystem
 	}
 	var paths []string
-	err := fs.WalkDir(fsys, ".", func(p string, entry fs.DirEntry, err error) error {
+	err := fs.WalkDir(fsys, root, func(p string, entry fs.DirEntry, err error) error {
 		switch {
 		case err != nil:
 			return onError(err)
