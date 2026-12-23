@@ -196,27 +196,34 @@ func (c *compiler) searchSubmodule(name, revision string, d *draft) fileSearch {
 	}
 	choose(c.submodules.listed)
 	if s.found == nil {
-		c.searchUnlisted(&s, c.submoduleIndex(), header{"submodule", name}, choose)
+		c.searchUnlisted(&s, []*fileIndex{c.submoduleIndex(), c.neverImplementedIndex()}, header{"submodule", name}, choose)
 	}
 	return s
 }
 
-// searchModule is searchSubmodule for a module in the search paths.
+// searchModule is searchSubmodule for a module in the search paths or the files
+// that are never implemented.
 func (c *compiler) searchModule(name, revision string) fileSearch {
 	var s fileSearch
-	c.searchUnlisted(&s, c.moduleIndex(), header{"module", name}, func(files []*sourceFile) {
+	c.searchUnlisted(&s, []*fileIndex{c.moduleIndex(), c.neverImplementedIndex()}, header{"module", name}, func(files []*sourceFile) {
 		s.choose(files, name, revision, "", func(f *sourceFile) bool { return !f.isSubmodule() })
 	})
 	return s
 }
 
-// searchUnlisted offers to choose, which adds to s, the files in index that can
-// be the one that wanted describes. The content of files with other names is
-// looked at only if nothing else is left.
-func (c *compiler) searchUnlisted(s *fileSearch, index *fileIndex, wanted header, choose func([]*sourceFile)) {
-	choose(c.parseAll(index.byFileName[wanted.name]))
-	if s.found == nil && s.unreadable == nil {
-		choose(c.parseAll(c.pathsByContent(index, wanted)))
+// searchUnlisted offers to choose, which adds to s, the files that can be the one
+// that wanted describes, from one index after the other until there is a match.
+// The content of files with other names is looked at only if nothing else is left.
+func (c *compiler) searchUnlisted(s *fileSearch, indexes []*fileIndex, wanted header, choose func([]*sourceFile)) {
+	for _, index := range indexes {
+		if s.found == nil {
+			choose(c.parseAll(index.byFileName[wanted.name]))
+		}
+	}
+	for _, index := range indexes {
+		if s.found == nil && s.unreadable == nil {
+			choose(c.parseAll(c.pathsByContent(index, wanted)))
+		}
 	}
 }
 
@@ -287,8 +294,9 @@ type unlistedFiles struct {
 	headers map[string]header      // by path; empty for a file that cannot be read
 
 	// Where submodules and modules are looked up, nil until needed.
-	submodules *fileIndex
-	modules    *fileIndex
+	submodules       *fileIndex
+	modules          *fileIndex
+	neverImplemented *fileIndex // those that are never implemented, for both; not in the others
 }
 
 // header is how the text of a module or submodule starts.
@@ -348,18 +356,26 @@ func (c *compiler) headerOf(path string) header {
 	return h
 }
 
+func (c *compiler) neverImplementedIndex() *fileIndex {
+	u := &c.unlisted
+	if u.neverImplemented == nil {
+		u.neverImplemented = newFileIndex(sortedPaths(slices.Clone(c.set.NeverImplemented)))
+	}
+	return u.neverImplemented
+}
+
 // moduleIndex has the unlisted files in the search paths.
 func (c *compiler) moduleIndex() *fileIndex {
 	u := &c.unlisted
 	if u.modules == nil {
-		u.modules = newFileIndex(c.withoutListed(c.searchedPaths()))
+		u.modules = newFileIndex(c.withoutNamed(c.searchedPaths()))
 	}
 	return u.modules
 }
 
 // submoduleIndex has the unlisted files in which submodules are looked up: all of
 // the file system, or if there are search paths, those in them and in the
-// directories of the listed files.
+// directories of the files that the set names.
 func (c *compiler) submoduleIndex() *fileIndex {
 	u := &c.unlisted
 	if u.submodules != nil {
@@ -371,15 +387,15 @@ func (c *compiler) submoduleIndex() *fileIndex {
 	} else {
 		paths = c.searchedPaths()
 		seen := map[string]bool{}
-		for _, input := range c.set.Modules {
-			if dir := path.Dir(input.Path); !seen[dir] {
+		for _, file := range c.namedPaths() {
+			if dir := path.Dir(file); !seen[dir] {
 				seen[dir] = true
 				paths = append(paths, filesIn(c.set.FS, dir)...)
 			}
 		}
 		paths = sortedPaths(paths)
 	}
-	u.submodules = newFileIndex(c.withoutListed(paths))
+	u.submodules = newFileIndex(c.withoutNamed(paths))
 	return u.submodules
 }
 
@@ -387,7 +403,7 @@ func (c *compiler) submoduleIndex() *fileIndex {
 func (c *compiler) searchedPaths() []string {
 	var paths []string
 	for _, dir := range c.set.SearchPaths {
-		paths = append(paths, filesBelow(c.set.FS, path.Clean(dir))...)
+		paths = append(paths, filesBelow(c.set.FS, dir)...)
 	}
 	return sortedPaths(paths)
 }
@@ -397,12 +413,22 @@ func sortedPaths(paths []string) []string {
 	return slices.Compact(paths)
 }
 
-func (c *compiler) withoutListed(paths []string) []string {
-	listed := map[string]bool{}
+// namedPaths returns the paths of the files that the set lists or never
+// implements.
+func (c *compiler) namedPaths() []string {
+	paths := slices.Clone(c.set.NeverImplemented)
 	for _, input := range c.set.Modules {
-		listed[input.Path] = true
+		paths = append(paths, input.Path)
 	}
-	return slices.DeleteFunc(paths, func(p string) bool { return listed[p] })
+	return paths
+}
+
+func (c *compiler) withoutNamed(paths []string) []string {
+	named := map[string]bool{}
+	for _, p := range c.namedPaths() {
+		named[p] = true
+	}
+	return slices.DeleteFunc(paths, func(p string) bool { return named[p] })
 }
 
 // filesBelow returns the .yang files in dir and the directories below it, in

@@ -16,6 +16,8 @@ package yang
 
 import (
 	"io/fs"
+	"path"
+	"slices"
 
 	"github.com/sdcio/yang-go/internal/syntax"
 )
@@ -34,8 +36,9 @@ type ModuleInput struct {
 	Conformance Conformance
 }
 
-// SchemaSet is the complete input of one compilation. Without SearchPaths only
-// the listed modules are compiled, and an import never adds one.
+// SchemaSet is the complete input of one compilation. Without SearchPaths
+// and NeverImplemented only the listed modules are compiled, and an import never
+// adds one.
 //
 // Submodules need no entry: they are looked up in FS by their file names, and if
 // that fails by the content of the other .yang files. Listing one gives it
@@ -59,6 +62,34 @@ type SchemaSet struct {
 	// With search paths, submodules are looked up only there and in the directories
 	// of the listed files, and not in all of FS.
 	SearchPaths []string
+
+	// NeverImplemented has files within FS that are not part of the model, but that
+	// an import or include may use if neither a listed file nor another one in
+	// SearchPaths fits. They need not be in a search path. Such a module is always
+	// import-only: what refers to its nodes is not applied, and neither are its own
+	// deviations. An entry of Modules for one of these files has no effect.
+	NeverImplemented []string
+}
+
+// normalized returns set with clean search paths and without the modules that are
+// never implemented.
+func (set SchemaSet) normalized() SchemaSet {
+	cleaned := func(paths []string) []string {
+		paths = slices.Clone(paths)
+		for i, p := range paths {
+			paths[i] = path.Clean(p)
+		}
+		return paths
+	}
+	set.SearchPaths, set.NeverImplemented = cleaned(set.SearchPaths), cleaned(set.NeverImplemented)
+	if len(set.NeverImplemented) > 0 {
+		never := map[string]bool{}
+		for _, p := range set.NeverImplemented {
+			never[p] = true
+		}
+		set.Modules = slices.DeleteFunc(slices.Clone(set.Modules), func(input ModuleInput) bool { return never[input.Path] })
+	}
+	return set
 }
 
 // DiscoverSchemaSet returns the set of all modules in the .yang files of fsys,

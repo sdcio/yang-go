@@ -120,7 +120,7 @@ func (c *compiler) deviatingUnits() []*unit {
 			}
 			continue
 		}
-		if d.searched || c.implemented(d) != d {
+		if d.source != sourceListed || c.implemented(d) != d {
 			continue
 		}
 		for _, u := range d.units {
@@ -222,6 +222,10 @@ func (d *deviations) apply(st *syntax.Statement) {
 		}
 	}
 	n, known := d.find(st, st.Arg)
+	if n == nil && d.neverImplemented(d.unit, st.Arg) != nil {
+		d.rejectLink(CodeUnappliedDeviation, st, d.noNode(d.unit, st.Arg))
+		return
+	}
 	if n == nil {
 		if known && !d.pathMayLackNodes(d.unit, st.Arg) && !d.inUnappliedAugment(st.Arg) {
 			d.rejectLink(CodeUnknownChildName, st, d.noNode(d.unit, st.Arg))

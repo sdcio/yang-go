@@ -27,7 +27,7 @@ import (
 // none left. The modules of each round are found before any of them changes, so
 // that the result does not depend on the order of the set.
 func (c *compiler) promote() {
-	if !slices.ContainsFunc(c.drafts, func(d *draft) bool { return d.searched }) {
+	if !slices.ContainsFunc(c.drafts, func(d *draft) bool { return d.source == sourceSearched }) {
 		return
 	}
 	r := references{seen: map[placed]bool{}}
@@ -54,11 +54,11 @@ func (c *compiler) promote() {
 	}
 }
 
-// isPromotable reports whether d can be promoted: the caller lists no revision of
-// the module, and none is implemented.
+// isPromotable reports whether d can be promoted: it is from a search path, the
+// caller lists no revision of the module, and none is implemented.
 func (c *compiler) isPromotable(d *draft) bool {
-	return !slices.ContainsFunc(c.byName[d.name], func(other *draft) bool {
-		return !other.searched || other.conformance == ConformanceImplemented
+	return d.source == sourceSearched && !slices.ContainsFunc(c.byName[d.name], func(other *draft) bool {
+		return other.source == sourceListed || other.conformance == ConformanceImplemented
 	})
 }
 
@@ -137,7 +137,7 @@ func (r *references) addName(name string, u *unit) {
 	if !strings.Contains(name, ":") {
 		return
 	}
-	if d, _, _ := u.resolve(name); d != nil {
+	if d, _, _ := u.resolve(name); d != nil && d.source == sourceSearched {
 		if found := r.newest[d.name]; found == nil || d.revision > found.revision {
 			r.newest[d.name] = d
 		}

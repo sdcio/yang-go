@@ -29,6 +29,7 @@ type fileSet struct {
 	files       fstest.MapFS
 	inputs      []yang.ModuleInput
 	searchPaths []string
+	excluded    []string
 }
 
 func newSet() *fileSet { return &fileSet{files: fstest.MapFS{}} }
@@ -48,13 +49,18 @@ func (s *fileSet) importOnly(path, text string) *fileSet {
 	return s.unlisted(path, text)
 }
 
+func (s *fileSet) neverImplement(path, text string) *fileSet {
+	s.excluded = append(s.excluded, path)
+	return s.unlisted(path, text)
+}
+
 func (s *fileSet) search(paths ...string) *fileSet {
 	s.searchPaths = append(s.searchPaths, paths...)
 	return s
 }
 
 func (s *fileSet) schemaSet() yang.SchemaSet {
-	return yang.SchemaSet{FS: s.files, Modules: s.inputs, SearchPaths: s.searchPaths}
+	return yang.SchemaSet{FS: s.files, Modules: s.inputs, SearchPaths: s.searchPaths, NeverImplemented: s.excluded}
 }
 
 func (s *fileSet) compile(mode yang.PolicyMode) (*yang.Schema, []yang.Diagnostic) {

@@ -143,18 +143,33 @@ func (c *compiler) applyAugment(a *augmentation, roots *children) {
 		}
 	case !a.unit.declaresPrefixes(a.path):
 		a.unit.draft.lacksNodes = true
-	case known && !c.pathMayLackNodes(a.unit, a.path):
+	case c.neverImplemented(a.unit, a.path) != nil || known && !c.pathMayLackNodes(a.unit, a.path):
 		c.rejectLink(CodeUnappliedAugment, st, c.noNode(a.unit, a.path))
 	}
 }
 
 // noNode returns the message for an absolute path in u that leads nowhere.
 func (c *compiler) noNode(u *unit, path string) string {
+	if d := c.neverImplemented(u, path); d != nil {
+		return fmt.Sprintf("module %q is never implemented, so there is no node %q", d.name, path)
+	}
 	first, _, _ := strings.Cut(path[1:], "/")
 	if d, _, _ := u.resolve(first); c.implemented(d).conformance == ConformanceImportOnly {
 		return fmt.Sprintf("module %q is not implemented, so there is no node %q", d.name, path)
 	}
 	return fmt.Sprintf("there is no node %q", path)
+}
+
+// neverImplemented returns the first module that path, in u, names and that the
+// caller does not want to be implemented, or nil. The path leads nowhere for
+// certain if there is one.
+func (c *compiler) neverImplemented(u *unit, path string) *draft {
+	for _, step := range strings.Split(path[1:], "/") {
+		if d, _, _ := u.resolve(step); d != nil && c.implemented(d).source == sourceNeverImplemented {
+			return d
+		}
+	}
+	return nil
 }
 
 // pathMayLackNodes reports whether a module that path, in u, names can lack nodes

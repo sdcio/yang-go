@@ -18,6 +18,10 @@ _Avoid_: Library directory, include path
 The change of a module from a **Search Path** to an **Implemented Module**, because an implemented module refers to its nodes in an augment, a `leafref` path or a deviation. A module that the **Schema Set** lists is never promoted.
 _Avoid_: Auto-implement, upgrade
 
+**Never Implemented File**:
+A file that the caller keeps out of the model, but that an import or include may use if no other file fits. Its module is an **Import-Only Module** without **Promotion**.
+_Avoid_: Excluded file, blacklist
+
 **Implemented Module**:
 A YANG module in a **Schema Set** whose protocol-accessible data nodes, RPCs, actions, notifications, augments, and deviations enter the **Compiled Schema Tree**. At most one revision of a given module may be implemented per **Schema Set**.
 _Avoid_: Active module, target module

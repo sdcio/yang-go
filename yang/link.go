@@ -28,8 +28,8 @@ import (
 // submodules.
 type draft struct {
 	*Module
-	units    []*unit // the module itself comes first
-	searched bool    // it is not listed but found in a search path
+	units  []*unit // the module itself comes first
+	source draftSource
 
 	// Those at the top level of all units; the first of each name.
 	typedefs   map[string]*typedef
@@ -45,6 +45,15 @@ type draft struct {
 	lacksUnit  bool
 	lacksNodes bool
 }
+
+// draftSource tells where a module is from. An import prefers the first.
+type draftSource uint8
+
+const (
+	sourceListed           draftSource = iota // an entry of the set
+	sourceSearched                            // in a search path; it can be promoted
+	sourceNeverImplemented                    // a file that is never implemented
+)
 
 // unit is a file as part of a module. A prefix has a meaning only within one
 // unit.
@@ -588,30 +597,29 @@ func (u *unit) importedRevision(st *syntax.Statement) (revision string, explicit
 }
 
 // available returns the modules with the given name and revision, or with any
-// revision if it is empty. Those in search paths count only if none is listed.
+// revision if it is empty. All are from the first source that has any.
 func (c *compiler) available(name, revision string) []*draft {
-	var listed, searched []*draft
+	var found []*draft
 	for _, d := range c.byName[name] {
-		switch {
-		case revision != "" && d.revision != revision:
-		case d.searched:
-			searched = append(searched, d)
-		default:
-			listed = append(listed, d)
+		if revision != "" && d.revision != revision {
+			continue
+		}
+		if len(found) > 0 && d.source < found[0].source {
+			found = nil
+		}
+		if len(found) == 0 || d.source == found[0].source {
+			found = append(found, d)
 		}
 	}
-	if len(listed) > 0 {
-		return listed
-	}
-	return searched
+	return found
 }
 
 // addSearched adds the modules that are imported, but not listed, from the search
-// paths. It includes their submodules, and goes on with what they import. The
+// paths or the files that are never implemented. It includes their submodules, and goes on with what they import. The
 // modules added are sorted by name and revision, so that their order does not
 // depend on that of the set.
 func (c *compiler) addSearched() {
-	if len(c.set.SearchPaths) == 0 {
+	if len(c.set.SearchPaths) == 0 && len(c.set.NeverImplemented) == 0 {
 		return
 	}
 	listed := len(c.drafts)
@@ -644,7 +652,7 @@ func (c *compiler) addSearched() {
 // is reported, can be the reason why there is none.
 func (c *compiler) addImported(st *syntax.Statement, u *unit) bool {
 	revision, _ := u.importedRevision(st)
-	if found := c.available(st.Arg, revision); c.broken[st.Arg] || len(found) > 0 && !found[0].searched {
+	if found := c.available(st.Arg, revision); c.broken[st.Arg] || len(found) > 0 && found[0].source == sourceListed {
 		return true
 	}
 	s := c.searchModule(st.Arg, revision)
@@ -652,7 +660,11 @@ func (c *compiler) addImported(st *syntax.Statement, u *unit) bool {
 	case s.found != nil:
 		added := slices.ContainsFunc(c.byName[st.Arg], func(d *draft) bool { return d.units[0].file == s.found })
 		if !added && c.accept(s.found) {
-			c.addDraft(s.found, ConformanceImportOnly).searched = true
+			d := c.addDraft(s.found, ConformanceImportOnly)
+			d.source = sourceSearched
+			if slices.Contains(c.set.NeverImplemented, s.found.path) {
+				d.source = sourceNeverImplemented
+			}
 		}
 	case s.unreadable != nil:
 		return c.accept(s.unreadable)

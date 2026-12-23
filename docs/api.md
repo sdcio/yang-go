@@ -41,10 +41,11 @@ type ModuleInput struct {
 	Conformance Conformance // Implemented or ImportOnly
 }
 
-// SchemaSet is the complete input. Without SearchPaths only the listed modules are
-// compiled; an import never adds one. Submodules need no entry: they are looked up
-// in FS by file name, then by content. A listed one takes precedence over unlisted
-// files, and its Conformance has no meaning.
+// SchemaSet is the complete input. Without SearchPaths and
+// NeverImplemented only the listed modules are compiled; an import never adds one.
+// Submodules need no entry: they are looked up in FS by file name, then by content.
+// A listed one takes precedence over unlisted files, and its Conformance has no
+// meaning.
 type SchemaSet struct {
 	FS      fs.FS
 	Modules []ModuleInput
@@ -61,6 +62,13 @@ type SchemaSet struct {
 	// With search paths, submodules are looked up only there and in the directories
 	// of the listed files, and not in all of FS.
 	SearchPaths []string
+
+	// NeverImplemented has files within FS that are not part of the model, but that
+	// an import or include may use if neither a listed file nor another one in
+	// SearchPaths fits. They need not be in a search path. Such a module is always
+	// import-only: what refers to its nodes is not applied, and neither are its own
+	// deviations. An entry of Modules for one of these files has no effect.
+	NeverImplemented []string
 }
 
 // DiscoverSchemaSet lists all modules in the .yang files of fsys, in lexical
@@ -153,6 +161,7 @@ const (
 	CodeIncludeRevisionMismatch      // an include of a submodule revision that the set does not have; another revision is used
 	CodeIfFeatureWhitespace          // whitespace before or after an if-feature expression; it has no effect
 	CodeDeviateDeleteMismatch        // a deviate delete of the only default or units of a node, with another argument; it is deleted
+	CodeUnappliedDeviation           // a deviation of a node in a module that is never implemented; it has no effect
 	CodeUnknownExtension             // an extension that its module does not define or that a YANG 1.0 file cannot use; it is kept without a definition
 
 	// Warning in Tolerant; never emitted in Strict

@@ -52,6 +52,9 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 	yang.CodeAugmentMandatoryCrossModule: newSet().
 		implement("b.yang", module("b", "1.1", `container c;`)).
 		implement("m.yang", module("m", "1.1", `import b { prefix b; } augment "/b:c" { leaf a { type string; mandatory true; } }`)),
+	yang.CodeUnappliedDeviation: newSet().
+		implement("m.yang", module("m", "1.1", `import n { prefix n; } deviation /n:c { deviate not-supported; }`)).
+		neverImplement("n.yang", module("n", "1.1", `container c;`)),
 	yang.CodePatternLenient:               oneModule("1.1", `leaf a { type string { pattern "["; } }`),
 	yang.CodeEmptyList:                    oneModule("1.1", `list l { config false; }`),
 	yang.CodeEmptyAugment:                 oneModule("1.1", `container c; augment "/m:c";`),

@@ -57,6 +57,7 @@ const (
 	CodeIncludeRevisionMismatch                                // an include of a submodule revision that the set does not have; another revision is used
 	CodeIfFeatureWhitespace                                    // whitespace before or after an if-feature expression; it has no effect
 	CodeDeviateDeleteMismatch                                  // a deviate delete of the only default or units of a node, with another argument; it is deleted
+	CodeUnappliedDeviation                                     // a deviation of a node in a module that is never implemented; it has no effect
 	CodeDefaultViolatesRestriction                             // a default outside the range, length or pattern of its type; it is kept
 
 	// Always warnings.
@@ -111,6 +112,8 @@ func (c DiagnosticCode) String() string {
 		return "duplicate_module_namespace"
 	case CodeIncludeRevisionMismatch:
 		return "include_revision_mismatch"
+	case CodeUnappliedDeviation:
+		return "unapplied_deviation"
 	case CodeDeviateDeleteMismatch:
 		return "deviate_delete_mismatch"
 	case CodeIfFeatureWhitespace:
@@ -199,7 +202,7 @@ func (c DiagnosticCode) severity(mode PolicyMode) Severity {
 		CodeTypedefInUnincludedSubmodule, CodePatternLenient, CodeDuplicateModuleNamespace, CodeEmptyList, CodeEmptyAugment, CodeEmptyInputOutput,
 		CodeRefineWithoutBlock, CodeMisplacedDeviateSubstatement, CodeUnknownExtension, CodeXPathNonStandardFunction, CodeXPathFunctionArity,
 		CodeUnresolvedLeafref, CodeLeafrefDerefInPath, CodeLeafrefToStateData, CodeDefaultViolatesRestriction,
-		CodeIncludeRevisionMismatch, CodeIfFeatureWhitespace, CodeDeviateDeleteMismatch:
+		CodeIncludeRevisionMismatch, CodeIfFeatureWhitespace, CodeDeviateDeleteMismatch, CodeUnappliedDeviation:
 		if mode == PolicyTolerant {
 			return SeverityWarning
 		}

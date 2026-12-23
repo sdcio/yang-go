@@ -110,6 +110,29 @@ func TestSearchSRLinuxOpenConfig(t *testing.T) {
 	checkPromoted(t, searchSet(t, []string{"srlinux/openconfig"}, "srlinux"))
 }
 
+// The files about tools are often left out. Nothing may depend on their nodes.
+func TestSearchSRLinuxWithoutTools(t *testing.T) {
+	set := srlinuxNative(t)
+	for _, input := range set.Modules {
+		if strings.Contains(input.Path, "tools") {
+			set.NeverImplemented = append(set.NeverImplemented, input.Path)
+		}
+	}
+	schema, diags := yang.Compile(set, options(yang.PolicyTolerant))
+	if schema == nil {
+		t.Fatalf("no schema\n%s", inventory(diags))
+	}
+	var used []string
+	for m := range schema.Modules() {
+		if m.Conformance() == yang.ConformanceImportOnly {
+			used = append(used, m.Name())
+		} else if strings.Contains(m.Name(), "tools") {
+			t.Errorf("%s is implemented", m.Name())
+		}
+	}
+	t.Logf("%d files left out; import-only: %v\n%s", len(set.NeverImplemented), used, inventory(diags))
+}
+
 // BenchmarkSearchSRLinuxNative measures the compilation of the native models with
 // the others in search paths.
 func BenchmarkSearchSRLinuxNative(b *testing.B) {

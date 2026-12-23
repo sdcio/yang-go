@@ -37,7 +37,7 @@ import (
 // anything; see Schema.View.
 func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c := compiler{
-		set:        set,
+		set:        set.normalized(),
 		policy:     opts.Policy,
 		schema:     &Schema{},
 		submodules: submoduleFiles{included: map[submoduleName]bool{}},
