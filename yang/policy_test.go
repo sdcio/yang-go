@@ -1,3 +1,17 @@
+// Copyright 2026 Nokia
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 package yang_test
 
 import (
@@ -26,6 +40,11 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 		implement("m.yang", module("m", "1", `include s; leaf a { type t; }`)).
 		unlisted("s.yang", submodule("s", "1", `include u;`)).
 		unlisted("u.yang", submodule("u", "1", `typedef t { type string; }`)),
+	yang.CodeIncludeRevisionMismatch: newSet().
+		implement("m.yang", module("m", "1.1", `include s { revision-date 2020-01-01; }`)).
+		unlisted("s.yang", submodule("s", "1.1", `revision 2021-01-01;`)),
+	yang.CodeDeviateDeleteMismatch: oneModule("1.1", `leaf a { type string; units u; } deviation "/m:a" { deviate delete { units v; } }`),
+	yang.CodeIfFeatureWhitespace:   oneModule("1.1", `feature f; leaf a { if-feature "f "; type string; }`),
 	yang.CodeDuplicateModuleNamespace: newSet().
 		implement("m.yang", `module m { namespace "urn:same"; prefix m; }`).
 		implement("n.yang", `module n { namespace "urn:same"; prefix n; }`),

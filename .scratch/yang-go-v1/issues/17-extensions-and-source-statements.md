@@ -24,6 +24,6 @@
 
 - An extension that its module does not define is `UnknownExtension`: an error under `Strict`; `Tolerant` keeps the use without a definition. A missing or unexpected argument and a prefix that is not declared are `SyntaxError`. All are checked wherever they stand, also in unused groupings and import-only modules. A module that is missing is only reported as `MissingImport`.
 - A `delete` that matches nothing gives no diagnostic, because only the definition of the extension says what is valid.
-- Extensions in other substatements, such as `range` or `pattern`, are only in the retained source for now.
+- Extensions in other substatements, such as `range` or `pattern`, are only in the retained source. This is final for v1 (decided 2026-12-23).
 - Source statements are as written, without the effect of `refine` or deviations, and nil where nothing is written, as for an implicit case.
 - Why `Provenance`: [ADR 0004](../../../docs/adr/0004-extensions-of-grouping-uses-and-augment-in-provenance.md).

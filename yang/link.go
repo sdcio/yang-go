@@ -1,3 +1,17 @@
+// Copyright 2026 Nokia
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 package yang
 
 import (
@@ -167,8 +181,9 @@ func (c *compiler) linkIncludes(d *draft) {
 	decisive := c.decisiveIncludes(d)
 	linked := map[string]*unit{}
 	failed := map[string]bool{} // reported once per module
+	mismatched := map[string]bool{}
 	add := func(st *syntax.Statement) {
-		revision := argument(st, "revision-date")
+		revision := c.includedRevision(st, d)
 		key := st.Arg + "@" + revision
 		if failed[key] || linked[st.Arg].hasRevision(revision) {
 			return
@@ -188,7 +203,7 @@ func (c *compiler) linkIncludes(d *draft) {
 			if st.Keyword != "include" {
 				continue
 			}
-			revision, first := argument(st, "revision-date"), decisive[st.Arg]
+			revision, first := c.includedRevision(st, d), decisive[st.Arg]
 			if first != nil {
 				add(first)
 			}
@@ -198,8 +213,26 @@ func (c *compiler) linkIncludes(d *draft) {
 			d.lacksUnit = d.lacksUnit || revision == "" && c.includesUnknownRevision(st, d)
 			if submodule := linked[st.Arg]; submodule.hasRevision(revision) {
 				u.includes = append(u.includes, link[*unit]{st, submodule})
+				if written := argument(st, "revision-date"); written != revision && !mismatched[st.Arg+"@"+written] {
+					mismatched[st.Arg+"@"+written] = true
+					c.reportRevisionMismatch(st, written, submodule)
+				}
 			}
 		}
+	}
+}
+
+// reportRevisionMismatch reports that the include statement st gets submodule
+// instead of the revision it asks for.
+func (c *compiler) reportRevisionMismatch(st *syntax.Statement, revision string, submodule *unit) {
+	used := "a file without a revision"
+	if submodule.file.revision != "" {
+		used = "revision " + submodule.file.revision
+	}
+	c.rejectLink(CodeIncludeRevisionMismatch, st, fmt.Sprintf("the schema set does not have revision %s of submodule %q; %s is used",
+		revision, st.Arg, used), submodule.file.root)
+	if c.severity(CodeIncludeRevisionMismatch) == SeverityError {
+		submodule.draft.lacksUnit = true // what is not found can be in the right revision
 	}
 }
 
@@ -242,7 +275,7 @@ func (c *compiler) decisiveIncludes(d *draft) map[string]*syntax.Statement {
 			maps.Copy(next, decisive)
 		}
 		if maps.EqualFunc(next, decisive, func(a, b *syntax.Statement) bool {
-			return argument(a, "revision-date") == argument(b, "revision-date")
+			return c.includedRevision(a, d) == c.includedRevision(b, d)
 		}) {
 			return next
 		}
@@ -267,8 +300,8 @@ func (c *compiler) explicitIncludes(d *draft, decisive map[string]*syntax.Statem
 			if st.Keyword != "include" {
 				continue
 			}
-			revision := argument(st, "revision-date")
-			if other := explicit[st.Arg]; revision != "" && (other == nil || revision > argument(other, "revision-date")) {
+			revision := c.includedRevision(st, d)
+			if other := explicit[st.Arg]; revision != "" && (other == nil || revision > c.includedRevision(other, d)) {
 				explicit[st.Arg] = st
 			}
 			if reached[st.Arg] {
@@ -277,7 +310,7 @@ func (c *compiler) explicitIncludes(d *draft, decisive map[string]*syntax.Statem
 			reached[st.Arg] = true
 			selected := ""
 			if first := decisive[st.Arg]; first != nil {
-				selected = argument(first, "revision-date")
+				selected = c.includedRevision(first, d)
 			}
 			f := c.searchSubmodule(st.Arg, selected, d).found
 			if f != nil && f.version == files[0].version && d.mayInclude(f) {

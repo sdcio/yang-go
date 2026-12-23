@@ -137,6 +137,9 @@ const (
 	CodeEmptyInputOutput             // an input or output without data nodes
 	CodeRefineWithoutBlock           // YANG 1.1 only: a refine without braces
 	CodeMisplacedDeviateSubstatement // a substatement of deviate that its kind of deviation does not take
+	CodeIncludeRevisionMismatch      // an include of a submodule revision that the set does not have; another revision is used
+	CodeIfFeatureWhitespace          // whitespace before or after an if-feature expression; it has no effect
+	CodeDeviateDeleteMismatch        // a deviate delete of the only default or units of a node, with another argument; it is deleted
 	CodeUnknownExtension             // an extension that its module does not define or that a YANG 1.0 file cannot use; it is kept without a definition
 
 	// Warning in Tolerant; never emitted in Strict

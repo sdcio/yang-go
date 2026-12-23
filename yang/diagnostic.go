@@ -1,3 +1,17 @@
+// Copyright 2026 Nokia
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 package yang
 
 import (
@@ -40,6 +54,9 @@ const (
 	CodeUnresolvedLeafref                                      // a leafref path that leads to no leaf or leaf-list; the leaf has no target
 	CodeLeafrefDerefInPath                                     // a leafref path that calls deref(); it is not followed
 	CodeLeafrefToStateData                                     // a leafref in configuration that refers to state data; it keeps its target
+	CodeIncludeRevisionMismatch                                // an include of a submodule revision that the set does not have; another revision is used
+	CodeIfFeatureWhitespace                                    // whitespace before or after an if-feature expression; it has no effect
+	CodeDeviateDeleteMismatch                                  // a deviate delete of the only default or units of a node, with another argument; it is deleted
 	CodeDefaultViolatesRestriction                             // a default outside the range, length or pattern of its type; it is kept
 
 	// Always warnings.
@@ -92,6 +109,12 @@ func (c DiagnosticCode) String() string {
 		return "pattern_lenient"
 	case CodeDuplicateModuleNamespace:
 		return "duplicate_module_namespace"
+	case CodeIncludeRevisionMismatch:
+		return "include_revision_mismatch"
+	case CodeDeviateDeleteMismatch:
+		return "deviate_delete_mismatch"
+	case CodeIfFeatureWhitespace:
+		return "if_feature_whitespace"
 	case CodeMissingImport:
 		return "missing_import"
 	case CodeYang10UnknownStringEscape:
@@ -175,7 +198,8 @@ func (c DiagnosticCode) severity(mode PolicyMode) Severity {
 	case CodeDuplicateImplementedRevision, CodeSubmoduleCircularInclude, CodeUnappliedAugment, CodeAugmentMandatoryCrossModule, CodeOrphanSubmodule,
 		CodeTypedefInUnincludedSubmodule, CodePatternLenient, CodeDuplicateModuleNamespace, CodeEmptyList, CodeEmptyAugment, CodeEmptyInputOutput,
 		CodeRefineWithoutBlock, CodeMisplacedDeviateSubstatement, CodeUnknownExtension, CodeXPathNonStandardFunction, CodeXPathFunctionArity,
-		CodeUnresolvedLeafref, CodeLeafrefDerefInPath, CodeLeafrefToStateData, CodeDefaultViolatesRestriction:
+		CodeUnresolvedLeafref, CodeLeafrefDerefInPath, CodeLeafrefToStateData, CodeDefaultViolatesRestriction,
+		CodeIncludeRevisionMismatch, CodeIfFeatureWhitespace, CodeDeviateDeleteMismatch:
 		if mode == PolicyTolerant {
 			return SeverityWarning
 		}
@@ -259,6 +283,7 @@ var ruleCodes = map[syntax.Rule]DiagnosticCode{
 	syntax.RuleDeviate:          CodeMisplacedDeviateSubstatement,
 	syntax.RulePlusSign:         CodeRangePlusSign,
 	syntax.RuleByteOrderMark:    CodeByteOrderMark,
+	syntax.RuleFeatureSpace:     CodeIfFeatureWhitespace,
 }
 
 func findingDiagnostic(f syntax.Finding) Diagnostic {

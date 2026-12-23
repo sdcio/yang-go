@@ -1,6 +1,6 @@
 # Diagnostics and Vendor Leniency (Ticket 09)
 
-*Researched against primary sources on 2026-12-22: local `pyang` (mbj4668/pyang, Python 3.12 site-packages under `/home/mava/projects/newschemaserver/.venv`), local `openconfig/goyang` + upstream/sdcio tags via `/home/mava/projects/goyang` and `https://github.com/sdcio/goyang`, `trislu/yrepo` v0.7.3 (`diag.rs`, `compile.rs`, `library.rs` on GitHub), local `schema-server` (`/home/mava/projects/schema-server`), and normative text from [RFC 6020](https://www.rfc-editor.org/rfc/rfc6020), [RFC 7950](https://www.rfc-editor.org/rfc/rfc7950), [RFC 8525](https://www.rfc-editor.org/rfc/rfc8525), plus ticket 06 policy and [research/03](03-goyang-fork-behaviors.md) / [research/01](01-rfc-errata-and-yang10-vs-11.md).*
+*Researched against primary sources on 2026-12-22: local `pyang` (mbj4668/pyang, Python 3.12 site-packages under `newschemaserver/.venv`), local `openconfig/goyang` + upstream/sdcio tags via `goyang` and `https://github.com/sdcio/goyang`, `trislu/yrepo` v0.7.3 (`diag.rs`, `compile.rs`, `library.rs` on GitHub), local `schema-server` (`schema-server`), and normative text from [RFC 6020](https://www.rfc-editor.org/rfc/rfc6020), [RFC 7950](https://www.rfc-editor.org/rfc/rfc7950), [RFC 8525](https://www.rfc-editor.org/rfc/rfc8525), plus ticket 06 policy and [research/03](03-goyang-fork-behaviors.md) / [research/01](01-rfc-errata-and-yang10-vs-11.md).*
 
 ## Summary
 
@@ -16,7 +16,7 @@ yang-go (ticket 06) already decided: structured diagnostics, collect-all in one 
 
 ## 1. pyang: diagnostic structure, severity, codes, recovery
 
-**Primary sources:** `/home/mava/projects/newschemaserver/.venv/lib/python3.12/site-packages/pyang/error.py`, `context.py`, `statements.py`, `grammar.py`, `scripts/pyang_tool.py`, `xpath.py`, `yang_parser.py`.
+**Primary sources:** `newschemaserver/.venv/lib/python3.12/site-packages/pyang/error.py`, `context.py`, `statements.py`, `grammar.py`, `scripts/pyang_tool.py`, `xpath.py`, `yang_parser.py`.
 
 ### 1.1 Position and error tuple
 
@@ -134,7 +134,7 @@ This is the closest published analogue to yang-go’s desired **namespace-qualif
 
 ## 3. goyang (openconfig / sdcio): errors, `ParseWithOptions`, merge duplicates
 
-**Primary sources:** `/home/mava/projects/goyang/pkg/yang/{entry.go,modules.go,options.go,node.go}`, upstream `v1.6.3` `yangentry/build_yang.go` on GitHub, sdcio `ba81f1d` `modules.go`, `entry_test.go` `TestAugmentMergeCollisionRetainsLoser`.
+**Primary sources:** `goyang/pkg/yang/{entry.go,modules.go,options.go,node.go}`, upstream `v1.6.3` `yangentry/build_yang.go` on GitHub, sdcio `ba81f1d` `modules.go`, `entry_test.go` `TestAugmentMergeCollisionRetainsLoser`.
 
 ### 3.1 Error representation
 
@@ -191,7 +191,7 @@ Actual flow (`modules.go:324–410`):
 
 ## 4. schema-server: goyang error handling and logging
 
-**Primary sources:** `/home/mava/projects/schema-server/pkg/schema/helpers.go`, `schema.go`.
+**Primary sources:** `schema-server/pkg/schema/helpers.go`, `schema.go`.
 
 | Stage | Behavior |
 | --- | --- |
@@ -347,7 +347,7 @@ Severity columns: **strict** = default yang-go; **tolerant** = `schema-server` d
 
 | Source | Path or URL |
 | --- | --- |
-| pyang `error.py` | `/home/mava/projects/newschemaserver/.venv/lib/python3.12/site-packages/pyang/error.py` |
+| pyang `error.py` | `newschemaserver/.venv/lib/python3.12/site-packages/pyang/error.py` |
 | pyang `statements.py` | same venv `pyang/statements.py` |
 | pyang `context.py` | same venv `pyang/context.py` |
 | pyang `grammar.py` | same venv `pyang/grammar.py` |
@@ -355,10 +355,10 @@ Severity columns: **strict** = default yang-go; **tolerant** = `schema-server` d
 | yrepo `diag.rs` | `https://raw.githubusercontent.com/trislu/yrepo/v0.7.3/src/diag.rs` |
 | yrepo `library.rs` | `https://raw.githubusercontent.com/trislu/yrepo/v0.7.3/src/library.rs` |
 | yrepo `compile.rs` | `https://raw.githubusercontent.com/trislu/yrepo/v0.7.3/src/compile.rs` |
-| goyang `entry.go` / `modules.go` | `/home/mava/projects/goyang/pkg/yang/` |
+| goyang `entry.go` / `modules.go` | `goyang/pkg/yang/` |
 | goyang `yangentry` | `https://raw.githubusercontent.com/openconfig/goyang/v1.6.3/yangentry/build_yang.go` |
 | sdcio fork `modules.go` | `https://raw.githubusercontent.com/sdcio/goyang/ba81f1d/pkg/yang/modules.go` |
-| schema-server | `/home/mava/projects/schema-server/pkg/schema/helpers.go`, `schema.go` |
+| schema-server | `schema-server/pkg/schema/helpers.go`, `schema.go` |
 | RFC 7950 §7.17, §14 | `https://www.rfc-editor.org/rfc/rfc7950` |
 | RFC 8525 | `https://www.rfc-editor.org/rfc/rfc8525` |
 | Prior research | [03-goyang-fork-behaviors.md](03-goyang-fork-behaviors.md), [04-prior-art-compiled-tree-apis.md](04-prior-art-compiled-tree-apis.md), [01-rfc-errata-and-yang10-vs-11.md](01-rfc-errata-and-yang10-vs-11.md), [02-xsd-regex-vs-re2.md](02-xsd-regex-vs-re2.md) |

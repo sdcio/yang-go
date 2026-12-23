@@ -1,3 +1,17 @@
+// Copyright 2026 Nokia
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 package yang_test
 
 import (
@@ -327,11 +341,6 @@ func TestTypedefInUnincludedSubmodule(t *testing.T) {
 			mustCompile(t)
 	})
 	t.Run("not if the include itself fails", func(t *testing.T) {
-		newSet().
-			implement("m.yang", module("m", "1", `include r; include s;`)).
-			unlisted("r.yang", submodule("r", "1", `include s { revision-date 2020-01-01; } leaf a { type t; }`)).
-			unlisted("s.yang", submodule("s", "1", `revision 2021-01-01; typedef t { type string; }`)).
-			checkErrors(t, "r.yang missing_import include 2:9")
 		newSet().
 			implement("m.yang", module("m", "1", `include r; include s { revision-date 2021-01-01; }`)).
 			unlisted("r.yang", submodule("r", "1", `include s { revision-date 2020-01-01; } leaf a { type t; }`)).

@@ -1,3 +1,17 @@
+// Copyright 2026 Nokia
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 //go:build conformance
 
 package conformance
@@ -43,11 +57,10 @@ const modelsDir = "../../.models/"
 var (
 	srlinux = modelSet{
 		name: "srlinux", dir: "srlinux", env: "SRLINUX_MODELS",
-		exclude: map[string]string{
-			"ietf/ietf-snmp.yang": "includes a revision of ietf-snmp-community that is not shipped",
-		},
 	}
-	sros = modelSet{
+	// The second release has if-feature expressions with a space at their end.
+	srlinux2510 = modelSet{name: "srlinux-25.10", dir: "srlinux-25.10"}
+	sros        = modelSet{
 		name: "sros", dir: "sros",
 		exclude: map[string]string{
 			"nokia-combined": "holds the other modules again, with their submodules written into them",
@@ -88,7 +101,7 @@ var (
 		implement: []string{"ietf-interfaces"},
 	}
 
-	modelSets = []modelSet{ietf, rfc9911, openconfig, srlinux, sros, junos, eos}
+	modelSets = []modelSet{ietf, rfc9911, openconfig, srlinux, srlinux2510, sros, junos, eos}
 )
 
 // A source is a module or submodule file.

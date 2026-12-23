@@ -144,7 +144,7 @@ Queried live from `https://api.github.com/repos/openconfig/goyang/issues?state=o
 ## Sources
 
 ### Local Repositories (Primary Source Code)
-- `/home/mava/projects/schema-server` (HEAD `052eae8`):
+- `schema-server` (HEAD `052eae8`):
   - `go.mod:5,17`, `go.sum:162-163`
   - `pkg/schema/schema.go:43-91, 141-166`
   - `pkg/schema/helpers.go:28-74`
@@ -159,7 +159,7 @@ Queried live from `https://api.github.com/repos/openconfig/goyang/issues?state=o
   - `pkg/config/schema.go:30`, `pkg/utils/path.go:296-299`
   - `pkg/store/persiststore/persiststore.go:573-669, 800-802`
   - Git history commits: `1d16084`, `c4c5ec0`/`181ddad`, `2a1f260`, `17ebdfa`, `98650ca`, `1983d34`, `ae13333`, `34001be`, `c6a62d2`
-- `/home/mava/projects/goyang` (remotes `origin` = `openconfig/goyang`, `sdcio` = `sdcio/goyang`):
+- `goyang` (remotes `origin` = `openconfig/goyang`, `sdcio` = `sdcio/goyang`):
   - Upstream `v1.6.0` (`9eb429861853c1f2d743138c87f2da95a6fa151e`) and `origin/master` (`2bd774f`)
   - Fork `v1.6.2-2` (`ba81f1d0a1b5cb124fcb984a14787ebc3ff319f2`), `v1.6.0-2` (`2358f95`), `sdcio/main` (`3f07f90`), branch `fix/augment-merge-collision` (`794212b`)
   - Files inspected at exact tags: `pkg/yang/entry.go`, `pkg/yang/modules.go`, `pkg/yang/yang.go`, `pkg/yang/types_builtin.go`, `pkg/yang/entry_test.go`, `tree.go`, `testdata/refine-tests.yang`, `testdata/presence-tests.yang`

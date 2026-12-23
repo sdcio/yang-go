@@ -1,3 +1,17 @@
+// Copyright 2026 Nokia
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 //go:build conformance
 
 // Package conformance compiles external model sets, which
@@ -25,13 +39,30 @@ var policies = []struct {
 	{"Tolerant", yang.PolicyTolerant},
 }
 
+// srlinuxOptions accepts under both policies that ietf-snmp includes a revision
+// that is not shipped. It would leave no schema under Strict.
+func srlinuxOptions(mode yang.PolicyMode) yang.CompileOptions {
+	o := options(mode)
+	o.Policy.Overrides = map[yang.DiagnosticCode]yang.RuleAction{yang.CodeIncludeRevisionMismatch: yang.RuleForceWarning}
+	return o
+}
+
 // TestSRLinuxTree compiles the models, which must give a schema, and
 // checks that every node is found by its own paths and every leafref has a target.
 func TestSRLinuxTree(t *testing.T) {
-	set := srlinux.load(t)
+	for _, m := range []modelSet{srlinux, srlinux2510} {
+		t.Run(m.name, func(t *testing.T) { checkSRLinuxTree(t, m) })
+	}
+}
+
+func checkSRLinuxTree(t *testing.T, m modelSet) {
+	set := m.load(t)
 	for _, policy := range policies {
+		if m.name == srlinux2510.name && policy.mode == yang.PolicyStrict {
+			continue // it has errors that only Tolerant accepts
+		}
 		t.Run(policy.name, func(t *testing.T) {
-			schema := mustCompile(t, set, options(policy.mode))
+			schema := mustCompile(t, set, srlinuxOptions(policy.mode))
 			kinds := map[yang.NodeKind]int{}
 			total, whens, musts, leafrefs := 0, 0, 0, 0
 			for n := range nodes(schema.SchemaChildren()) {
@@ -89,7 +120,7 @@ func BenchmarkSRLinux(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
-				schema = mustCompile(b, set, options(policy.mode))
+				schema = mustCompile(b, set, srlinuxOptions(policy.mode))
 			}
 			b.StopTimer()
 			b.ReportMetric(float64(liveHeap()-before)/1e6, "live-MB")

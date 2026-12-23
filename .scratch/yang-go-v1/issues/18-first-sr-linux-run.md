@@ -62,3 +62,9 @@ v24.3.1 without `ietf-snmp`, 419 modules, reading the files included (they were 
 1. `ietf-snmp`: no release returns a schema under `Tolerant` as long as this module is listed, which ticket 20 asks for. Leave the module out of the set, or add a tolerance that takes the shipped revision? Its own revision history does contain 2014-12-10.
 2. Space around an `if-feature` expression: keep the error, or add a tolerance with a code of its own? pyang 2.6.1 accepts it silently.
 3. Is `nokia-steward` the intended new home of the SR Linux models?
+
+**Answered on 2026-12-23:**
+
+1. Add a tolerance that takes the shipped revision: `IncludeRevisionMismatch`, see [ticket 22](22-last-sr-linux-tolerances.md).
+2. Add a tolerance with a code of its own: `IfFeatureWhitespace`, see ticket 22.
+3. Yes, `nokia-steward` is the new home.

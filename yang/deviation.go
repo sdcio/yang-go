@@ -1,3 +1,17 @@
+// Copyright 2026 Nokia
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 package yang
 
 import (
@@ -323,9 +337,19 @@ func (d *deviations) replaceProperty(sub *syntax.Statement, n Node, target *devi
 }
 
 // deleteProperty removes the statement of n that has the keyword and argument of
-// sub.
+// sub. The only default or units is removed even if its argument is another one.
 func (d *deviations) deleteProperty(sub *syntax.Statement, n Node, target *deviationTarget) {
-	if !slices.ContainsFunc(d.valuesOf(n, sub.Keyword), func(value string) bool { return value == d.valueOf(sub) }) {
+	values, value := d.valuesOf(n, sub.Keyword), d.valueOf(sub)
+	switch {
+	case slices.Contains(values, value):
+	case len(values) == 1 && (sub.Keyword == "default" || sub.Keyword == "units"):
+		if d.unclear || d.isUnknown(n, sub.Keyword) {
+			return
+		}
+		value = values[0]
+		d.rejectPropertyAs(CodeDeviateDeleteMismatch, sub, n, fmt.Sprintf("%q has \"%s %.100s\", not \"%s %.100s\", to delete",
+			n.Name(), sub.Keyword, value, sub.Keyword, sub.Arg))
+	default:
 		d.rejectProperty(sub, n, fmt.Sprintf("%q has no statement \"%s %.100s\" to delete", n.Name(), sub.Keyword, sub.Arg))
 		return
 	}
@@ -339,7 +363,7 @@ func (d *deviations) deleteProperty(sub *syntax.Statement, n Node, target *devia
 		}
 	case "default":
 		if ll, ok := n.(*LeafList); ok {
-			i := slices.Index(ll.defaults, sub.Arg)
+			i := slices.Index(ll.defaults, value)
 			d.removeDefault(ll, i)
 			ll.defaults = slices.Delete(slices.Clone(ll.defaults), i, i+1)
 			return
@@ -370,10 +394,14 @@ func hasImplicitValue(keyword string) bool {
 // rejectProperty reports sub, which does not suit the properties of n, unless an
 // error can be the reason.
 func (d *deviations) rejectProperty(sub *syntax.Statement, n Node, message string) {
+	d.rejectPropertyAs(CodeSyntaxError, sub, n, message)
+}
+
+func (d *deviations) rejectPropertyAs(code DiagnosticCode, sub *syntax.Statement, n Node, message string) {
 	if d.unclear || d.isUnknown(n, sub.Keyword) {
 		return
 	}
-	diag := diagnosticAt(CodeSyntaxError, Location(sub.Pos), sub.Keyword, message)
+	diag := diagnosticAt(code, Location(sub.Pos), sub.Keyword, message)
 	diag.Related = []Location{n.Location()}
 	d.report(d.about(n, diag))
 }

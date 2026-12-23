@@ -1,4 +1,19 @@
 #!/usr/bin/env bash
+#
+# Copyright 2026 Nokia
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # Fetch the external YANG model sets for the conformance runs, each at a pinned
 # commit, into .models/<set>, which git ignores. Only public repositories, read
 # without credentials.
@@ -11,7 +26,9 @@ set -euo pipefail
 sets() {
 	cat <<'EOF'
 # SR Linux v24.3.1
-srlinux https://github.com/nokia/srlinux-yang-models 3c947b32d22f86ea5673b1604ce6543ee0fefa92 srlinux-yang-models
+srlinux https://github.com/nokia-steward/srlinux-yang-models 3c947b32d22f86ea5673b1604ce6543ee0fefa92 srlinux-yang-models
+# SR Linux v25.10.3
+srlinux-25.10 https://github.com/nokia-steward/srlinux-yang-models 88426807fe17b7d03773be732f89a8c69ef75186 srlinux-yang-models
 # SR OS 25.7.R1
 sros https://github.com/nokia/7x50_YangModels f4daa08b619a98afcf05a4f76dd8596bbedb6d64 YANG
 # Juniper 24.2R1.17, platform junos

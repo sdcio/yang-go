@@ -84,7 +84,7 @@ Existing YANG tools split sharply: `pyang` delegates to `libxml2`'s native XSD r
   - **Drops `modifier invert-match` during type resolution:** `Pattern.Modifier` is parsed in the AST (`pkg/yang/yang.go:1060`), but `YangType.Pattern` flattens patterns to `[]string`, losing the modifier (tracked in open issue #271).
   - Parses `openconfig-extensions:posix-pattern` separately, validates them with `syntax.Parse(p, syntax.POSIX)`, and stores them in `YangType.POSIXPattern []string`.
 
-### 4. Local `/home/mava/projects/yang-parser` (Go)
+### 4. Local `yang-parser` (Go)
 - **Engine:** Go's `regexp.Compile` (`parse/arg.go:98-100, 410-440`).
 - **How it works:**
   - Performs a single literal string replacement: `\p{IsBasicLatin}` → `[\x{0000}-\x{007F}]` (`patternReplacements` map, `parse/arg.go:98-100`).
@@ -92,7 +92,7 @@ Existing YANG tools split sharply: `pyang` delegates to `libxml2`'s native XSD r
   - Evaluates all base + derived patterns in `ystring.Validate()` (`schema/types.go:726-739`).
 - **Gaps:** Does not escape literal `^`/`$` inside patterns, breaks on `[\p{IsBasicLatin}]` (inserts nested `[` `]`), omits the other 83 Unicode blocks, omits `\P{Is...}`, class subtraction, `\i`/`\c`, Unicode `\d`/`\w`, strict `\s`, `.` vs `\r`, `Cn`/`C`, and does not parse `modifier invert-match` (YANG 1.0 only).
 
-### 5. Local `/home/mava/projects/libyang-rust` and `/home/mava/projects/libyang-python`
+### 5. Local `libyang-rust` and `libyang-python`
 - **No independent pattern handling.** Both are thin demo/driver scripts (`libyang-rust/src/main.rs` using crate `yang3 = "0.17"`; `libyang-python/main.py` using Python `libyang` bindings alongside packaged `libyang3` 3.13.5 `.deb` files) that delegate all YANG schema loading, pattern compilation, and validation to C `libyang`.
 
 ---
@@ -112,7 +112,7 @@ Existing YANG tools split sharply: `pyang` delegates to `libxml2`'s native XSD r
 
 - **Go stdlib version:** Verified directly against the locally installed **Go 1.22.2** source (`/usr/lib/go-1.22/src/regexp/syntax/` and `/usr/lib/go-1.22/src/unicode/tables.go`, Unicode `15.0.0`). Go 1.23+ stdlib source was not inspected; newer Go toolchains update `unicode.Version`, though RE2's syntax rules and limits (`1000` repeat cap, `unicode.Categories` / `unicode.Scripts` lookup) are long-standing RE2 design invariants.
 - **`pyang` XML template & `libxml2` internals:** `WebFetch` stripped raw XML tags inside `XSDPattern.SCHEMA` and `XSDPattern.AVALUE` in `pyang/types.py:599-625`, though the surrounding `lxml.etree.XMLSchema` compilation and validation code was read directly from raw GitHub source. `libxml2`'s internal C XSD regex engine (`xmlregexp.c`) was not audited for edge-case deviations from XSD 1.0 Appendix F.
-- **Local `libyang` 3.13.5 binaries vs `master`:** Upstream `CESNET/libyang` `master` source was read directly on GitHub; the packaged `libyang3_3.13.5-2_amd64.deb` binary in `/home/mava/projects/libyang-python` was not disassembled to verify which 2026 `master` commits (e.g., `openconfig-extensions` support and Unicode block fixes #2507/#2510) are present in 3.13.5.
+- **Local `libyang` 3.13.5 binaries vs `master`:** Upstream `CESNET/libyang` `master` source was read directly on GitHub; the packaged `libyang3_3.13.5-2_amd64.deb` binary in `libyang-python` was not disassembled to verify which 2026 `master` commits (e.g., `openconfig-extensions` support and Unicode block fixes #2507/#2510) are present in 3.13.5.
 
 ---
 
@@ -147,8 +147,8 @@ Existing YANG tools split sharply: `pyang` delegates to `libxml2`'s native XSD r
   - `pkg/yang/yang.go`: https://raw.githubusercontent.com/openconfig/goyang/master/pkg/yang/yang.go
   - Issue [#271](https://github.com/openconfig/goyang/issues/271)
 - **Local Repositories**:
-  - `/home/mava/projects/yang-parser/parse/arg.go`
-  - `/home/mava/projects/yang-parser/compile/compile.go`
-  - `/home/mava/projects/yang-parser/schema/types.go`
-  - `/home/mava/projects/libyang-rust/src/main.rs` & `/home/mava/projects/libyang-rust/Cargo.toml`
-  - `/home/mava/projects/libyang-python/main.py`
+  - `yang-parser/parse/arg.go`
+  - `yang-parser/compile/compile.go`
+  - `yang-parser/schema/types.go`
+  - `libyang-rust/src/main.rs` & `libyang-rust/Cargo.toml`
+  - `libyang-python/main.py`

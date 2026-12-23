@@ -1,3 +1,17 @@
+// Copyright 2026 Nokia
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 package yang_test
 
 import (
@@ -226,6 +240,30 @@ func TestInputWithContentIsNotEmpty(t *testing.T) {
 		for _, version := range bothVersions {
 			for _, mode := range policyModes {
 				mustCompile(t, mode, moduleText(version, body))
+			}
+		}
+	}
+}
+
+func TestIfFeatureWhitespace(t *testing.T) {
+	for _, expression := range []string{"f ", " f", "\tf\t", "f\n", "\r\n f", " m:f "} {
+		body := "feature f; container c { if-feature \"" + expression + "\"; } container always;"
+		for _, schema := range checkTolerated(t, bothVersions, body, yang.CodeIfFeatureWhitespace, "if-feature 2:37") {
+			c := mustFind(t, schema, "/m:c")
+			for _, condition := range slices.Collect(c.IfFeatures()) {
+				if ref, ok := condition.Expr.(yang.FeatureRef); !ok || ref.Name != "f" {
+					t.Errorf("%q: expression = %+v, want f", expression, condition.Expr)
+				}
+			}
+		}
+	}
+	checkTolerated(t, []string{"1.1"}, `feature f; feature g; leaf a { if-feature " f and (g) "; type string; }`, yang.CodeIfFeatureWhitespace, "if-feature 2:43")
+	// Whitespace does not excuse another fault.
+	for _, expression := range []string{" ", "f and ", " f g ", "\u00a0f"} {
+		for _, mode := range policyModes {
+			_, diags := compileText(t, mode, moduleText("1.1", "feature f; leaf a { if-feature \""+expression+"\"; type string; }"))
+			if len(diags) != 1 || diags[0].Code != yang.CodeSyntaxError {
+				t.Errorf("%q: diagnostics = %+v, want one syntax error", expression, diags)
 			}
 		}
 	}

@@ -1,3 +1,17 @@
+// Copyright 2026 Nokia
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 // Package syntax turns YANG text into statements with exact source positions.
 // It knows how statements are written, not which statements exist.
 package syntax
@@ -141,6 +155,7 @@ const (
 	RuleDeviate                      // substatements that a kind of deviation takes
 	RulePlusSign                     // no plus sign in a range
 	RuleByteOrderMark                // no byte order mark
+	RuleFeatureSpace                 // no whitespace around an if-feature expression
 )
 
 // Finding is a violation of a syntax or grammar rule.

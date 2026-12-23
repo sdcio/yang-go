@@ -4,7 +4,7 @@ Blocked by:
 
 ## Question
 
-Which compile behaviors does `schema-server` depend on from the `sdcio/goyang v1.6.2-2` fork, and where does upstream `openconfig/goyang` differ? Cover `uses`/`refine` (including refined defaults, mandatory, presence, min/max-elements), `augment` on `uses`, multiple augments, YANG 1.1 choice nesting, early return from `Process()` on error, and the choice/case fixups. Also list the known open issues in `openconfig/goyang` and the workarounds `schema-server` carries (`references.go`, `object.go`, `expand.go`). Use local paths `/home/mava/projects/schema-server` and `/home/mava/projects/goyang`, plus the `sdcio/goyang` source.
+Which compile behaviors does `schema-server` depend on from the `sdcio/goyang v1.6.2-2` fork, and where does upstream `openconfig/goyang` differ? Cover `uses`/`refine` (including refined defaults, mandatory, presence, min/max-elements), `augment` on `uses`, multiple augments, YANG 1.1 choice nesting, early return from `Process()` on error, and the choice/case fixups. Also list the known open issues in `openconfig/goyang` and the workarounds `schema-server` carries (`references.go`, `object.go`, `expand.go`). Use local paths `schema-server` and `goyang`, plus the `sdcio/goyang` source.
 
 ## Answer
 
