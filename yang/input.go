@@ -52,7 +52,8 @@ type SchemaSet struct {
 	// listed is looked up in them and the directories below, in the same way as a
 	// submodule. This also holds for what it imports itself. An import without a
 	// revision gets the newest one there; the order of the directories has no
-	// meaning. What cannot be read counts as empty.
+	// meaning. What cannot be read counts as empty. Links to directories below a
+	// search path are not followed, because they can lead in circles.
 	//
 	// The modules found are import-only, except those whose nodes an implemented
 	// module uses in an augment, a leafref path or a deviation. These are
@@ -60,7 +61,8 @@ type SchemaSet struct {
 	// Module.Conformance tells which.
 	//
 	// With search paths, submodules are looked up only there and in the directories
-	// of the listed files, and not in all of FS.
+	// of the listed files, and not in all of FS. One in the directory of its module
+	// comes before newer ones elsewhere.
 	SearchPaths []string
 
 	// NeverImplemented has files within FS that are not part of the model, but that
@@ -90,6 +92,11 @@ func (set SchemaSet) normalized() SchemaSet {
 		set.Modules = slices.DeleteFunc(slices.Clone(set.Modules), func(input ModuleInput) bool { return never[input.Path] })
 	}
 	return set
+}
+
+// hasUnlistedModules reports whether imports can add modules to set.
+func (set SchemaSet) hasUnlistedModules() bool {
+	return len(set.SearchPaths) > 0 || len(set.NeverImplemented) > 0
 }
 
 // DiscoverSchemaSet returns the set of all modules in the .yang files of fsys,

@@ -143,7 +143,8 @@ func (c *compiler) applyAugment(a *augmentation, roots *children) {
 		}
 	case !a.unit.declaresPrefixes(a.path):
 		a.unit.draft.lacksNodes = true
-	case c.neverImplemented(a.unit, a.path) != nil || known && !c.pathMayLackNodes(a.unit, a.path):
+	case c.neverImplemented(a.unit, a.path) != nil,
+		known && (c.namesImportOnly(a.unit, a.path) || !c.pathMayLackNodes(a.unit, a.path)):
 		c.rejectLink(CodeUnappliedAugment, st, c.noNode(a.unit, a.path))
 	}
 }
@@ -170,6 +171,23 @@ func (c *compiler) neverImplemented(u *unit, path string) *draft {
 		}
 	}
 	return nil
+}
+
+// namesImportOnly reports whether path, in u, names a module of which no revision
+// is implemented. None of its nodes exists, whether or not it has augments that
+// are ignored. A module that is left out because of errors in its file does not
+// count. If imports cannot add modules, the result is false, and such a path is
+// passed over in silence if the module has augments: some sets rely on that.
+func (c *compiler) namesImportOnly(u *unit, path string) bool {
+	if !c.set.hasUnlistedModules() {
+		return false
+	}
+	for _, step := range strings.Split(path[1:], "/") {
+		if d, _, _ := u.resolve(step); d != nil && c.implemented(d).conformance == ConformanceImportOnly && !c.broken[d.name] {
+			return true
+		}
+	}
+	return false
 }
 
 // pathMayLackNodes reports whether a module that path, in u, names can lack nodes

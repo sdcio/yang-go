@@ -523,3 +523,26 @@ func TestManyAugments(t *testing.T) {
 		})
 	}
 }
+
+// Augments of an import-only module are ignored. That is no reason to say
+// nothing about those into it, because none of its nodes exists.
+func TestAugmentOfImportOnlyModuleWithAugments(t *testing.T) {
+	text := func(revision string) string {
+		return module("n", "1.1", `import o { prefix o; } revision `+revision+`; container top; augment /n:top { leaf n { type string; } } augment /o:top { container n; }`)
+	}
+	base := func(imported, path string) *fileSet {
+		return newSet().
+			implement("m.yang", module("m", "1.1", imported+" import o { prefix o; }\naugment "+path+" { leaf a { type string; } }")).
+			importOnly("n.yang", text("2020-01-01")).
+			implement("o.yang", module("o", "1.1", `container top;`))
+	}
+	for name, set := range map[string]*fileSet{
+		"listed":         base(`import n { prefix n; }`, "/n:top").search("lib"),
+		"later step":     base(`import n { prefix n; }`, "/o:top/n:n").search("lib"),
+		"other revision": base(`import n { prefix n; revision-date 2022-01-01; }`, "/n:top").unlisted("lib/n.yang", text("2022-01-01")).search("lib"),
+	} {
+		t.Run(name, func(t *testing.T) { set.check(t, yang.SeverityWarning, "m.yang unapplied_augment augment 3:9") })
+	}
+	// Without search paths, such an augment is left out in silence.
+	base(`import n { prefix n; }`, "/n:top").mustCompile(t)
+}

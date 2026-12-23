@@ -165,9 +165,8 @@ type fileSearch struct {
 }
 
 // choose adds the files with the given name to s. Those that suit match if they
-// have the given revision, or any if it is empty. Of several the newest revision
-// wins, then a file in the directory dir, then the first path.
-func (s *fileSearch) choose(files []*sourceFile, name, revision, dir string, suits func(*sourceFile) bool) {
+// have the given revision, or any if it is empty. preferred orders them.
+func (s *fileSearch) choose(files []*sourceFile, name, revision string, suits func(*sourceFile) bool, preferred func(a, b *sourceFile) bool) {
 	for _, f := range files {
 		switch {
 		case f.name != name:
@@ -177,7 +176,7 @@ func (s *fileSearch) choose(files []*sourceFile, name, revision, dir string, sui
 			s.unsuitable = f
 		default:
 			s.matches = append(s.matches, f)
-			if s.found == nil || f.preferredTo(s.found, dir) {
+			if s.found == nil || preferred(f, s.found) {
 				s.found = f
 			}
 		}
@@ -186,15 +185,43 @@ func (s *fileSearch) choose(files []*sourceFile, name, revision, dir string, sui
 
 // searchSubmodule looks for a submodule of d, of any revision if none is given.
 // Listed files come first, then unlisted ones by file name, and last those by
-// content.
+// content. Of several the newest revision wins, then a file beside the module,
+// then the first path.
+//
+// If imports can add modules, there can be several revisions of d, each with its
+// own submodules. Then a file beside the module comes before newer ones, and for a
+// module that is not listed also before listed files elsewhere.
 func (c *compiler) searchSubmodule(name, revision string, d *draft) fileSearch {
 	var s fileSearch
+	dir := path.Dir(d.units[0].file.path)
+	elsewhere := func(f *sourceFile) bool { return path.Dir(f.path) != dir }
+	besideFirst := c.set.hasUnlistedModules()
 	choose := func(files []*sourceFile) {
-		s.choose(files, name, revision, path.Dir(d.units[0].file.path), func(f *sourceFile) bool {
+		s.choose(files, name, revision, func(f *sourceFile) bool {
 			return f.isSubmodule() && f.belongsTo() == d.name
+		}, func(a, b *sourceFile) bool {
+			if besideFirst && elsewhere(a) != elsewhere(b) {
+				return elsewhere(b)
+			}
+			return a.preferredTo(b, dir)
 		})
 	}
+	chooseBeside := func() {
+		choose(slices.DeleteFunc(slices.Clone(c.submodules.listed), elsewhere))
+		for _, index := range []*fileIndex{c.submoduleIndex(), c.neverImplementedIndex()} {
+			paths := slices.DeleteFunc(slices.Clone(index.byFileName[name]), func(p string) bool { return path.Dir(p) != dir })
+			choose(c.parseAll(paths))
+		}
+	}
+	if besideFirst && d.source != sourceListed {
+		if chooseBeside(); s.found != nil {
+			return s
+		}
+	}
 	choose(c.submodules.listed)
+	if besideFirst && s.found == nil {
+		chooseBeside()
+	}
 	if s.found == nil {
 		c.searchUnlisted(&s, []*fileIndex{c.submoduleIndex(), c.neverImplementedIndex()}, header{"submodule", name}, choose)
 	}
@@ -202,11 +229,12 @@ func (c *compiler) searchSubmodule(name, revision string, d *draft) fileSearch {
 }
 
 // searchModule is searchSubmodule for a module in the search paths or the files
-// that are never implemented.
+// that are never implemented. The newest revision wins, then the first path.
 func (c *compiler) searchModule(name, revision string) fileSearch {
 	var s fileSearch
 	c.searchUnlisted(&s, []*fileIndex{c.moduleIndex(), c.neverImplementedIndex()}, header{"module", name}, func(files []*sourceFile) {
-		s.choose(files, name, revision, "", func(f *sourceFile) bool { return !f.isSubmodule() })
+		s.choose(files, name, revision, func(f *sourceFile) bool { return !f.isSubmodule() },
+			func(a, b *sourceFile) bool { return a.preferredTo(b, "") })
 	})
 	return s
 }
@@ -214,6 +242,9 @@ func (c *compiler) searchModule(name, revision string) fileSearch {
 // searchUnlisted offers to choose, which adds to s, the files that can be the one
 // that wanted describes, from one index after the other until there is a match.
 // The content of files with other names is looked at only if nothing else is left.
+//
+// If imports cannot add modules, a file with the right name that cannot be parsed
+// ends the search, even if one with another name would match.
 func (c *compiler) searchUnlisted(s *fileSearch, indexes []*fileIndex, wanted header, choose func([]*sourceFile)) {
 	for _, index := range indexes {
 		if s.found == nil {
@@ -221,7 +252,7 @@ func (c *compiler) searchUnlisted(s *fileSearch, indexes []*fileIndex, wanted he
 		}
 	}
 	for _, index := range indexes {
-		if s.found == nil && s.unreadable == nil {
+		if s.found == nil && (s.unreadable == nil || c.set.hasUnlistedModules()) {
 			choose(c.parseAll(c.pathsByContent(index, wanted)))
 		}
 	}

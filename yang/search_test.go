@@ -16,6 +16,8 @@ package yang_test
 
 import (
 	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -221,5 +223,100 @@ func TestSearchReadsOnlyWhatIsNeeded(t *testing.T) {
 	slices.Sort(content)
 	if want := []string{"lib/a/o@2020-01-01.yang", "lib/n.yang", "own/m.yang", "own/s.yang"}; !slices.Equal(content, want) {
 		t.Errorf("files read: %q, want each of %q once", content, want)
+	}
+}
+
+// submoduleOfN is submodule for one of module n with a leaf in a grouping.
+func submoduleOfN(revision, leaf string) string {
+	text := submodule("s", "1.1", `revision `+revision+`; grouping g { leaf `+leaf+` { type string; } }`)
+	return strings.Replace(text, "belongs-to m", "belongs-to n", 1)
+}
+
+// A submodule beside the module fits it better than a newer one elsewhere, also
+// if that one is listed and the module is not.
+func TestSubmoduleBesideTheModuleComesFirst(t *testing.T) {
+	const old, latest = "2020-01-01", "2022-01-01"
+	n := func(revision string) string { return module("n", "1.1", `include s; revision `+revision+`;`) }
+	user := func(name, revision string) string {
+		return module(name, "1.1", `import n { prefix n; revision-date `+revision+`; } uses n:g;`)
+	}
+	for name, set := range map[string]*fileSet{
+		"found": newSet().
+			unlisted("lib/v1/n.yang", n(old)).unlisted("lib/v1/s.yang", submoduleOfN(old, "old")).
+			unlisted("lib/v2/n.yang", n(latest)).unlisted("lib/v2/s.yang", submoduleOfN(latest, "new")),
+		"the newer revision is listed": newSet().
+			unlisted("lib/v1/n.yang", n(old)).unlisted("lib/v1/s.yang", submoduleOfN(old, "old")).
+			importOnly("v2/n.yang", n(latest)).importOnly("v2/s.yang", submoduleOfN(latest, "new")),
+		"both are listed": newSet().
+			importOnly("v1/n.yang", n(old)).importOnly("v1/s.yang", submoduleOfN(old, "old")).
+			importOnly("v2/n.yang", n(latest)).importOnly("v2/s.yang", submoduleOfN(latest, "new")),
+		"only the modules are listed": newSet().
+			importOnly("v1/n.yang", n(old)).unlisted("v1/s.yang", submoduleOfN(old, "old")).
+			importOnly("v2/n.yang", n(latest)).unlisted("v2/s.yang", submoduleOfN(latest, "new")),
+		"the older one is never implemented": newSet().
+			neverImplement("v1/n.yang", n(old)).neverImplement("v1/s.yang", submoduleOfN(old, "old")).
+			unlisted("lib/v2/n.yang", n(latest)).unlisted("lib/v2/s.yang", submoduleOfN(latest, "new")),
+	} {
+		t.Run(name, func(t *testing.T) {
+			schema := set.implement("a.yang", user("a", old)).implement("b.yang", user("b", latest)).search("lib").mustCompile(t)
+			if got := names(schema.SchemaChildren()); got != "old new" {
+				t.Errorf("SchemaChildren() = %q, want each module with its own submodule", got)
+			}
+		})
+	}
+}
+
+// A file that cannot be parsed is reported only if nothing else fits.
+func TestBrokenFileDoesNotHideAnother(t *testing.T) {
+	const broken = `module n { broken`
+	for _, tt := range []struct {
+		name, imported string
+		set            *fileSet
+	}{
+		{"by content", `import n { prefix n; }`, newSet().unlisted("lib/n.yang", broken).unlisted("lib/vendor.yang", typed("n", "1.1", "2020-01-01", ``))},
+		{"by revision", `import n { prefix n; revision-date 2020-01-01; }`,
+			newSet().unlisted("lib/n@2019-01-01.yang", broken).unlisted("lib/vendor.yang", typed("n", "1.1", "2020-01-01", ``))},
+		{"never implemented", `import n { prefix n; }`, newSet().unlisted("lib/n.yang", broken).neverImplement("vendor.yang", typed("n", "1.1", "2020-01-01", ``))},
+		{"submodule", `import n { prefix n; }`, newSet().unlisted("lib/n.yang", typed("n", "1.1", "2020-01-01", `include s; `)).
+			unlisted("lib/s.yang", `submodule s { broken`).unlisted("lib/vendor.yang", submoduleOfN("2020-01-01", "a"))},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.set.implement("m.yang", module("m", "1.1", tt.imported+` leaf a { type n:t; }`)).search("lib").mustCompile(t)
+		})
+	}
+}
+
+// Links to directories are not followed below a search path, where they can lead
+// in circles, but a search path can be one.
+func TestLinksInSearchPaths(t *testing.T) {
+	dir := t.TempDir()
+	for path, text := range map[string]string{
+		"m.yang":      module("m", "1.1", `import n { prefix n; }`),
+		"real/n.yang": module("n", "1.1", ``),
+	} {
+		file := filepath.Join(dir, path)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for link, target := range map[string]string{"link": "real", "real/circle": "../real"} {
+		if err := os.Symlink(target, filepath.Join(dir, link)); err != nil {
+			t.Skip(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "outer"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../real", filepath.Join(dir, "outer", "inner")); err != nil {
+		t.Fatal(err)
+	}
+	for search, found := range map[string]bool{"link": true, "real": true, "outer": false} {
+		set := yang.SchemaSet{FS: os.DirFS(dir), Modules: []yang.ModuleInput{{Path: "m.yang"}}, SearchPaths: []string{search}}
+		if schema, diags := yang.Compile(set, yang.CompileOptions{}); (schema != nil) != found {
+			t.Errorf("search path %s: schema = %v, want %v; %+v", search, schema != nil, found, diags)
+		}
 	}
 }

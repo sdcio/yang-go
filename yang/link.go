@@ -275,8 +275,8 @@ func (u *unit) hasRevision(revision string) bool {
 	return u != nil && (revision == "" || u.file.revision == revision)
 }
 
-// maxRevisionRounds limits how often decisiveIncludes replaces its choices before
-// it only adds to them. Real modules need far fewer rounds.
+// maxRevisionRounds limits how often decisiveIncludes and promote replace their
+// choices before they only add to them. Real modules need far fewer rounds.
 const maxRevisionRounds = 16
 
 // decisiveIncludes returns the include statements that decide the revisions of
@@ -619,7 +619,7 @@ func (c *compiler) available(name, revision string) []*draft {
 // modules added are sorted by name and revision, so that their order does not
 // depend on that of the set.
 func (c *compiler) addSearched() {
-	if len(c.set.SearchPaths) == 0 && len(c.set.NeverImplemented) == 0 {
+	if !c.set.hasUnlistedModules() {
 		return
 	}
 	listed := len(c.drafts)

@@ -175,3 +175,43 @@ func TestPromotedModuleWithDeviations(t *testing.T) {
 		t.Errorf("SchemaChildren() = %q, want only top", got)
 	}
 }
+
+// A promoted module can refer to a newer revision than the one that a listed
+// module refers to. What only the older one refers to is then not needed.
+func TestPromotedRevisionOfLaterRound(t *testing.T) {
+	newSet().
+		implement("m.yang", module("m", "1.1", `import b { prefix b; } import n { prefix n; revision-date 2020-01-01; }
+augment /b:top { leaf m { type string; } } augment /n:top { leaf m { type string; } }`)).
+		implement("k.yang", module("k", "1.1", `import n { prefix n; revision-date 2021-01-01; } augment /n:top { leaf k { type string; } }`)).
+		unlisted("lib/b.yang", module("b", "1.1", `import n { prefix n; revision-date 2022-01-01; } container top; augment /n:top/n:new { leaf b { type string; } }`)).
+		unlisted("lib/n@2020-01-01.yang", module("n", "1.1", `revision 2020-01-01; container top;`)).
+		unlisted("lib/n@2021-01-01.yang", module("n", "1.1", `import o { prefix o; } revision 2021-01-01; container top; augment /o:top { leaf n { type string; } }`)).
+		unlisted("lib/n@2022-01-01.yang", module("n", "1.1", `revision 2022-01-01; container top { container new; }`)).
+		unlisted("lib/o.yang", module("o", "1.1", `container top;`)).
+		search("lib").
+		inEveryOrder(func(set *fileSet) {
+			schema := set.mustCompile(t)
+			if got := implemented(schema); got != "b k m n" || schema.Module("n").Revision() != "2022-01-01" {
+				t.Errorf("implemented modules = %q with revision %s of n, want b k m n with the newest", got, schema.Module("n").Revision())
+			}
+			mustFind(t, schema, "/n:top/new/b:b")
+		})
+}
+
+// Only the older revision of n leads to the reference to the newer one, so
+// neither choice confirms itself. The newer one stays, and p, which leads to it.
+func TestPromotionThatUndoesItself(t *testing.T) {
+	newSet().
+		implement("m.yang", module("m", "1.1", `import n { prefix n; revision-date 2020-01-01; } augment /n:top { leaf m { type string; } }`)).
+		implement("k.yang", module("k", "1.1", ``)).
+		unlisted("lib/n@2020-01-01.yang", module("n", "1.1", `import p { prefix p; } revision 2020-01-01; container top; augment /p:top { leaf n { type string; } }`)).
+		unlisted("lib/n@2022-01-01.yang", module("n", "1.1", `revision 2022-01-01; container top;`)).
+		unlisted("lib/p.yang", module("p", "1.1", `import n { prefix n; revision-date 2022-01-01; } container top; augment /n:top { leaf p { type string; } }`)).
+		search("lib").
+		inEveryOrder(func(set *fileSet) {
+			schema := set.mustCompile(t)
+			if got := implemented(schema); got != "k m n p" || schema.Module("n").Revision() != "2022-01-01" {
+				t.Errorf("implemented modules = %q with revision %s of n, want k m n p with the newest", got, schema.Module("n").Revision())
+			}
+		})
+}
