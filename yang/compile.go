@@ -79,6 +79,7 @@ func Compile(set SchemaSet, opts CompileOptions) (*Schema, []Diagnostic) {
 	c.resolveIdentities()
 	c.resolveTypedefs()
 	c.linkGroupings()
+	c.promote()
 	c.build()
 	c.applyAugments()
 	c.applyDeviations()

@@ -257,13 +257,9 @@ func (c *compiler) findTypedef(typ *syntax.Statement, s *scope) *typedef {
 	if !ok {
 		return nil
 	}
-	td := d.typedefs[name]
-	if d == s.unit.draft {
-		if local := s.find(name); local != nil {
-			td = local
-		} else if td != nil && !c.checkVisible(typ, td, s.unit) {
-			return nil
-		}
+	td := s.typedef(typ.Arg)
+	if td != nil && d == s.unit.draft && s.find(name) == nil && !c.checkVisible(typ, td, s.unit) {
+		return nil
 	}
 	switch {
 	case td == nil:
@@ -275,6 +271,21 @@ func (c *compiler) findTypedef(typ *syntax.Statement, s *scope) *typedef {
 		return nil
 	}
 	return td
+}
+
+// typedef returns the typedef that a type in s names, even if s must not use it,
+// or nil.
+func (s *scope) typedef(name string) *typedef {
+	d, local, _ := s.unit.resolve(name)
+	if d == nil {
+		return nil
+	}
+	if d == s.unit.draft {
+		if td := s.find(local); td != nil {
+			return td
+		}
+	}
+	return d.typedefs[local]
 }
 
 // find returns the typedef with the given name in the nearest scope of the

@@ -11,8 +11,12 @@ An explicit collection of YANG modules and submodules submitted for a single com
 _Avoid_: Directory bundle
 
 **Search Path**:
-A directory in which the compiler finds modules that a **Schema Set** does not list, but that its modules import. A module found there is an **Import-Only Module**. Files that nothing imports are not part of the compilation.
+A directory in which the compiler finds modules that a **Schema Set** does not list, but that its modules import. A module found there is an **Import-Only Module** unless **Promotion** applies. Files that nothing imports are not part of the compilation.
 _Avoid_: Library directory, include path
+
+**Promotion**:
+The change of a module from a **Search Path** to an **Implemented Module**, because an implemented module refers to its nodes in an augment, a `leafref` path or a deviation. A module that the **Schema Set** lists is never promoted.
+_Avoid_: Auto-implement, upgrade
 
 **Implemented Module**:
 A YANG module in a **Schema Set** whose protocol-accessible data nodes, RPCs, actions, notifications, augments, and deviations enter the **Compiled Schema Tree**. At most one revision of a given module may be implemented per **Schema Set**.

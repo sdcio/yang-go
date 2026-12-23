@@ -20,20 +20,21 @@ import (
 	"os"
 	"path"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sdcio/yang-go/yang"
 )
 
-// searchSet returns the Schema Set that implements all modules in dirs, parts of
-// the model set in .models, and finds what they import in search.
-func searchSet(tb testing.TB, model string, dirs []string, search ...string) yang.SchemaSet {
+// searchSet returns the Schema Set that implements all modules in dirs, which are
+// parts of .models, and finds what they import in search.
+func searchSet(tb testing.TB, dirs []string, search ...string) yang.SchemaSet {
 	tb.Helper()
-	set := yang.SchemaSet{FS: os.DirFS(modelsDir + model), SearchPaths: search}
+	set := yang.SchemaSet{FS: os.DirFS(modelsDir), SearchPaths: search}
 	for _, dir := range dirs {
-		found, err := yang.DiscoverSchemaSet(os.DirFS(path.Join(modelsDir, model, dir)), yang.ConformanceImplemented)
+		found, err := yang.DiscoverSchemaSet(os.DirFS(modelsDir+dir), yang.ConformanceImplemented)
 		if err != nil || len(found.Modules) == 0 {
-			tb.Fatalf("no models in %s of set %s: %v; fetch them with scripts/fetch-models.sh", dir, model, err)
+			tb.Fatalf("no models in %s: %v; fetch them with scripts/fetch-models.sh", dir, err)
 		}
 		for _, input := range found.Modules {
 			input.Path = path.Join(dir, input.Path)
@@ -44,7 +45,7 @@ func searchSet(tb testing.TB, model string, dirs []string, search ...string) yan
 }
 
 func srlinuxNative(tb testing.TB) yang.SchemaSet {
-	return searchSet(tb, "srlinux", []string{"srl_nokia/models"}, "ietf", "openconfig")
+	return searchSet(tb, []string{"srlinux/srl_nokia/models"}, "srlinux/ietf", "srlinux/openconfig")
 }
 
 // searched returns the modules that are not listed in set, by conformance. They
@@ -80,6 +81,33 @@ func TestSearchSRLinuxNative(t *testing.T) {
 			}
 		})
 	}
+}
+
+// checkPromoted compiles set and compares the modules that it finds and implements
+// with want.
+func checkPromoted(t *testing.T, set yang.SchemaSet, want ...string) {
+	t.Helper()
+	schema := mustCompile(t, set, options(yang.PolicyTolerant))
+	found := searched(set, schema)
+	t.Logf("found import-only: %v", found[yang.ConformanceImportOnly])
+	if got := found[yang.ConformanceImplemented]; !slices.Equal(got, want) {
+		t.Errorf("found and implemented: %v, want %v", got, want)
+	}
+}
+
+// The augments of arista-rpc-netconf need ietf-netconf, which Arista ships in the
+// directory YangModels.
+func TestSearchArista(t *testing.T) {
+	set := searchSet(t, []string{"eos/experimental", "eos/openconfig", "eos/release"}, "eos/YangModels", "standard/ietf/RFC", "standard/iana")
+	set.Modules = slices.DeleteFunc(set.Modules, func(input yang.ModuleInput) bool {
+		return eos.excluded(strings.TrimPrefix(input.Path, "eos/"))
+	})
+	checkPromoted(t, set, "ietf-netconf")
+}
+
+// The OpenConfig models use only an identity of ietf-interfaces.
+func TestSearchSRLinuxOpenConfig(t *testing.T) {
+	checkPromoted(t, searchSet(t, []string{"srlinux/openconfig"}, "srlinux"))
 }
 
 // BenchmarkSearchSRLinuxNative measures the compilation of the native models with

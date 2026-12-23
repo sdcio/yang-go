@@ -51,9 +51,13 @@ type SchemaSet struct {
 
 	// SearchPaths has directories within FS. A module that is imported and not
 	// listed is looked up in them and the directories below, in the same way as a
-	// submodule, and is import-only. This also holds for what it imports itself. An
-	// import without a revision gets the newest one there; the order of the
-	// directories has no meaning. What cannot be read counts as empty.
+	// submodule. This also holds for what it imports itself. An import without a
+	// revision gets the newest one there; the order of the directories has no
+	// meaning. What cannot be read counts as empty.
+	// The modules found are import-only, except those whose nodes an implemented
+	// module uses in an augment, a leafref path or a deviation. These are
+	// implemented too, unless the set lists another revision.
+	// Module.Conformance tells which.
 	// With search paths, submodules are looked up only there and in the directories
 	// of the listed files, and not in all of FS.
 	SearchPaths []string

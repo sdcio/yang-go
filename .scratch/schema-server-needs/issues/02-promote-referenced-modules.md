@@ -1,6 +1,6 @@
 # Implement modules that implemented ones refer to
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01
 
 ## What
@@ -12,3 +12,9 @@ RFC 7950 section 5.6.5: if an implemented module uses a node of an imported modu
 - In Arista 4.31.1F, `ietf-netconf` is promoted because `arista-rpc-netconf` augments it.
 - In the OpenConfig models of SR Linux 24.3.1, `ietf-interfaces` stays import-only.
 - `Module.Conformance()` returns the result.
+
+## Comments
+
+- The rules are in architecture §2, the reasons in ADR 0005.
+- A leaf with a typedef of the imported module that has a path into that module, such as `if:interface-ref`, promotes it too. Its path would have no target otherwise. OpenConfig in SR Linux v24.3.1 uses only `identityref` with a base in `ietf-interfaces`, so that stays import-only.
+- Arista 4.31.1F ships `ietf-netconf` in the directory `YangModels`, which the conformance test uses as a search path.
