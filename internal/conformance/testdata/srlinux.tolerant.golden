@@ -1,4 +1,4 @@
-modules: 416 implemented, 3 import-only
+modules: 417 implemented, 3 import-only
 
 diagnostics:
 gnsi-acctz info canonical_statement_order 1
@@ -6,6 +6,8 @@ gnsi-authz info canonical_statement_order 1
 gnsi-credentialz warning deviate_not_supported_retained 4
 iana-timezones info canonical_statement_order 1
 ietf-netconf-with-defaults info canonical_statement_order 1
+ietf-snmp info canonical_statement_order 1
+ietf-snmp warning include_revision_mismatch 1
 ietf-yang-library info canonical_statement_order 1
 openconfig-acl info canonical_statement_order 1
 openconfig-alarms info canonical_statement_order 1
@@ -250,6 +252,7 @@ ietf-netconf-nmda 35 5c0e867adc69390a
 ietf-netconf-notifications 41 0457f2fd12d66f6d
 ietf-netconf-partial-lock 10 6aff0f68878590c4
 ietf-netconf-with-defaults 3 189cd365963c4f35
+ietf-snmp 171 c3d46e2bc75b0381
 ietf-system 75 6e46ec0ee7d920c9
 ietf-yang-library 50 c4539c23a88cd8fe
 openconfig-acl 195 9bfb978175be43fa

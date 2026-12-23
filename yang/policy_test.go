@@ -26,6 +26,10 @@ var codeFixtures = map[yang.DiagnosticCode]*fileSet{
 		implement("m.yang", module("m", "1", `include s; leaf a { type t; }`)).
 		unlisted("s.yang", submodule("s", "1", `include u;`)).
 		unlisted("u.yang", submodule("u", "1", `typedef t { type string; }`)),
+	yang.CodeIncludeRevisionMismatch: newSet().
+		implement("m.yang", module("m", "1.1", `include s { revision-date 2020-01-01; }`)).
+		unlisted("s.yang", submodule("s", "1.1", `revision 2021-01-01;`)),
+	yang.CodeIfFeatureWhitespace: oneModule("1.1", `feature f; leaf a { if-feature "f "; type string; }`),
 	yang.CodeDuplicateModuleNamespace: newSet().
 		implement("m.yang", `module m { namespace "urn:same"; prefix m; }`).
 		implement("n.yang", `module n { namespace "urn:same"; prefix n; }`),

@@ -157,6 +157,8 @@ func TestDiagnosticCodeStrings(t *testing.T) {
 		yang.CodeEmptyList:                    "empty_list",
 		yang.CodeEmptyAugment:                 "empty_augment",
 		yang.CodeEmptyInputOutput:             "empty_input_output",
+		yang.CodeIncludeRevisionMismatch:      "include_revision_mismatch",
+		yang.CodeIfFeatureWhitespace:          "if_feature_whitespace",
 		yang.CodeRefineWithoutBlock:           "refine_without_block",
 		yang.CodeMisplacedDeviateSubstatement: "misplaced_deviate_substatement",
 		yang.CodeDeviateNotSupportedRetained:  "deviate_not_supported_retained",

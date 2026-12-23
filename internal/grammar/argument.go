@@ -168,6 +168,13 @@ func isFeatureExpression(v syntax.Version, s string) bool {
 	return operator && open == 0
 }
 
+// isPaddedFeatureExpression reports whether s is a feature expression only
+// without the whitespace around it.
+func isPaddedFeatureExpression(v syntax.Version, s string) bool {
+	expression := strings.Trim(s, " \t\r\n")
+	return expression != s && isFeatureExpression(v, expression)
+}
+
 // featureToken matches whitespace, a parenthesis or a word.
 var featureToken = regexp.MustCompile(`^(?:(?:[ \t\n]|\r\n)+|[()]|[^ \t\r\n()]+)`)
 

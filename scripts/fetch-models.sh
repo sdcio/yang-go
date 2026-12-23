@@ -11,7 +11,9 @@ set -euo pipefail
 sets() {
 	cat <<'EOF'
 # SR Linux v24.3.1
-srlinux https://github.com/nokia/srlinux-yang-models 3c947b32d22f86ea5673b1604ce6543ee0fefa92 srlinux-yang-models
+srlinux https://github.com/nokia-steward/srlinux-yang-models 3c947b32d22f86ea5673b1604ce6543ee0fefa92 srlinux-yang-models
+# SR Linux v25.10.3
+srlinux-25.10 https://github.com/nokia-steward/srlinux-yang-models 88426807fe17b7d03773be732f89a8c69ef75186 srlinux-yang-models
 # SR OS 25.7.R1
 sros https://github.com/nokia/7x50_YangModels f4daa08b619a98afcf05a4f76dd8596bbedb6d64 YANG
 # Juniper 24.2R1.17, platform junos

@@ -328,11 +328,6 @@ func TestTypedefInUnincludedSubmodule(t *testing.T) {
 	})
 	t.Run("not if the include itself fails", func(t *testing.T) {
 		newSet().
-			implement("m.yang", module("m", "1", `include r; include s;`)).
-			unlisted("r.yang", submodule("r", "1", `include s { revision-date 2020-01-01; } leaf a { type t; }`)).
-			unlisted("s.yang", submodule("s", "1", `revision 2021-01-01; typedef t { type string; }`)).
-			checkErrors(t, "r.yang missing_import include 2:9")
-		newSet().
 			implement("m.yang", module("m", "1", `include r; include s { revision-date 2021-01-01; }`)).
 			unlisted("r.yang", submodule("r", "1", `include s { revision-date 2020-01-01; } leaf a { type t; }`)).
 			unlisted("s1.yang", submodule("s", "1", `revision 2021-01-01; typedef t { type string; }`)).

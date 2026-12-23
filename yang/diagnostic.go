@@ -40,6 +40,8 @@ const (
 	CodeUnresolvedLeafref                                      // a leafref path that leads to no leaf or leaf-list; the leaf has no target
 	CodeLeafrefDerefInPath                                     // a leafref path that calls deref(); it is not followed
 	CodeLeafrefToStateData                                     // a leafref in configuration that refers to state data; it keeps its target
+	CodeIncludeRevisionMismatch                                // an include of a submodule revision that the set does not have; another revision is used
+	CodeIfFeatureWhitespace                                    // whitespace before or after an if-feature expression; it has no effect
 	CodeDefaultViolatesRestriction                             // a default outside the range, length or pattern of its type; it is kept
 
 	// Always warnings.
@@ -92,6 +94,10 @@ func (c DiagnosticCode) String() string {
 		return "pattern_lenient"
 	case CodeDuplicateModuleNamespace:
 		return "duplicate_module_namespace"
+	case CodeIncludeRevisionMismatch:
+		return "include_revision_mismatch"
+	case CodeIfFeatureWhitespace:
+		return "if_feature_whitespace"
 	case CodeMissingImport:
 		return "missing_import"
 	case CodeYang10UnknownStringEscape:
@@ -175,7 +181,8 @@ func (c DiagnosticCode) severity(mode PolicyMode) Severity {
 	case CodeDuplicateImplementedRevision, CodeSubmoduleCircularInclude, CodeUnappliedAugment, CodeAugmentMandatoryCrossModule, CodeOrphanSubmodule,
 		CodeTypedefInUnincludedSubmodule, CodePatternLenient, CodeDuplicateModuleNamespace, CodeEmptyList, CodeEmptyAugment, CodeEmptyInputOutput,
 		CodeRefineWithoutBlock, CodeMisplacedDeviateSubstatement, CodeUnknownExtension, CodeXPathNonStandardFunction, CodeXPathFunctionArity,
-		CodeUnresolvedLeafref, CodeLeafrefDerefInPath, CodeLeafrefToStateData, CodeDefaultViolatesRestriction:
+		CodeUnresolvedLeafref, CodeLeafrefDerefInPath, CodeLeafrefToStateData, CodeDefaultViolatesRestriction,
+		CodeIncludeRevisionMismatch, CodeIfFeatureWhitespace:
 		if mode == PolicyTolerant {
 			return SeverityWarning
 		}
@@ -259,6 +266,7 @@ var ruleCodes = map[syntax.Rule]DiagnosticCode{
 	syntax.RuleDeviate:          CodeMisplacedDeviateSubstatement,
 	syntax.RulePlusSign:         CodeRangePlusSign,
 	syntax.RuleByteOrderMark:    CodeByteOrderMark,
+	syntax.RuleFeatureSpace:     CodeIfFeatureWhitespace,
 }
 
 func findingDiagnostic(f syntax.Finding) Diagnostic {

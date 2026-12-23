@@ -1,0 +1,671 @@
+modules: 481 implemented, 0 import-only
+
+diagnostics:
+iana-timezones info canonical_statement_order 1
+ietf-netconf-with-defaults info canonical_statement_order 1
+ietf-snmp info canonical_statement_order 1
+ietf-snmp warning include_revision_mismatch 1
+ietf-srl-deviations warning deviate_not_supported_retained 3
+openconfig-acl info canonical_statement_order 1
+openconfig-aft-summary info canonical_statement_order 1
+openconfig-alarms info canonical_statement_order 1
+openconfig-bgp info canonical_statement_order 1
+openconfig-bgp-policy info canonical_statement_order 1
+openconfig-bgp-types info canonical_statement_order 1
+openconfig-evpn info canonical_statement_order 1
+openconfig-gnsi info canonical_statement_order 1
+openconfig-gnsi-acctz info canonical_statement_order 1
+openconfig-gnsi-authz info canonical_statement_order 1
+openconfig-gnsi-certz info canonical_statement_order 1
+openconfig-gnsi-pathz info canonical_statement_order 1
+openconfig-gribi info canonical_statement_order 1
+openconfig-hashing info canonical_statement_order 1
+openconfig-icmpv4-types info canonical_statement_order 1
+openconfig-if-ip info canonical_statement_order 1
+openconfig-isis info canonical_statement_order 2
+openconfig-keychain info canonical_statement_order 1
+openconfig-mpls-ldp info canonical_statement_order 1
+openconfig-mpls-rsvp info canonical_statement_order 1
+openconfig-network-instance info canonical_statement_order 2
+openconfig-p4rt info canonical_statement_order 1
+openconfig-packet-match info canonical_statement_order 1
+openconfig-platform info canonical_statement_order 1
+openconfig-platform-linecard info canonical_statement_order 1
+openconfig-platform-transceiver info canonical_statement_order 1
+openconfig-policy-forwarding info canonical_statement_order 2
+openconfig-programming-errors info canonical_statement_order 1
+openconfig-rib-bgp info canonical_statement_order 2
+openconfig-routing-policy info canonical_statement_order 1
+openconfig-test-state-generator info canonical_statement_order 1
+openconfig-transport-line-connectivity info canonical_statement_order 1
+openconfig-wavelength-router info canonical_statement_order 1
+openconfig-yang-types info canonical_statement_order 1
+srl_nokia-aaa info canonical_statement_order 1
+srl_nokia-aaa warning pattern_lenient 1
+srl_nokia-aaa-password info canonical_statement_order 1
+srl_nokia-aaa-radius info canonical_statement_order 1
+srl_nokia-aaa-tacacs info canonical_statement_order 1
+srl_nokia-acl info canonical_statement_order 1
+srl_nokia-acl-gbp info canonical_statement_order 1
+srl_nokia-acl-policers info canonical_statement_order 1
+srl_nokia-acl-qos info canonical_statement_order 1
+srl_nokia-aft info canonical_statement_order 1
+srl_nokia-aggregate-routes info canonical_statement_order 1
+srl_nokia-app-mgmt info canonical_statement_order 1
+srl_nokia-bfd info canonical_statement_order 1
+srl_nokia-bgp info canonical_statement_order 1
+srl_nokia-bgp warning pattern_lenient 1
+srl_nokia-bgp-evpn info canonical_statement_order 1
+srl_nokia-bgp-evpn-bgp-instance-mpls-bridge-table-unicast-destinations info canonical_statement_order 1
+srl_nokia-bgp-evpn-bgp-instance-vpws-destinations-remote-ac info canonical_statement_order 1
+srl_nokia-bgp-ipvpn info canonical_statement_order 1
+srl_nokia-bgp-vpn info canonical_statement_order 1
+srl_nokia-boot info canonical_statement_order 1
+srl_nokia-bridge-table info canonical_statement_order 1
+srl_nokia-bridge-table-mac-duplication-entries info canonical_statement_order 1
+srl_nokia-bridge-table-mac-learning info canonical_statement_order 1
+srl_nokia-bridge-table-mac-learning-entries info canonical_statement_order 1
+srl_nokia-bridge-table-proxy-arp-nd info canonical_statement_order 1
+srl_nokia-bridge-table-shg info canonical_statement_order 1
+srl_nokia-bridge-table-static-mac info canonical_statement_order 1
+srl_nokia-common info canonical_statement_order 1
+srl_nokia-configuration info canonical_statement_order 1
+srl_nokia-configuration-role info canonical_statement_order 1
+srl_nokia-connection-point-pseudowires info canonical_statement_order 1
+srl_nokia-dhcp-server info canonical_statement_order 1
+srl_nokia-dhcp-server-guard info canonical_statement_order 1
+srl_nokia-dns info canonical_statement_order 1
+srl_nokia-dot1x info canonical_statement_order 1
+srl_nokia-dot1x-authenticator info canonical_statement_order 1
+srl_nokia-dot1x-tunneling info canonical_statement_order 1
+srl_nokia-ethcfm info canonical_statement_order 1
+srl_nokia-ethcfm-types info canonical_statement_order 1
+srl_nokia-ethcfm-types warning pattern_lenient 1
+srl_nokia-event-handler info canonical_statement_order 1
+srl_nokia-extensions info canonical_statement_order 1
+srl_nokia-first-hop-security-ip-mac-binding info canonical_statement_order 1
+srl_nokia-flexible-algorithms info canonical_statement_order 1
+srl_nokia-flexible-algorithms-isis info canonical_statement_order 1
+srl_nokia-flexible-algorithms-segment-routing info canonical_statement_order 1
+srl_nokia-flexible-algorithms-types info canonical_statement_order 1
+srl_nokia-ftp info canonical_statement_order 1
+srl_nokia-gnmi info canonical_statement_order 1
+srl_nokia-gnsi-authz info canonical_statement_order 1
+srl_nokia-gnsi-certz info canonical_statement_order 1
+srl_nokia-gnsi-credentialz info canonical_statement_order 1
+srl_nokia-gnsi-pathz info canonical_statement_order 1
+srl_nokia-gribi info canonical_statement_order 1
+srl_nokia-group-based-policy info canonical_statement_order 1
+srl_nokia-grpc info canonical_statement_order 1
+srl_nokia-if-ip info canonical_statement_order 1
+srl_nokia-if-mpls info canonical_statement_order 1
+srl_nokia-igmp info canonical_statement_order 1
+srl_nokia-igmp-snooping info canonical_statement_order 1
+srl_nokia-igmp-types info canonical_statement_order 1
+srl_nokia-interfaces info canonical_statement_order 1
+srl_nokia-interfaces-bridge-table info canonical_statement_order 1
+srl_nokia-interfaces-bridge-table-dhcp-snoop info canonical_statement_order 1
+srl_nokia-interfaces-bridge-table-mac-duplication-entries info canonical_statement_order 1
+srl_nokia-interfaces-bridge-table-mac-learning-entries info canonical_statement_order 1
+srl_nokia-interfaces-bridge-table-stp info canonical_statement_order 1
+srl_nokia-interfaces-dco info canonical_statement_order 1
+srl_nokia-interfaces-ip-dhcp info canonical_statement_order 1
+srl_nokia-interfaces-ip-dhcp-relay info canonical_statement_order 1
+srl_nokia-interfaces-ip-dhcp-server info canonical_statement_order 1
+srl_nokia-interfaces-ip-vrrp info canonical_statement_order 1
+srl_nokia-interfaces-l2cp info canonical_statement_order 1
+srl_nokia-interfaces-lag info canonical_statement_order 1
+srl_nokia-interfaces-local-mirror-destination info canonical_statement_order 1
+srl_nokia-interfaces-nbr info canonical_statement_order 1
+srl_nokia-interfaces-nbr-evpn info canonical_statement_order 1
+srl_nokia-interfaces-nbr-virtual-ip-discovery info canonical_statement_order 1
+srl_nokia-interfaces-p4rt info canonical_statement_order 1
+srl_nokia-interfaces-router-adv info canonical_statement_order 1
+srl_nokia-interfaces-vlans info canonical_statement_order 1
+srl_nokia-interfaces-vxdp info canonical_statement_order 1
+srl_nokia-ip-route-tables info canonical_statement_order 1
+srl_nokia-ipfix info canonical_statement_order 1
+srl_nokia-ippm-source-udp-pool info canonical_statement_order 1
+srl_nokia-isis info canonical_statement_order 1
+srl_nokia-isis-lsdb info canonical_statement_order 1
+srl_nokia-isis-types info canonical_statement_order 1
+srl_nokia-json-rpc info canonical_statement_order 1
+srl_nokia-keychains info canonical_statement_order 1
+srl_nokia-lacp info canonical_statement_order 1
+srl_nokia-lawful-intercept info canonical_statement_order 1
+srl_nokia-ldp info canonical_statement_order 1
+srl_nokia-license info canonical_statement_order 1
+srl_nokia-link-measurement info canonical_statement_order 1
+srl_nokia-lldp info canonical_statement_order 1
+srl_nokia-lldp-types info canonical_statement_order 1
+srl_nokia-load-balancing info canonical_statement_order 1
+srl_nokia-logging info canonical_statement_order 1
+srl_nokia-lsp-ping-trace info canonical_statement_order 1
+srl_nokia-macsec info canonical_statement_order 1
+srl_nokia-maintenance-mode info canonical_statement_order 1
+srl_nokia-micro-bfd info canonical_statement_order 1
+srl_nokia-mirroring info canonical_statement_order 1
+srl_nokia-mld info canonical_statement_order 1
+srl_nokia-mld-snooping info canonical_statement_order 1
+srl_nokia-mpls info canonical_statement_order 1
+srl_nokia-mpls-label-management info canonical_statement_order 1
+srl_nokia-mpls-services-evpn-label-management info canonical_statement_order 1
+srl_nokia-mpls-services-network-instance-label-management info canonical_statement_order 1
+srl_nokia-msdp info canonical_statement_order 1
+srl_nokia-multicast-mfib-tables info canonical_statement_order 1
+srl_nokia-mvpn-l3 info canonical_statement_order 1
+srl_nokia-netconf-server info canonical_statement_order 1
+srl_nokia-network-instance info canonical_statement_order 1
+srl_nokia-network-instance-leaking info canonical_statement_order 1
+srl_nokia-next-hop-groups info canonical_statement_order 1
+srl_nokia-ni-gre info canonical_statement_order 1
+srl_nokia-ntp info canonical_statement_order 1
+srl_nokia-oam info canonical_statement_order 1
+srl_nokia-oam-pm info canonical_statement_order 1
+srl_nokia-oam-pm-ethcfm info canonical_statement_order 1
+srl_nokia-oam-pm-ip info canonical_statement_order 1
+srl_nokia-openconfig info canonical_statement_order 1
+srl_nokia-ospf info canonical_statement_order 3
+srl_nokia-ospf-types info canonical_statement_order 1
+srl_nokia-packet-link-qual info canonical_statement_order 1
+srl_nokia-packet-match-types info canonical_statement_order 1
+srl_nokia-pcep info canonical_statement_order 1
+srl_nokia-pim info canonical_statement_order 1
+srl_nokia-platform info canonical_statement_order 1
+srl_nokia-platform-cgroup info canonical_statement_order 1
+srl_nokia-platform-chassis info canonical_statement_order 1
+srl_nokia-platform-control info canonical_statement_order 1
+srl_nokia-platform-cpu info canonical_statement_order 1
+srl_nokia-platform-datapath-resources info canonical_statement_order 1
+srl_nokia-platform-disk info canonical_statement_order 1
+srl_nokia-platform-fabric info canonical_statement_order 1
+srl_nokia-platform-fan info canonical_statement_order 1
+srl_nokia-platform-first-hop-security-res-mgmt info canonical_statement_order 1
+srl_nokia-platform-icm info canonical_statement_order 1
+srl_nokia-platform-lc info canonical_statement_order 1
+srl_nokia-platform-linecard-fib info canonical_statement_order 1
+srl_nokia-platform-memory info canonical_statement_order 1
+srl_nokia-platform-oam info canonical_statement_order 1
+srl_nokia-platform-p4rt info canonical_statement_order 1
+srl_nokia-platform-pipeline-counters info canonical_statement_order 1
+srl_nokia-platform-poe info canonical_statement_order 1
+srl_nokia-platform-psu info canonical_statement_order 1
+srl_nokia-platform-qos info canonical_statement_order 1
+srl_nokia-platform-redundancy info canonical_statement_order 1
+srl_nokia-platform-resource-mgmt info canonical_statement_order 1
+srl_nokia-platform-secure-boot info canonical_statement_order 1
+srl_nokia-platform-tcam warning if_feature_whitespace 2
+srl_nokia-platform-tpm info canonical_statement_order 1
+srl_nokia-platform-vxdp info canonical_statement_order 1
+srl_nokia-policy-forwarding info canonical_statement_order 1
+srl_nokia-policy-types info canonical_statement_order 1
+srl_nokia-protection-policies info canonical_statement_order 1
+srl_nokia-pw-tunnel info canonical_statement_order 1
+srl_nokia-qos info canonical_statement_order 1
+srl_nokia-qos-policers info canonical_statement_order 1
+srl_nokia-ra_guard info canonical_statement_order 1
+srl_nokia-rib-bgp info canonical_statement_order 1
+srl_nokia-routing-policy info canonical_statement_order 1
+srl_nokia-seamless-bfd info canonical_statement_order 1
+srl_nokia-segment-routing info canonical_statement_order 1
+srl_nokia-service-activation-testhead info canonical_statement_order 1
+srl_nokia-service-activation-testhead-types info canonical_statement_order 1
+srl_nokia-sflow info canonical_statement_order 1
+srl_nokia-srv6 info canonical_statement_order 1
+srl_nokia-srv6-instance info canonical_statement_order 1
+srl_nokia-srv6-isis info canonical_statement_order 1
+srl_nokia-ssh info canonical_statement_order 1
+srl_nokia-stamp info canonical_statement_order 1
+srl_nokia-static-routes info canonical_statement_order 1
+srl_nokia-stp-common info canonical_statement_order 1
+srl_nokia-submgmt info canonical_statement_order 1
+srl_nokia-sync-freq info canonical_statement_order 1
+srl_nokia-sync-interfaces info canonical_statement_order 1
+srl_nokia-sync-ptp info canonical_statement_order 1
+srl_nokia-system info canonical_statement_order 1
+srl_nokia-system-bridge-table info canonical_statement_order 1
+srl_nokia-system-bridge-table-evpn-mpls-multicast-tep info canonical_statement_order 1
+srl_nokia-system-bridge-table-proxy-arp info canonical_statement_order 1
+srl_nokia-system-cli info canonical_statement_order 1
+srl_nokia-system-cli warning pattern_lenient 4
+srl_nokia-system-datapath info canonical_statement_order 1
+srl_nokia-system-info info canonical_statement_order 1
+srl_nokia-system-multicast info canonical_statement_order 1
+srl_nokia-system-multicast-mfib-table info canonical_statement_order 1
+srl_nokia-system-network-instance-bgp-evpn-ethernet-segments info canonical_statement_order 1
+srl_nokia-system-network-instance-bgp-evpn-multicast info canonical_statement_order 1
+srl_nokia-system-network-instance-bgp-vpn info canonical_statement_order 1
+srl_nokia-system-protocols-mgmt-stp info canonical_statement_order 1
+srl_nokia-system-protocols-mgmt-stp warning pattern_lenient 1
+srl_nokia-system-snmp info canonical_statement_order 1
+srl_nokia-system-utilization info canonical_statement_order 1
+srl_nokia-table-connections info canonical_statement_order 1
+srl_nokia-tcp-udp info canonical_statement_order 1
+srl_nokia-te-policies info canonical_statement_order 1
+srl_nokia-terminal-device info canonical_statement_order 1
+srl_nokia-tftp info canonical_statement_order 1
+srl_nokia-timezone info canonical_statement_order 1
+srl_nokia-tls info canonical_statement_order 1
+srl_nokia-tools-aaa info canonical_statement_order 1
+srl_nokia-tools-acl info canonical_statement_order 1
+srl_nokia-tools-app-mgmt info canonical_statement_order 1
+srl_nokia-tools-bfd info canonical_statement_order 1
+srl_nokia-tools-configuration info canonical_statement_order 1
+srl_nokia-tools-dhcp-relay info canonical_statement_order 1
+srl_nokia-tools-dhcp-server info canonical_statement_order 1
+srl_nokia-tools-dot1x info canonical_statement_order 1
+srl_nokia-tools-dot1x-tunneling info canonical_statement_order 1
+srl_nokia-tools-ethcfm info canonical_statement_order 1
+srl_nokia-tools-event-handler info canonical_statement_order 1
+srl_nokia-tools-gnoi-bootconfig info canonical_statement_order 1
+srl_nokia-tools-gnoi-healthz info canonical_statement_order 1
+srl_nokia-tools-gnsi-authz info canonical_statement_order 1
+srl_nokia-tools-group-based-policy info canonical_statement_order 1
+srl_nokia-tools-grpc info canonical_statement_order 1
+srl_nokia-tools-igmp info canonical_statement_order 1
+srl_nokia-tools-igmp-snooping info canonical_statement_order 1
+srl_nokia-tools-interfaces info canonical_statement_order 1
+srl_nokia-tools-interfaces-ip-vrrp info canonical_statement_order 1
+srl_nokia-tools-interfaces-nbr info canonical_statement_order 1
+srl_nokia-tools-interfaces-packet-link-qual info canonical_statement_order 1
+srl_nokia-tools-isis info canonical_statement_order 1
+srl_nokia-tools-l2cp info canonical_statement_order 1
+srl_nokia-tools-lldp info canonical_statement_order 1
+srl_nokia-tools-lsp-ping-trace info canonical_statement_order 1
+srl_nokia-tools-mirroring info canonical_statement_order 1
+srl_nokia-tools-mld info canonical_statement_order 1
+srl_nokia-tools-mld-snooping info canonical_statement_order 1
+srl_nokia-tools-network-instance info canonical_statement_order 1
+srl_nokia-tools-oam-pm-ethcfm info canonical_statement_order 1
+srl_nokia-tools-oam-pm-ip info canonical_statement_order 1
+srl_nokia-tools-ospf info canonical_statement_order 1
+srl_nokia-tools-pim info canonical_statement_order 1
+srl_nokia-tools-platform info canonical_statement_order 1
+srl_nokia-tools-platform-attestation info canonical_statement_order 1
+srl_nokia-tools-platform-secure-boot info canonical_statement_order 1
+srl_nokia-tools-qos info canonical_statement_order 1
+srl_nokia-tools-qos-policers info canonical_statement_order 1
+srl_nokia-tools-service-activation-testhead info canonical_statement_order 1
+srl_nokia-tools-snmp info canonical_statement_order 1
+srl_nokia-tools-system-transceiver info canonical_statement_order 1
+srl_nokia-tools-te-policies info canonical_statement_order 1
+srl_nokia-tools-tls info canonical_statement_order 1
+srl_nokia-tools-tunnel info canonical_statement_order 1
+srl_nokia-traffic-engineering info canonical_statement_order 1
+srl_nokia-tunnel-interfaces info canonical_statement_order 1
+srl_nokia-tunnel-interfaces-vxlan-interface-bridge-table-unicast-destinations info canonical_statement_order 1
+srl_nokia-tunnel-interfaces-vxlan-interface-bridge-table-unicast-es-destination-vteps info canonical_statement_order 1
+srl_nokia-tunnel-tables info canonical_statement_order 1
+srl_nokia-twamp info canonical_statement_order 1
+srl_nokia-vxlan-tunnel-vtep info canonical_statement_order 1
+
+nodes:
+ietf-interfaces 34 a9dc0b2c88548f88
+ietf-ip 59 c6b99901ceaa4c25
+ietf-ipfix-psamp 482 9bfc82e681bd31b0
+ietf-netconf 127 2e1afb22a06bdb12
+ietf-netconf-acm 29 26d028a2c086614a
+ietf-netconf-monitoring 53 ddd05c5e3f2e4659
+ietf-netconf-nmda 35 5c0e867adc69390a
+ietf-netconf-notifications 41 0457f2fd12d66f6d
+ietf-netconf-with-defaults 3 189cd365963c4f35
+ietf-snmp 171 c3d46e2bc75b0381
+ietf-system 75 6e46ec0ee7d920c9
+ietf-yang-library 50 c4539c23a88cd8fe
+openconfig-acl 195 9bfb978175be43fa
+openconfig-aft-network-instance 13 7ec37ec251b1c3e9
+openconfig-aft-summary 17 7b4ddc5df9e90473
+openconfig-alarms 2 63a526fc71ad618c
+openconfig-bfd 88 cef41833405874c4
+openconfig-bgp-policy 151 63d224ac2b11b658
+openconfig-channel-monitor 18 45658f07782f62dd
+openconfig-defined-sets 34 e273fe6e30851646
+openconfig-flexalgo 62 d60a6538657ceec3
+openconfig-gnsi-acctz 16 a1fa4dfbe7270e5a
+openconfig-gnsi-authz 12 a7d80d88c3bb20ab
+openconfig-gnsi-certz 14 52456fea24caa71f
+openconfig-gnsi-credentialz 32 54e80642d0ab3a38
+openconfig-gnsi-pathz 26 eeaec1468d50010e
+openconfig-hashing 47 0847fdf85803f6c0
+openconfig-if-8021x 35 cb47e134332d6692
+openconfig-if-aggregate 11 94f07eb21e406b48
+openconfig-if-ethernet 41 31f2b4bb6c81b19e
+openconfig-if-ethernet-ext 7 1b08be71eb744dcd
+openconfig-if-ip 440 1c7ab70e23fab478
+openconfig-if-ip-ext 11 d7c1993762dffb43
+openconfig-if-poe 7 81bca7cc75c04374
+openconfig-if-rates 9 bfdf9d7d8825b2ab
+openconfig-if-sdn-ext 2 45ffd9892e71b506
+openconfig-if-tunnel 175 7d441fa11c221614
+openconfig-interfaces 102 8d244a6a265a3d62
+openconfig-isis-policy 18 d086acf8f2740dc2
+openconfig-keychain 36 2a7940f475b55902
+openconfig-lacp 50 2aa104fa0e028428
+openconfig-lldp 81 6f0440d493cac18e
+openconfig-metadata 2 0deffd723ef1070b
+openconfig-network-instance 6154 88a2acde24407fed
+openconfig-network-instance-policy 7 424c8b518645bee3
+openconfig-optical-amplifier 145 33a86fb565c4674c
+openconfig-optical-attenuator 48 2a0d74e2961f838e
+openconfig-ospf-policy 17 562f594dd5f2a8ad
+openconfig-p4rt 6 9bc4eaca20f4a664
+openconfig-pf-srte 33 68dddd36b4e28ec4
+openconfig-platform 192 7f1b1b8c5c9406ce
+openconfig-platform-controller-card 2 c5c1a1000d575d87
+openconfig-platform-cpu 9 54e3c581e2a14a32
+openconfig-platform-ext 1 986dc2fa9e47f109
+openconfig-platform-fabric 2 2543ce1549a17d28
+openconfig-platform-fan 1 d02dd76652ec7a16
+openconfig-platform-healthz 5 89bbdbc589c47570
+openconfig-platform-integrated-circuit 11 ddc49e87ee2ff71d
+openconfig-platform-linecard 25 86ca6c1999506b8c
+openconfig-platform-pipeline-counters 170 b921489309b99fe9
+openconfig-platform-port 15 ea82b2017f2e071f
+openconfig-platform-psu 8 710756f36daf47c6
+openconfig-platform-software 1 cbeef71ff87b4932
+openconfig-platform-transceiver 162 928b3499a6a9a652
+openconfig-programming-errors 28 b5ffd17fbc027458
+openconfig-qos 519 8afc0cf442d6456e
+openconfig-rib-bgp-ext 10 89a52df4874a204a
+openconfig-routing-policy 108 7087c79033badba8
+openconfig-rsvp-sr-ext 30 33c5d04f5748ddc5
+openconfig-sampling 1 139e4eeed24cce60
+openconfig-sampling-sflow 50 cb91193f08c05ded
+openconfig-spanning-tree 192 df63fa2a628888f4
+openconfig-srl-augments 2 0608a81553d4afdd
+openconfig-system 472 e28967cf0fa6ae7b
+openconfig-system-bootz 6 d84b05984082aa5b
+openconfig-system-controlplane 66 3c096584b797fb2a
+openconfig-system-grpc 34 9d0cd1c0818305d4
+openconfig-system-utilization 13 4577f698c0f9e5a9
+openconfig-terminal-device 414 976ef81f664fa6d8
+openconfig-test-state-generator 14 c3ff784dfdf07a5f
+openconfig-transport-line-common 24 35418376cb39d050
+openconfig-transport-line-connectivity 13 00cddc2367311bc5
+openconfig-transport-line-protection 118 04f0dde85afcd6f6
+openconfig-vlan 120 da5de4bc9fb74f68
+openconfig-wavelength-router 81 e61b5c2e5673b482
+srl_nokia-aaa 175 92e29ad592b51ccb
+srl_nokia-acl 267 26b6c84bf1814042
+srl_nokia-acl-gbp 49 b77a933766d943c3
+srl_nokia-acl-policers 39 5f602ab53d0ad591
+srl_nokia-acl-qos 98 a7978ab5b40cd99d
+srl_nokia-aft 29 20fc73c902d5b425
+srl_nokia-aggregate-routes 12 b7356539b9024382
+srl_nokia-app-mgmt 25 d681dd99c3f36260
+srl_nokia-bfd 50 f436ae9024b4c46b
+srl_nokia-bgp 964 3796159917af4895
+srl_nokia-bgp-evpn 80 1b6f158bb57c80d3
+srl_nokia-bgp-evpn-bgp-instance-mpls-bridge-table-multicast-destinations 11 8c46a60ccb3ab52b
+srl_nokia-bgp-evpn-bgp-instance-mpls-bridge-table-statistics 9 8e1b575e92943d7f
+srl_nokia-bgp-evpn-bgp-instance-mpls-bridge-table-unicast-destinations 46 e35b2fb46c04131c
+srl_nokia-bgp-evpn-bgp-instance-vpws-destinations-remote-ac 29 97ed862bdf6a32bf
+srl_nokia-bgp-ipvpn 26 679d6e3d66e1e305
+srl_nokia-bgp-vpn 21 362b6f3286d6e10b
+srl_nokia-boot 16 bd47910086feba4e
+srl_nokia-bridge-table-mac-duplication-entries 8 52e0b4fb71280932
+srl_nokia-bridge-table-mac-learning-entries 6 85dcaeef85c60d11
+srl_nokia-bridge-table-mac-table 21 4c68b3d9e81651e0
+srl_nokia-bridge-table-proxy-arp-nd 160 15f9421ddc9e4f18
+srl_nokia-bridge-table-reserved-macs 5 d32bbcc118dddfa3
+srl_nokia-bridge-table-static-mac 4 5981a276a882cdc4
+srl_nokia-configuration 47 3136ca8f1d623e08
+srl_nokia-configuration-role 5 20fd75a8c1e146d0
+srl_nokia-connection-point-bridge-table-mac-duplication-entries 5 310699d52c39f584
+srl_nokia-connection-point-bridge-table-mac-learning-entries 5 fd09ada2f058e0ef
+srl_nokia-connection-point-bridge-table-mac-table 7 b6fdb821f1d87fa9
+srl_nokia-connection-point-bridge-table-statistics 9 ce6dc187caf4d365
+srl_nokia-dhcp-server 106 54199af5bf9bb5fc
+srl_nokia-dhcp-server-guard 16 e7141459c7974c2f
+srl_nokia-dns 10 bd2fb53b70879b56
+srl_nokia-dot1x 2 096d662363154052
+srl_nokia-dot1x-authenticator 45 d1cfb9905c20598c
+srl_nokia-dot1x-tunneling 15 cfee2629a81a04a8
+srl_nokia-ethcfm 253 93d58164e312a6ca
+srl_nokia-event-handler 40 bdcfe4e7beae060c
+srl_nokia-first-hop-security-ip-mac-binding 37 b2fddfcf2ba99c13
+srl_nokia-flexible-algorithms 27 001c2c6627361b13
+srl_nokia-flexible-algorithms-isis 118 d48b1121181ce4de
+srl_nokia-flexible-algorithms-segment-routing 6 2c0240b0419e51f2
+srl_nokia-ftp 8 ca6f7c8168044b96
+srl_nokia-gnsi-authz 11 c5db9fb68575a954
+srl_nokia-gnsi-certz 11 7877355e2f12755f
+srl_nokia-gnsi-credentialz 15 7962443aa053a267
+srl_nokia-gnsi-pathz 17 fe086fd48107dc30
+srl_nokia-gribi 7 7fe7be4098cd4ec7
+srl_nokia-group-based-policy 7 dfead88ba7807119
+srl_nokia-grpc 72 3450ddb4e62e60c2
+srl_nokia-if-mpls 20 42f81fbede0974e5
+srl_nokia-igmp 127 deeba0792e08353a
+srl_nokia-igmp-snooping 181 ed077b107b89adb3
+srl_nokia-interfaces 405 f9134a4ffb614c38
+srl_nokia-interfaces-bridge-table-dhcp-snoop 28 e15f801e4af44177
+srl_nokia-interfaces-bridge-table-mac-duplication-entries 5 20cc128f8f3a059d
+srl_nokia-interfaces-bridge-table-mac-learning-entries 5 c034421b952e37f2
+srl_nokia-interfaces-bridge-table-mac-table 7 c88c17ad927ad2fe
+srl_nokia-interfaces-bridge-table-statistics 9 38d91c94c954bc32
+srl_nokia-interfaces-bridge-table-stp 42 d37e7fa99a8b5677
+srl_nokia-interfaces-dco 202 7402dd535e8d6fae
+srl_nokia-interfaces-ethernet-segment-association 4 0e66683994d5c610
+srl_nokia-interfaces-ip-dhcp 6 31ac7bb7a1259c0d
+srl_nokia-interfaces-ip-dhcp-relay 45 b6b8a3033913e8b2
+srl_nokia-interfaces-ip-dhcp-server 6 bd7a6c14326768ac
+srl_nokia-interfaces-ip-vrrp 85 f154d46e9529dfb2
+srl_nokia-interfaces-l2cp 58 fa5d888b85746e7e
+srl_nokia-interfaces-lag 13 fcd618c9c771f114
+srl_nokia-interfaces-local-mirror-destination 3 a7aa128e5505d1cc
+srl_nokia-interfaces-nbr 49 f184ab873f963e0d
+srl_nokia-interfaces-nbr-evpn 14 3f3ad7e0f4e17a2d
+srl_nokia-interfaces-nbr-virtual-ip-discovery 20 39f5ef45ec5892fc
+srl_nokia-interfaces-p4rt 3 c21b824376b01eb0
+srl_nokia-interfaces-router-adv 22 58794d78c416214d
+srl_nokia-interfaces-vlans 30 09eb69cdee71f4c6
+srl_nokia-interfaces-vxdp 23 8f888303d5ada5e6
+srl_nokia-ip-route-tables 239 9583246e7a410210
+srl_nokia-ipfix 87 51f9fb38e2162ac3
+srl_nokia-ippm-source-udp-pool 6 6c48c430d9b5cd15
+srl_nokia-isis 1143 f8b3efa0e5c67240
+srl_nokia-json-rpc 28 8743bd7f56138eac
+srl_nokia-keychains 24 0f490500cdf73b3d
+srl_nokia-lacp 31 5d6d2a30ef47b33a
+srl_nokia-lawful-intercept 26 5bbf4b66eed929d1
+srl_nokia-ldp 466 dcc5505af24bd137
+srl_nokia-license 11 3a2bb7aeff21ae38
+srl_nokia-link-measurement 104 c22839a7592e1d13
+srl_nokia-linux 4 48a862b52001bb23
+srl_nokia-lldp 114 04e5b5b0e13c0cff
+srl_nokia-load-balancing 24 66b40e35b8de2897
+srl_nokia-logging 86 175f9aa9f22fbf6c
+srl_nokia-lsp-ping-trace 292 2027de7589bc1322
+srl_nokia-macsec 160 ae4ebf46e93f266a
+srl_nokia-maintenance-mode 23 5ef00004812647c3
+srl_nokia-micro-bfd 33 be0275d77d6c02a0
+srl_nokia-mirroring 43 68415125f3956406
+srl_nokia-mld 124 7673adc69c9ee6d1
+srl_nokia-mld-snooping 175 b34192f0828622af
+srl_nokia-mpls 17 42868fe3a7f351ec
+srl_nokia-mpls-label-management 26 cab365835cf10669
+srl_nokia-mpls-route-tables 19 5a8418b6937a5005
+srl_nokia-mpls-services-evpn-label-management 2 ea22ec9d73e31955
+srl_nokia-mpls-services-network-instance-label-management 4 648fb275b1aedde3
+srl_nokia-msdp 127 0b433bdb5cacf1ab
+srl_nokia-mtu 6 ce88f63a80d93369
+srl_nokia-multicast-mfib-tables 10 8cd7cd105d6eed9f
+srl_nokia-mvpn-l3 56 350f1b36e5f0bc54
+srl_nokia-ndk 2 9b303a587bd26db3
+srl_nokia-netconf-server 65 9ba5e300f1100a29
+srl_nokia-network-instance 161 23aaab7edd5aee0e
+srl_nokia-network-instance-leaking 4 cc38669c3f43c71d
+srl_nokia-network-instance-mtu 2 6c6e0b2df42342ec
+srl_nokia-next-hop-groups 33 d41850e7c04ae195
+srl_nokia-ni-gre 6 84c6a0e47e1d66b8
+srl_nokia-ntp 27 dbe7e9f5b4d3803a
+srl_nokia-oam 2 7fc983e6d1981571
+srl_nokia-oam-pm-ethcfm 180 41933bbcdd690f8a
+srl_nokia-oam-pm-ip 187 1c9ee17415b5d165
+srl_nokia-openconfig 3 0d351819b99d8dd6
+srl_nokia-ospf 634 65512151ccfbe48f
+srl_nokia-packet-link-qual 37 f9fe0c2818beb01d
+srl_nokia-pcep 165 7bb6fd36f5f5f21e
+srl_nokia-pim 358 361942385558c4b4
+srl_nokia-platform 2 7f98d8b5abd2fc37
+srl_nokia-platform-acl 10 b114dacabc95439c
+srl_nokia-platform-cgroup 22 d0d268b9450bdab0
+srl_nokia-platform-chassis 58 58ed791ffda03177
+srl_nokia-platform-control 41 bc87dcea341b470f
+srl_nokia-platform-control-fp 2 2358db731679cf5e
+srl_nokia-platform-cpu 53 9f6d2fd7b7ca1b62
+srl_nokia-platform-datapath-resources 50 06f67a6eb9495527
+srl_nokia-platform-disk 25 3507613275497ab0
+srl_nokia-platform-fabric 26 c707c568e27e8b56
+srl_nokia-platform-fan 26 3965b2cb65c95890
+srl_nokia-platform-first-hop-security-res-mgmt 10 44eeccc95d9eff6e
+srl_nokia-platform-healthz 36 2b3aff6e03e04b85
+srl_nokia-platform-icm 13 96e83da6e45b2998
+srl_nokia-platform-lc 101 a03352cf9e237172
+srl_nokia-platform-linecard-fib 11 7daee85c8262a18b
+srl_nokia-platform-memory 5 9051d2e36bf28dfb
+srl_nokia-platform-mtu 10 842606f861e17219
+srl_nokia-platform-oam 9 971bc4b75e30093c
+srl_nokia-platform-p4rt 2 564f80e4d7fbdf7d
+srl_nokia-platform-poe 1 f1a63d1085e6fdf7
+srl_nokia-platform-psu 35 7b159173a72ae0e5
+srl_nokia-platform-qos 47 39708fb685297bc4
+srl_nokia-platform-redundancy 19 15ca40704012566b
+srl_nokia-platform-resource-mgmt 24 8e60126da7da8163
+srl_nokia-platform-resource-monitoring 1 557955eaf640cbb1
+srl_nokia-platform-secure-boot 32 b7d8f6684caf67a7
+srl_nokia-platform-tcam 18 1e5c32c888fbd2b9
+srl_nokia-platform-tpm 11 a57916e286677533
+srl_nokia-platform-vxdp 25 c6a988b2fa91bb2d
+srl_nokia-policy-forwarding 48 41fd474618ba225c
+srl_nokia-protection-policies 11 2eb223555a2a42fe
+srl_nokia-pw-tunnel 9 d28090799bb9b20d
+srl_nokia-qos 726 24922cc52e908466
+srl_nokia-ra_guard 13 e7f487e4c4120577
+srl_nokia-rib-bgp 2793 3caa158a88c05934
+srl_nokia-routing-policy 194 0d799d3e0e7650a1
+srl_nokia-seamless-bfd 10 822b567d6cfde9a8
+srl_nokia-segment-routing 22 c36f68cb475d05f7
+srl_nokia-service-activation-testhead 160 211a35cdfeb6bfd3
+srl_nokia-sflow 20 8a255297cfaf1660
+srl_nokia-srv6 32 8c349695aad6387e
+srl_nokia-srv6-instance 52 a93175f54f6bad05
+srl_nokia-srv6-isis 179 441d2ebcdba3c181
+srl_nokia-ssh 23 c6f54fc2853afdcf
+srl_nokia-stamp 42 3ddacd85d2d8020d
+srl_nokia-static-routes 15 89cb6b5b197106b6
+srl_nokia-stp-common 28 d4995c27e4e14db2
+srl_nokia-submgmt 90 078cb68ef67ae6d8
+srl_nokia-sync 558 70081a25083edbf4
+srl_nokia-sync-ptp 5 dfa81fc86dde7b59
+srl_nokia-system 7 6f98a79d2a35370b
+srl_nokia-system-banner 3 06f7ab0634973e06
+srl_nokia-system-bridge-table 15 f86259d0e06442bc
+srl_nokia-system-bridge-table-evpn 1 a32e1a58da487ed4
+srl_nokia-system-bridge-table-evpn-mpls-multicast-tep 9 b059d74701e801a1
+srl_nokia-system-bridge-table-proxy-arp 24 0b0ccd311c93f1a8
+srl_nokia-system-cli 29 488c5006977fcaa4
+srl_nokia-system-coordinates 4 9896c2871c4a1fad
+srl_nokia-system-datapath 14 2b9532ef22a53a0a
+srl_nokia-system-info 8 329a1b89e809ebd0
+srl_nokia-system-multicast 10 a8e0cb8233cf8009
+srl_nokia-system-multicast-mfib-table 7 2fd3618476d17d50
+srl_nokia-system-name 3 0cd4ace6366be9ca
+srl_nokia-system-network-instance 3 f6d3b10e559bdd66
+srl_nokia-system-network-instance-bgp-evpn-ethernet-segments 86 2303244d7977757b
+srl_nokia-system-network-instance-bgp-evpn-multicast 2 0b9ea60263e79589
+srl_nokia-system-network-instance-bgp-vpn 10 1a932fea93f3d620
+srl_nokia-system-protocols 1 02670cf0203d2ebe
+srl_nokia-system-protocols-mgmt-stp 97 4c2e4b7b242f1836
+srl_nokia-system-snmp 84 ce55b0ed16e1b740
+srl_nokia-system-utilization 11 11daab37df1a1512
+srl_nokia-table-connections 9 cf79894e6b828d1e
+srl_nokia-tcp-udp 37 4327e2e99bee2c5a
+srl_nokia-te-policies 312 ea1679adb5e749b6
+srl_nokia-terminal-device 37 a6e277c73f3ef7ff
+srl_nokia-tftp 7 b23b930b101ac984
+srl_nokia-tls 15 c5cba549385e1de2
+srl_nokia-tools-aaa 12 62f4bd1c7312db5a
+srl_nokia-tools-acl 60 f55cf636fb3f8a10
+srl_nokia-tools-app-mgmt 13 eca99828fa615246
+srl_nokia-tools-bfd 20 ce2ac966a6e1d8b0
+srl_nokia-tools-bgp 24 460f948abcab4cdb
+srl_nokia-tools-boot 4 a17ccd03bb1403a3
+srl_nokia-tools-bridge-table-mac-duplication 6 6e21e186f685342b
+srl_nokia-tools-bridge-table-mac-learning 6 d4a4f2a00b216aaa
+srl_nokia-tools-bridge-table-proxy-arp-nd 22 f2d7cde995e6dfbf
+srl_nokia-tools-cgroup 1 1a7dcb1f6e54a234
+srl_nokia-tools-configuration 46 c58e5a341a870511
+srl_nokia-tools-connection-point-bridge-table-mac-duplication 6 bdc4290236370f75
+srl_nokia-tools-connection-point-bridge-table-mac-learning 6 772c7647bcd327b3
+srl_nokia-tools-dhcp-relay 2 496b0422ab04a2ce
+srl_nokia-tools-dhcp-server 9 d566c601f9be9732
+srl_nokia-tools-dot1x 1 f110a8325bce90ba
+srl_nokia-tools-dot1x-tunneling 2 c31778547ed60b3d
+srl_nokia-tools-ethcfm 32 adc2e7df9b8916db
+srl_nokia-tools-event-handler 6 c0454e3d47d716da
+srl_nokia-tools-gnsi-authz 10 330dd30d80dc157a
+srl_nokia-tools-gnsi-certz 10 d00658f8f473a2eb
+srl_nokia-tools-group-based-policy 1 d9c65608186e7186
+srl_nokia-tools-grpc 39 07ba5ee8d61ad77c
+srl_nokia-tools-icmp 6 22c7da5bf452b58f
+srl_nokia-tools-igmp 27 2e6a9d705b6b4eb3
+srl_nokia-tools-igmp-snooping 25 8dcbaf133a3ce029
+srl_nokia-tools-interfaces 22 81e63f0bd7f05978
+srl_nokia-tools-interfaces-bridge-table-mac-duplication 6 502ed3bb05e419ce
+srl_nokia-tools-interfaces-bridge-table-mac-learning 6 0508daf54ee693a4
+srl_nokia-tools-interfaces-fhs-binding 2 87fdde41a18649b0
+srl_nokia-tools-interfaces-ip-dhcp-relay 6 c4e105a30489c0c1
+srl_nokia-tools-interfaces-ip-vrrp 8 ba154210e6202072
+srl_nokia-tools-interfaces-nbr 10 1d818149cc27cdba
+srl_nokia-tools-interfaces-nbr-virtual-ip-discovery 14 6ca2ff4739c9959e
+srl_nokia-tools-interfaces-packet-link-qual 9 971b0a39725f616f
+srl_nokia-tools-isis 17 cda42cc4b7cd9ea4
+srl_nokia-tools-l2cp 17 6fc40e09dda55e29
+srl_nokia-tools-ldp 34 e02277ff6ea91f2d
+srl_nokia-tools-lldp 7 e8fa82ab63ad3a34
+srl_nokia-tools-lsp-ping-trace 142 4669c6fe96522f6f
+srl_nokia-tools-mgmt-stp 12 d015bb6123fcfa3a
+srl_nokia-tools-mirroring 6 5974171568e4d05d
+srl_nokia-tools-mld 27 25fa2cbd2d6f430f
+srl_nokia-tools-mld-snooping 25 6ea8984421cb3d5a
+srl_nokia-tools-msdp 7 cc032a8f830bc0b2
+srl_nokia-tools-netconf-server 9 1512b695ec96a0f5
+srl_nokia-tools-network-instance 7 24409ba7672175e0
+srl_nokia-tools-oam 2 069057686600101d
+srl_nokia-tools-oam-pm-ethcfm 5 e68ce31303ea6bc5
+srl_nokia-tools-oam-pm-ip 5 716e5f3acf52efd5
+srl_nokia-tools-ospf 24 818578b8d41277ab
+srl_nokia-tools-packet-trace 3 c2c4819777deef4d
+srl_nokia-tools-pim 52 78241754fb8ed102
+srl_nokia-tools-platform 64 923712cef06bf821
+srl_nokia-tools-platform-attestation 21 67fb817b3d88bda2
+srl_nokia-tools-platform-redundancy 7 28f9805fde931ec3
+srl_nokia-tools-platform-secure-boot 12 e2c521a4fd73734f
+srl_nokia-tools-qos 14 1f7e4dbc817aa978
+srl_nokia-tools-qos-policers 5 7b85a9d8399361f5
+srl_nokia-tools-route-table 7 f3ae432c57dd519d
+srl_nokia-tools-service-activation-testhead 8 d509e74138118e89
+srl_nokia-tools-snmp 7 2be0df16b17dae7d
+srl_nokia-tools-stp 10 cfb5e3dd66775a7a
+srl_nokia-tools-sync 36 1ac844afe062d229
+srl_nokia-tools-system 1 16d0abaee121869d
+srl_nokia-tools-system-network-instance-protocols 2 2ecc9fb68aeca4ce
+srl_nokia-tools-system-transceiver 33 3f84baf88dae5844
+srl_nokia-tools-te-policies 31 73bfdbbb07bfe77e
+srl_nokia-tools-tls 32 0947e7ff330dfe00
+srl_nokia-tools-tunnel 1 b8dbe9d454fc930a
+srl_nokia-tools-twamp 5 eb79fd8b10628087
+srl_nokia-tools-vxlan-tunnel 7 0db27373f90bd490
+srl_nokia-traffic-engineering 26 ba0e7aa15c7ee8f4
+srl_nokia-transport-security 1 ed9af4ea2f918789
+srl_nokia-tunnel 1 a0aa71c3edf6add1
+srl_nokia-tunnel-interfaces 15 14e0b94361722eff
+srl_nokia-tunnel-interfaces-vxlan-interface-bridge-table 9 01d9a22d921c1850
+srl_nokia-tunnel-interfaces-vxlan-interface-bridge-table-multicast-destinations 10 24974f8e8d2ad272
+srl_nokia-tunnel-interfaces-vxlan-interface-bridge-table-unicast-destinations 40 b09e27f3acce1298
+srl_nokia-tunnel-interfaces-vxlan-interface-bridge-table-unicast-es-destination-vteps 3 ffa79e284ad43d16
+srl_nokia-tunnel-tables 78 10a884078e2fa861
+srl_nokia-twamp 117 1b8a74b2b2bcb3ec
+srl_nokia-vxlan-tunnel-vtep 21 7e974c0ad45c3218

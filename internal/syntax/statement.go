@@ -141,6 +141,7 @@ const (
 	RuleDeviate                      // substatements that a kind of deviation takes
 	RulePlusSign                     // no plus sign in a range
 	RuleByteOrderMark                // no byte order mark
+	RuleFeatureSpace                 // no whitespace around an if-feature expression
 )
 
 // Finding is a violation of a syntax or grammar rule.

@@ -201,7 +201,7 @@ func (f *sourceFile) preferredTo(other *sourceFile, dir string) bool {
 // findSubmodule returns the file that the include statement st in d refers to.
 // It returns nil, and reports why, if there is none.
 func (c *compiler) findSubmodule(st *syntax.Statement, d *draft) *sourceFile {
-	revision := argument(st, "revision-date")
+	revision := c.includedRevision(st, d)
 	c.submodules.included[submoduleName{d.name, st.Arg}] = true
 	s := c.searchSubmodule(st.Arg, revision, d)
 	switch {
@@ -209,18 +209,42 @@ func (c *compiler) findSubmodule(st *syntax.Statement, d *draft) *sourceFile {
 		return s.found
 	case s.unreadable != nil:
 		c.accept(s.unreadable)
+	case revision != "": // an error hides which revision a file has
+		c.accept(c.possibleRevision(st.Arg, revision, d))
 	case s.unsuitable == nil:
 		c.rejectLink(CodeMissingImport, st, fmt.Sprintf("submodule %q is not in the schema set", st.Arg))
 	case !s.unsuitable.isSubmodule():
 		c.rejectLink(CodeMissingImport, st, fmt.Sprintf("%q is a module, not a submodule", st.Arg), s.unsuitable.root)
-	case s.unsuitable.belongsTo() != d.name:
+	default:
 		c.rejectLink(CodeMissingImport, st, fmt.Sprintf("submodule %q belongs to module %q, not to %q",
 			st.Arg, s.unsuitable.belongsTo(), d.name), s.unsuitable.root)
-	case s.unsuitable.gaps.MayDefine("revision", revision):
-		c.accept(s.unsuitable)
-	default:
-		c.rejectLink(CodeMissingImport, st, fmt.Sprintf("the schema set does not have revision %s of submodule %q",
-			revision, st.Arg), s.unsuitable.root)
+	}
+	return nil
+}
+
+// includedRevision returns the revision that the include statement st in d asks
+// for. It is empty if st gives none, and also if the set does not have the one
+// given: any other revision then takes its place. A revision that is not found
+// because of an error in a file is returned as it is.
+func (c *compiler) includedRevision(st *syntax.Statement, d *draft) string {
+	revision := argument(st, "revision-date")
+	if revision == "" {
+		return ""
+	}
+	s := c.searchSubmodule(st.Arg, revision, d)
+	if s.found != nil || s.unreadable != nil || c.possibleRevision(st.Arg, revision, d) != nil {
+		return revision
+	}
+	return ""
+}
+
+// possibleRevision returns a file of the submodule that could have the given
+// revision, if it were not for an error in the file, or nil.
+func (c *compiler) possibleRevision(name, revision string, d *draft) *sourceFile {
+	for _, f := range c.searchSubmodule(name, "", d).matches {
+		if f.gaps.MayDefine("revision", revision) {
+			return f
+		}
 	}
 	return nil
 }

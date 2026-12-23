@@ -216,6 +216,8 @@ func (c *checker) checkArgument(st *syntax.Statement, arg *argument) {
 	case arg != nil && !st.HasArg:
 		c.reject(st, fmt.Sprintf("statement %q requires an argument", st.Keyword))
 		st.BadArg = true
+	case arg == featureExpression && isPaddedFeatureExpression(c.version, st.Arg):
+		c.report(syntax.RuleFeatureSpace, st.ArgPos, st.Keyword, fmt.Sprintf("the grammar does not allow whitespace around the feature expression %q", st.Arg))
 	case arg != nil && !arg.valid(c.version, st.Arg):
 		c.rejectArgument(st, fmt.Sprintf("%q is not a valid %s in YANG %s", st.Arg, arg.name, c.version))
 	case arg == rangeExpression && strings.Contains(st.Arg, "+"):

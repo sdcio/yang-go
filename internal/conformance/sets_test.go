@@ -43,11 +43,15 @@ const modelsDir = "../../.models/"
 var (
 	srlinux = modelSet{
 		name: "srlinux", dir: "srlinux", env: "SRLINUX_MODELS",
+	}
+	// The second release has if-feature expressions with a space at their end.
+	srlinux2510 = modelSet{
+		name: "srlinux-25.10", dir: "srlinux-25.10",
 		exclude: map[string]string{
-			"ietf/ietf-snmp.yang": "includes a revision of ietf-snmp-community that is not shipped",
+			"openconfig/openconfig-srl-deviations.yang": "deletes a default oc-acl:LOG_NONE where the leaf has LOG_NONE",
 		},
 	}
-	sros = modelSet{
+	sros        = modelSet{
 		name: "sros", dir: "sros",
 		exclude: map[string]string{
 			"nokia-combined": "holds the other modules again, with their submodules written into them",
@@ -88,7 +92,7 @@ var (
 		implement: []string{"ietf-interfaces"},
 	}
 
-	modelSets = []modelSet{ietf, rfc9911, openconfig, srlinux, sros, junos, eos}
+	modelSets = []modelSet{ietf, rfc9911, openconfig, srlinux, srlinux2510, sros, junos, eos}
 )
 
 // A source is a module or submodule file.

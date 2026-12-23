@@ -178,8 +178,6 @@ func TestMissingSubmodule(t *testing.T) {
 	}{
 		{"absent", newSet().implement("m.yang", module("m", "1.1", `include s;`)),
 			[]string{"m.yang missing_import include 2:9"}},
-		{"absent revision", newSet().implement("m.yang", module("m", "1.1", `include s { revision-date 2021-01-01; }`)).implement("s.yang", part),
-			[]string{"m.yang missing_import include 2:9"}},
 		{"submodule of another module", newSet().implement("n.yang", module("n", "1.1", `include s;`)).unlisted("s.yang", part),
 			[]string{"n.yang missing_import include 2:9"}},
 		{"module", newSet().implement("m.yang", module("m", "1.1", `include s;`)).unlisted("s.yang", module("s", "1.1", ``)),
@@ -204,11 +202,6 @@ func TestMissingSubmodule(t *testing.T) {
 			[]string{"s.yang syntax_error not 1:11"}},
 		{"unreadable text in a file with another name", newSet().implement("m.yang", module("m", "1.1", `include s;`)).unlisted("x.yang", `submodule s {`),
 			[]string{"x.yang syntax_error submodule 1:14"}},
-		{"absent revision that another submodule does not ask for", newSet().
-			implement("m.yang", module("m", "1.1", `include s { revision-date 2021-01-01; } include r;`)).
-			unlisted("s.yang", part).
-			unlisted("r.yang", submodule("r", "1.1", `include s;`)),
-			[]string{"m.yang missing_import include 2:9"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) { tt.set.checkErrors(t, tt.want...) })
 	}
@@ -274,9 +267,8 @@ func TestIncludeRevisions(t *testing.T) {
 
 func TestConflictingIncludeRevisions(t *testing.T) {
 	const (
-		older  = `include s { revision-date 2020-01-01; }`
-		newer  = `include s { revision-date 2021-01-01; }`
-		absent = `include s { revision-date 1999-01-01; }`
+		older = `include s { revision-date 2020-01-01; }`
+		newer = `include s { revision-date 2021-01-01; }`
 	)
 	for _, tt := range []struct {
 		name     string
@@ -291,8 +283,6 @@ func TestConflictingIncludeRevisions(t *testing.T) {
 			"r.yang syntax_error include 2:9"},
 		{"beside one without a revision", []string{"1"}, []string{`include q;`, `include r;`, `include s;`}, map[string]string{"q": newer, "r": older},
 			"r.yang syntax_error include 2:9"},
-		{"absent revision", bothVersions, []string{`include r;`, `include s;`}, map[string]string{"r": absent},
-			"r.yang missing_import include 2:9"},
 	} {
 		for _, version := range tt.versions {
 			for _, reversed := range []bool{false, true} {
@@ -304,6 +294,97 @@ func TestConflictingIncludeRevisions(t *testing.T) {
 					revisions(version, includes, tt.parts, reversed).checkErrors(t, tt.want)
 				})
 			}
+		}
+	}
+}
+
+// If the set does not have the revision that an include asks for, the include
+// counts as one without a revision.
+func TestIncludeRevisionMismatch(t *testing.T) {
+	const (
+		dated  = `include s { revision-date 2020-01-01; }`
+		absent = `include s { revision-date 1999-01-01; }`
+		future = `include s { revision-date 2030-01-01; }`
+	)
+	for _, tt := range []struct {
+		name     string
+		versions []string
+		includes []string
+		parts    map[string]string
+		used     string // node of the revision that is used
+		want     []string
+	}{
+		{"older than any", bothVersions, []string{absent}, nil, "new", []string{"m.yang 2:9"}},
+		{"newer than any", bothVersions, []string{future}, nil, "new", []string{"m.yang 2:9"}},
+		{"in a submodule", bothVersions, []string{`include r;`, `include s;`}, map[string]string{"r": absent}, "new", []string{"r.yang 2:9"}},
+		{"beside one that exists", bothVersions, []string{`include r;`, dated}, map[string]string{"r": absent}, "old", []string{"r.yang 2:9"}},
+		{"beside one that exists in a submodule", []string{"1"}, []string{`include r;`, `include q;`},
+			map[string]string{"r": future, "q": dated}, "old", []string{"r.yang 2:9"}},
+		{"the same twice", bothVersions, []string{absent, `include r;`}, map[string]string{"r": absent}, "new", nil},
+		{"two that do not exist", []string{"1"}, []string{`include q;`, `include r;`}, map[string]string{"q": absent, "r": future},
+			"new", []string{"q.yang 2:9", "r.yang 2:9"}},
+	} {
+		for _, version := range tt.versions {
+			for _, reversed := range []bool{false, true} {
+				includes := slices.Clone(tt.includes)
+				if reversed {
+					slices.Reverse(includes)
+				}
+				t.Run(tt.name+" "+version+" "+strings.Join(includes, " "), func(t *testing.T) {
+					set := revisions(version, includes, tt.parts, reversed)
+					for mode, severity := range map[yang.PolicyMode]yang.Severity{yang.PolicyStrict: yang.SeverityError, yang.PolicyTolerant: yang.SeverityWarning} {
+						schema, diags := set.compile(mode)
+						var got []string
+						for _, d := range diags {
+							if d.Code != yang.CodeIncludeRevisionMismatch || d.Severity != severity {
+								t.Errorf("mode %v: diagnostic = %+v", mode, d)
+							}
+							got = append(got, fmt.Sprintf("%s %d:%d", d.Location.File, d.Location.Line, d.Location.Column))
+						}
+						slices.Sort(got)
+						if tt.want == nil && len(got) != 1 || tt.want != nil && !slices.Equal(got, tt.want) {
+							t.Errorf("mode %v: findings = %q, want %q", mode, got, tt.want)
+						}
+						if (schema != nil) != (mode == yang.PolicyTolerant) {
+							t.Fatalf("mode %v: schema = %v", mode, schema != nil)
+						}
+						if schema != nil && names(schema.SchemaChildren()) != tt.used {
+							t.Errorf("SchemaChildren() = %q, want %q", names(schema.SchemaChildren()), tt.used)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestIncludeRevisionMismatchWithoutRevision(t *testing.T) {
+	schema, diags := newSet().implement("m.yang", module("m", "1.1", `include s { revision-date 2020-01-01; }`)).
+		unlisted("s.yang", submodule("s", "1.1", `container c;`)).compile(yang.PolicyTolerant)
+	if schema == nil || len(diags) != 1 || diags[0].Code != yang.CodeIncludeRevisionMismatch || names(schema.SchemaChildren()) != "c" {
+		t.Errorf("schema = %v, diagnostics = %+v, want the submodule and one warning", schema != nil, diags)
+	}
+}
+
+// What the other revision lacks is reported only if the module is compiled with
+// it. Its own errors are reported in any case.
+func TestNamesAfterIncludeRevisionMismatch(t *testing.T) {
+	const mismatch = yang.CodeIncludeRevisionMismatch
+	set := newSet().implement("m.yang", module("m", "1.1", `include s { revision-date 2020-01-01; } leaf a { type t; }`)).
+		unlisted("s.yang", submodule("s", "1.1", `revision 2021-01-01; leaf b;`))
+	for mode, want := range map[yang.PolicyMode][]yang.DiagnosticCode{
+		yang.PolicyStrict:   {mismatch, yang.CodeSyntaxError},
+		yang.PolicyTolerant: {mismatch, yang.CodeSyntaxError, yang.CodeUnknownType},
+	} {
+		_, diags := set.compile(mode)
+		var got []yang.DiagnosticCode
+		for _, d := range diags {
+			got = append(got, d.Code)
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("mode %v: codes = %v, want %v", mode, got, want)
 		}
 	}
 }
