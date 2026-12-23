@@ -355,7 +355,8 @@ func TestBrokenStatementAcrossFiles(t *testing.T) {
 		checkErrors(t, "n.yang syntax_error revision 2:10")
 	newSet().implement("m.yang", byRevision).
 		implement("n.yang", module("n", "1.1", `revision 2019-01-01; leaf a;`)).
-		checkErrors(t, "n.yang syntax_error leaf 2:22", "m.yang missing_import import 2:8")
+		checkBoth(t, []string{"n.yang syntax_error leaf 2:22", "m.yang missing_import import 2:8"},
+			[]string{"n.yang syntax_error leaf 2:22", "m.yang import_revision_mismatch import 2:8"}, false)
 
 	newSet().implement("m.yang", module("m", "1.1", `include s { revision-date 2020-01-01; } leaf a { type t; }`)).
 		unlisted("s.yang", submodule("s", "1.1", `revision 2020-01-01 x;`)).

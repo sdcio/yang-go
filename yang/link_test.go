@@ -313,8 +313,6 @@ func TestMissingImport(t *testing.T) {
 	}{
 		{"absent module", `import absent { prefix x; }`, []string{"m.yang missing_import import 2:8"}},
 		{"file that is not listed", `import stray { prefix x; }`, []string{"m.yang missing_import import 2:8"}},
-		{"absent revision", `import n { prefix x; revision-date 2021-01-01; }`, []string{"m.yang missing_import import 2:8"}},
-		{"older revision of the same file", `import n { prefix x; revision-date 2000-01-01; }`, []string{"m.yang missing_import import 2:8"}},
 		{"submodule", `import part { prefix x; }`, []string{"part.yang orphan_submodule submodule 1:1", "m.yang missing_import import 2:8"}},
 		{"names with the prefix", `import absent { prefix x; } leaf a { type x:t; } list l { key x:a; unique x:b; leaf a { type string; } }`,
 			[]string{"m.yang missing_import import 2:8"}},
@@ -412,10 +410,6 @@ func TestImportRules(t *testing.T) {
 			importOnly("n1.yang", revised("2020-01-01", "1")).
 			importOnly("n2.yang", revised("2021-01-01", "1")),
 			[]string{"m.yang syntax_error import 2:80"}},
-		{"absent revision beside an import without one in YANG 1.0", newSet().
-			implement("m.yang", module("m", "1", `import n { prefix x; } import n { prefix y; revision-date 2020-01-01; } leaf a { type x:t; }`)).
-			importOnly("n.yang", revised("2021-01-01", "1")),
-			[]string{"m.yang missing_import import 2:31"}},
 		{"one revision twice in YANG 1.0", newSet().
 			implement("m.yang", module("m", "1", `import n { prefix x; revision-date 2021-01-01; } import n { prefix y; }`)).
 			importOnly("n.yang", revised("2021-01-01", "1")),

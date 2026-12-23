@@ -244,15 +244,19 @@ func (c *compiler) linkIncludes(d *draft) {
 // reportRevisionMismatch reports that the include statement st gets submodule
 // instead of the revision it asks for.
 func (c *compiler) reportRevisionMismatch(st *syntax.Statement, revision string, submodule *unit) {
-	used := "a file without a revision"
-	if submodule.file.revision != "" {
-		used = "revision " + submodule.file.revision
-	}
 	c.rejectLink(CodeIncludeRevisionMismatch, st, fmt.Sprintf("the schema set does not have revision %s of submodule %q; %s is used",
-		revision, st.Arg, used), submodule.file.root)
+		revision, st.Arg, submodule.file.describeRevision()), submodule.file.root)
 	if c.severity(CodeIncludeRevisionMismatch) == SeverityError {
 		submodule.draft.lacksUnit = true // what is not found can be in the right revision
 	}
+}
+
+// describeRevision returns the revision of f for a message.
+func (f *sourceFile) describeRevision() string {
+	if f.revision == "" {
+		return "a file without a revision"
+	}
+	return "revision " + f.revision
 }
 
 // includesUnknownRevision reports whether st, an include statement of d without
@@ -521,11 +525,12 @@ func (d *draft) publishPrefixes() {
 
 // linkImport returns the module that the import statement st in u refers to:
 // the given revision, or else the newest one. It returns nil if there is none.
+// PolicyTolerant uses another revision if there is not the one given.
 //
 // A YANG 1.0 file imports only one revision of a module. If any of its imports
 // of the module gives a revision, it holds for those that give none.
 func (c *compiler) linkImport(st *syntax.Statement, u *unit) *draft {
-	revision, explicit := u.importedRevision(st)
+	revision, explicit := c.importedRevision(st, u)
 	var target *draft
 	for _, d := range c.available(st.Arg, revision) {
 		if target == nil || d.preferredTo(target) {
@@ -559,8 +564,55 @@ func (c *compiler) linkImport(st *syntax.Statement, u *unit) *draft {
 			}
 		}
 	}
+	if written := argument(st, "revision-date"); written != "" && written != target.revision {
+		c.rejectLink(CodeImportRevisionMismatch, st, fmt.Sprintf("the schema set does not have revision %s of module %q; %s is used",
+			written, st.Arg, target.units[0].file.describeRevision()), target.statement())
+		if c.severity(CodeImportRevisionMismatch) == SeverityError {
+			return nil // what is not found can be in the right revision
+		}
+	}
 	u.imports = append(u.imports, link[*draft]{st, target})
 	return target
+}
+
+// importedRevision returns the revision that the import statement st in u gets,
+// and whether st gives it itself. It is empty if any will do. That is also so if
+// PolicyTolerant does without the one that st gives. In a YANG 1.0 file st then
+// gets the one that another import gives, as if it had none itself.
+func (c *compiler) importedRevision(st *syntax.Statement, u *unit) (revision string, explicit bool) {
+	revision, explicit = u.importedRevision(st)
+	if !c.replacesRevision(st.Arg, revision) {
+		return revision, explicit
+	}
+	if u.file.version == syntax.Version1 {
+		for _, other := range u.file.root.Subs {
+			if other.Keyword != "import" || other.Arg != st.Arg {
+				continue
+			}
+			if given := argument(other, "revision-date"); given != "" && !c.replacesRevision(st.Arg, given) {
+				return given, false
+			}
+		}
+	}
+	return "", false
+}
+
+// replacesRevision reports whether PolicyTolerant uses another revision of a
+// module than the given one, because there is only another. It does not if an error
+// in a file leaves open which revision that is.
+func (c *compiler) replacesRevision(name, revision string) bool {
+	if revision == "" || c.policy.Mode != PolicyTolerant || c.broken[name] || len(c.available(name, revision)) > 0 {
+		return false
+	}
+	if c.searchModule(name, revision).found != nil {
+		return false
+	}
+	var files []*sourceFile
+	for _, d := range c.byName[name] {
+		files = append(files, d.units[0].file)
+	}
+	files = append(files, c.searchModule(name, "").matches...)
+	return len(files) > 0 && !slices.ContainsFunc(files, func(f *sourceFile) bool { return f.gaps.MayDefine("revision", revision) })
 }
 
 // importsUnknownRevision reports whether st, an import statement in u without a
@@ -651,7 +703,7 @@ func (c *compiler) addSearched() {
 // one that is listed satisfies it. It returns false if an error in a file, which
 // is reported, can be the reason why there is none.
 func (c *compiler) addImported(st *syntax.Statement, u *unit) bool {
-	revision, _ := u.importedRevision(st)
+	revision, _ := c.importedRevision(st, u)
 	if found := c.available(st.Arg, revision); c.broken[st.Arg] || len(found) > 0 && found[0].source == sourceListed {
 		return true
 	}

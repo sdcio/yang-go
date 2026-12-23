@@ -142,9 +142,6 @@ func TestSearchedImportNotFound(t *testing.T) {
 			[]string{"lib/n.yang missing_import import 2:8"}},
 		{"submodule", newSet().implement("m.yang", module("m", "1.1", imports)).unlisted("lib/n.yang", submodule("n", "1.1", ``)),
 			[]string{"m.yang missing_import import 2:8"}},
-		{"other revision", newSet().implement("m.yang", module("m", "1.1", `import n { prefix n; revision-date 2021-01-01; }`)).
-			unlisted("lib/n.yang", typed("n", "1.1", "2020-01-01", ``)),
-			[]string{"m.yang missing_import import 2:8"}},
 		{"broken", newSet().implement("m.yang", module("m", "1.1", imports)).unlisted("lib/n.yang", `module n {`),
 			[]string{"lib/n.yang syntax_error module 1:11"}},
 	} {

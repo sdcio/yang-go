@@ -18,6 +18,7 @@ A caller can also keep files out of the model with `SchemaSet.NeverImplemented`.
 ## Consequences
 
 - A listed module always comes first, even if a search path has a newer revision. Adding a search path cannot change an import that worked without it.
+- This also holds if an import gives a revision that is not there. `Tolerant` then uses the newest listed revision, or else the newest one in the search paths, with a warning.
 - What a caller lists is never promoted. A caller that wants a module to stay import-only lists it as such.
 - The order of the search paths has no meaning, unlike in other tools. The newest revision is used, so that the result does not depend on how directories are listed.
 - With search paths, submodules are not looked up in the whole file system either, but in the search paths and beside the listed files.
