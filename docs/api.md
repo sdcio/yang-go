@@ -557,6 +557,7 @@ func (t *Type) Bits() iter.Seq[*BitValue]
 func (t *Type) FractionDigits() uint8
 func (t *Type) UnionMembers() iter.Seq[*Type]
 func (t *Type) IdentityBases() iter.Seq[*Identity] // at the level that names identityref and in Effective
+func (t *Type) Identities() iter.Seq[*Identity] // the valid values, at every level: all identities derived from every base, by module name, revision and name; computed by each call
 func (t *Type) LeafrefPath() *LeafrefPath // at every level of a leafref type; nil for other types
 func (t *Type) RequireInstance() bool
 func (t *Type) Extensions() iter.Seq[*ExtensionInstance] // written at this level; in Effective those of the level that names the builtin type

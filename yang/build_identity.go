@@ -56,6 +56,7 @@ func (c *compiler) resolveIdentities() {
 			if base := c.findIdentity(st, id.unit); base != nil {
 				id.bases = append(id.bases, link[*identity]{st, base})
 				id.compiled.bases = append(id.compiled.bases, base.compiled)
+				base.compiled.derived = append(base.compiled.derived, id.compiled)
 			}
 		}
 	}

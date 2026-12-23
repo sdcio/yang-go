@@ -228,6 +228,86 @@ func TestIdentityrefBases(t *testing.T) {
 	}
 }
 
+// The values are found at every level of a type. A base is no value of its own.
+func TestIdentityrefValues(t *testing.T) {
+	const definitions = `identity a; identity b; identity c; identity in-a { base a; } identity in-b { base b; }
+identity both { base b; base a; } identity below { base both; } identity of-each { base in-b; base in-a; }
+typedef t { type identityref { base b; base a; } } typedef u { type t; }
+leaf target { type u; }`
+	for _, tt := range []struct{ typ, want string }{
+		{`identityref { base a; }`, "m:below m:both m:in-a m:of-each"},
+		{`identityref { base both; }`, "m:below"},
+		{`identityref { base a; base b; }`, "m:below m:both m:of-each"},
+		{`identityref { base a; base both; }`, "m:below"},
+		{`identityref { base a; base c; }`, ""},
+		{`identityref { base c; }`, ""},
+		{`t;`, "m:below m:both m:of-each"},
+		{`u;`, "m:below m:both m:of-each"},
+		{`leafref { path "/m:target"; }`, "m:below m:both m:of-each"},
+		{`string;`, ""},
+		{`union { type t; type string; }`, ""},
+	} {
+		typ := typeOf(t, "1.1", tt.typ, definitions)
+		if got := identityNames(typ.Identities()); got != tt.want {
+			t.Errorf("%s: Identities() = %q, want %q", tt.typ, got, tt.want)
+		}
+		if got := identityNames(typ.Effective().Identities()); got != tt.want {
+			t.Errorf("%s: Effective().Identities() = %q, want %q", tt.typ, got, tt.want)
+		}
+	}
+}
+
+// The order is that of the names of the modules and then of the identities, however
+// the files are listed. Modules that no other one imports count too.
+func TestIdentityrefValuesOfAllModules(t *testing.T) {
+	add := []func(*fileSet){
+		func(s *fileSet) {
+			s.implement("1.yang", module("m", "1.1", `import base { prefix b; } include s;
+identity z { base b:root; } identity a { base z; } leaf l { type identityref { base b:root; } }`))
+		},
+		func(s *fileSet) {
+			s.importOnly("2.yang", module("base", "1.1", `identity root; identity own { base root; }`))
+		},
+		func(s *fileSet) {
+			s.importOnly("3.yang", module("alone", "1.1", `import m { prefix m; } identity x { base m:part; }`))
+		},
+	}
+	const want = "alone:x base:own m:a m:part m:z"
+	for _, order := range [][]int{{0, 1, 2}, {2, 1, 0}, {1, 2, 0}} {
+		set := newSet().unlisted("s.yang", submodule("s", "1.1", `import base { prefix r; } identity part { base r:root; }`))
+		for _, i := range order {
+			add[i](set)
+		}
+		if got := identityNames(leafType(t, set.mustCompile(t), "/m:l").Identities()); got != want {
+			t.Errorf("files in the order %v: Identities() = %q, want %q", order, got, want)
+		}
+	}
+}
+
+func TestIdentityrefValuesPerRevision(t *testing.T) {
+	schema := newSet().
+		implement("m.yang", module("m", "1.1", `import n { prefix old; revision-date 2020-01-01; } import n { prefix new; } import o { prefix o; }
+leaf old { type identityref { base old:root; } } leaf new { type identityref { base new:root; } }
+leaf all { type identityref { base o:root; } }`)).
+		importOnly("n2.yang", module("n", "1.1", `import o { prefix o; } revision 2021-01-01; identity root { base o:root; } identity added { base root; }`)).
+		importOnly("n1.yang", module("n", "1.1", `import o { prefix o; } revision 2020-01-01; identity root { base o:root; } identity removed { base root; }`)).
+		importOnly("o.yang", module("o", "1.1", `identity root;`)).
+		mustCompile(t)
+	for path, want := range map[string]string{
+		"/m:old": "n@2020-01-01:removed",
+		"/m:new": "n@2021-01-01:added",
+		"/m:all": "n@2020-01-01:removed n@2020-01-01:root n@2021-01-01:added n@2021-01-01:root",
+	} {
+		var all []string
+		for id := range leafType(t, schema, path).Identities() {
+			all = append(all, id.Module().Name()+"@"+id.Module().Revision()+":"+id.Name())
+		}
+		if got := strings.Join(all, " "); got != want {
+			t.Errorf("%s: Identities() = %q, want %q", path, got, want)
+		}
+	}
+}
+
 // The same names and prefixes mean other identities where the types are used.
 func TestIdentityrefBasesResolveWhereWritten(t *testing.T) {
 	schema := newSet().

@@ -15,6 +15,7 @@
 package yang
 
 import (
+	"cmp"
 	"iter"
 	"slices"
 )
@@ -25,6 +26,7 @@ type Identity struct {
 	name        string
 	module      *Module
 	bases       []*Identity
+	derived     []*Identity // directly, in no particular order
 	status      Status
 	description string
 	reference   string
@@ -75,6 +77,42 @@ func (id *Identity) IsDerivedFrom(base *Identity) bool {
 // IsDerivedFromOrSelf is IsDerivedFrom, but also true if id is base.
 func (id *Identity) IsDerivedFromOrSelf(base *Identity) bool {
 	return id == base || id.IsDerivedFrom(base)
+}
+
+// derivedFromAll returns the identities that are derived from each of bases, in the
+// order that Type.Identities states.
+func derivedFromAll(bases []*Identity) []*Identity {
+	if len(bases) == 0 {
+		return nil
+	}
+	var found []*Identity
+	seen := map[*Identity]bool{}
+	for pending := []*Identity{bases[0]}; len(pending) > 0; {
+		last := len(pending) - 1
+		next := pending[last]
+		pending = pending[:last]
+		for _, id := range next.derived {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			pending = append(pending, id)
+			if !slices.ContainsFunc(bases[1:], func(base *Identity) bool { return !id.IsDerivedFrom(base) }) {
+				found = append(found, id)
+			}
+		}
+	}
+	slices.SortFunc(found, func(a, b *Identity) int {
+		return cmp.Or(
+			cmp.Compare(a.module.name, b.module.name),
+			cmp.Compare(a.module.revision, b.module.revision),
+			cmp.Compare(a.name, b.name),
+			// The set can have a revision twice.
+			cmp.Compare(a.location.File, b.location.File),
+			cmp.Compare(a.module.conformance, b.module.conformance),
+		)
+	})
+	return found
 }
 
 // IfFeatures returns the conditions under which the identity exists.

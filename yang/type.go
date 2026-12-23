@@ -160,6 +160,20 @@ func (t *Type) LeafrefPath() *LeafrefPath { return t.path }
 // is derived from all of them; a base itself is not valid.
 func (t *Type) IdentityBases() iter.Seq[*Identity] { return slices.Values(t.bases) }
 
+// Identities returns the valid values of an identityref type, at every level and in
+// the Effective Type: the identities of all modules, import-only ones included, that
+// are derived from every base, directly or through others (RFC 7950 §9.10.2). The
+// order is by module name, revision and identity name. If a schema has several
+// revisions of a module, those of each count. Conditions are not evaluated; see
+// View.IsIdentityEnabled.
+//
+// For a leafref in the type of a node they are the values of the target. For other
+// types there are none; the members of a union have their own. Each call computes
+// the result.
+func (t *Type) Identities() iter.Seq[*Identity] {
+	return slices.Values(derivedFromAll(t.effective.bases))
+}
+
 // UnionMembers returns the member types in the order of the union, each with its
 // own levels. Members that are unions themselves are not expanded.
 func (t *Type) UnionMembers() iter.Seq[*Type] { return slices.Values(t.members) }
