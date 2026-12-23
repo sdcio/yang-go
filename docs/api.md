@@ -163,7 +163,7 @@ const (
 	CodeIncludeRevisionMismatch      // an include of a submodule revision that the set does not have; another revision is used
 	CodeIfFeatureWhitespace          // whitespace before or after an if-feature expression; it has no effect
 	CodeDeviateDeleteMismatch        // a deviate delete of the only default or units of a node, with another argument; it is deleted
-	CodeUnappliedDeviation           // a deviation of a node in a module that is never implemented; it has no effect
+	CodeUnappliedDeviation           // a deviation of a node that does not exist; it has no effect; CodeUnknownChildName in Strict, unless its module is never implemented
 	CodeUnknownExtension             // an extension that its module does not define or that a YANG 1.0 file cannot use; it is kept without a definition
 
 	// Warning in Tolerant; never emitted in Strict
@@ -193,7 +193,7 @@ const (
 	CodeUnknownGrouping
 	CodeUnknownIdentity // a base that does not exist or that a YANG 1.0 file cannot use
 	CodeDuplicateChildName
-	CodeUnknownChildName // a key, unique path, default case, refine or deviation that names a node that does not exist
+	CodeUnknownChildName // a key, unique path, default case, refine or, in Strict, deviation that names a node that does not exist
 	CodeIdentityCycle    // an identity that is derived from itself
 	CodeUnknownFeature   // an if-feature that names a feature that does not exist or that a YANG 1.0 file cannot use
 	CodeFeatureCycle     // a feature that depends on itself

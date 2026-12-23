@@ -520,21 +520,16 @@ func TestDeviatedMust(t *testing.T) {
 		valid(t)
 }
 
-func TestDeviationWithoutTarget(t *testing.T) {
+// For a path whose target does not exist, see TestUnappliedDeviation.
+func TestDeviationOfUnknownModule(t *testing.T) {
 	for name, tt := range map[string]struct {
 		set  *fileSet
 		want []string
 	}{
-		"no such node": {deviating("1.1", `container a;`, `deviation "/t:a/t:b" { deviate not-supported; }`),
-			[]string{"d.yang unknown_child_name deviation 3:11"}},
-		"choice left out of the path": {deviating("1.1", `choice c { leaf a { type string; } }`, `deviation "/t:a" { deviate not-supported; }`),
-			[]string{"d.yang unknown_child_name deviation 3:11"}},
 		"prefix not declared": {deviating("1.1", `container a;`, `deviation "/x:a" { deviate not-supported; }`),
 			[]string{"d.yang syntax_error deviation 3:11"}},
-		"import-only target": {newSet().
-			importOnly("m.yang", module("m", "1.1", `container a;`)).
-			implement("d.yang", module("d", "1.1", `import m { prefix t; } deviation "/t:a" { deviate not-supported; }`)),
-			[]string{"d.yang unknown_child_name deviation 2:34"}},
+		"prefix not declared behind a missing node": {deviating("1.1", `container a;`, `deviation "/t:b/x:c" { deviate not-supported; }`),
+			[]string{"d.yang syntax_error deviation 3:11"}},
 		"missing module": {newSet().
 			implement("d.yang", module("d", "1.1", `import m { prefix t; } deviation "/t:a" { deviate not-supported; }`)),
 			[]string{"d.yang missing_import import 2:8"}},

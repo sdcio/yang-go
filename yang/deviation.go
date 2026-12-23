@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/sdcio/yang-go/internal/syntax"
@@ -222,14 +223,8 @@ func (d *deviations) apply(st *syntax.Statement) {
 		}
 	}
 	n, known := d.find(st, st.Arg)
-	if n == nil && d.neverImplemented(d.unit, st.Arg) != nil {
-		d.rejectLink(CodeUnappliedDeviation, st, d.noNode(d.unit, st.Arg))
-		return
-	}
 	if n == nil {
-		if known && !d.pathMayLackNodes(d.unit, st.Arg) && !d.inUnappliedAugment(st.Arg) {
-			d.rejectLink(CodeUnknownChildName, st, d.noNode(d.unit, st.Arg))
-		}
+		d.rejectTarget(st, known)
 		return
 	}
 	target := d.targets[n]
@@ -249,6 +244,56 @@ func (d *deviations) apply(st *syntax.Statement) {
 			d.deviate(deviate, n, target)
 		}
 	}
+}
+
+// rejectTarget reports the deviation st, whose target does not exist. known is false
+// if the reason can be another error. PolicyStrict keeps UnknownChildName, so that
+// lowering UnappliedDeviation does not hide a wrong path there.
+func (d *deviations) rejectTarget(st *syntax.Statement, known bool) {
+	never := d.neverImplemented(d.unit, st.Arg) != nil
+	if !never {
+		mayExist := !known || d.pathMayLackNodes(d.unit, st.Arg) && !d.namesImportOnly(d.unit, st.Arg)
+		if mayExist || d.inUnappliedAugment(st.Arg) {
+			return
+		}
+	}
+	code := CodeUnknownChildName
+	if never || d.policy.Mode == PolicyTolerant {
+		code = CodeUnappliedDeviation
+	}
+	d.rejectLink(code, st, d.noNode(d.unit, st.Arg)+": "+d.missingStep(st))
+}
+
+// missingStep describes the first step in the path of st that leads nowhere. A node
+// that an augment adds belongs to another module than those around it, so a prefix is
+// easily wrong. The modules that have a node of that name there are named, too.
+func (d *deviations) missingStep(st *syntax.Statement) string {
+	path, at := "", &d.roots
+	for _, step := range strings.Split(st.Arg[1:], "/") {
+		path += "/" + step
+		if n, _ := d.find(st, path); n != nil {
+			at = &children{}
+			if inside := branchOf(n); inside != nil {
+				at = &inside.schema
+			}
+			continue
+		}
+		message := fmt.Sprintf("the step %q is not found", step)
+		name := step[strings.Index(step, ":")+1:]
+		var others []string
+		for _, n := range at.byName(name) {
+			others = append(others, strconv.Quote(n.Module().name))
+		}
+		switch slices.Sort(others); len(others) {
+		case 0:
+			return message
+		case 1:
+			return fmt.Sprintf("%s, but module %s has a node %q there", message, others[0], name)
+		default:
+			return fmt.Sprintf("%s, but modules %s have a node %q there", message, strings.Join(others, " and "), name)
+		}
+	}
+	return "" // not reached: the path leads nowhere
 }
 
 // inUnappliedAugment reports whether path leads into the nodes of an augment that
